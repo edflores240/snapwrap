@@ -4,7 +4,7 @@ import React, { useState, useCallback, useRef, useEffect, useLayoutEffect } from
 import {
     Save, Palette, Layout, Type, Star, Image as ImageIcon,
     ChevronRight, Plus, Trash2,
-    Move, RotateCw, Hash, Copy, Layers, AlignCenter,
+    Move, RotateCw, Hash, Copy, Layers, AlignCenter, Printer,
     FlipHorizontal, ArrowUp, ArrowDown, RotateCcw, RefreshCcw,
     ZoomIn, ZoomOut, Lock, Unlock,
     AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
@@ -21,6 +21,7 @@ import FontPicker from './FontPicker';
 import SelectionBox, { ALL_HANDLES, SIDE_HANDLES } from './SelectionBox';
 import { useTemplateFonts } from '@/lib/fonts';
 import { shotGroups } from '@/lib/template-shots';
+import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PrintSetup } from '@/lib/print-sheet';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -118,6 +119,8 @@ export interface TemplateConfig {
     shapes?: ShapeElement[];
     watermarkText: string;
     backgroundSnapshot?: string; // Data URL or URL for flattened background
+    /** Paper and layout used when the booth prints this template */
+    print?: Partial<PrintSetup>;
     foregroundSnapshot?: string; // Data URL or URL for flattened foreground (stickers, text, borders)
 }
 
@@ -577,7 +580,7 @@ type DesignTab = 'presets' | 'layout' | 'style' | 'text' | 'stickers' | 'shapes'
 
 interface TemplateDesignerProps {
     initialTemplate?: TemplateConfig | null;
-    onSave: (config: TemplateConfig) => void;
+    onSave: (config: TemplateConfig) => void | Promise<void>;
     onClose: () => void;
 }
 
@@ -748,22 +751,12 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                 e.preventDefault();
                 setWorkspaceZoom(1);
             }
-
-            // Undo: Ctrl + Z
-            if (isCtrl && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-                e.preventDefault();
-                undo();
-            }
-            // Redo: Ctrl + Y or Ctrl + Shift + Z
-            if ((isCtrl && e.key.toLowerCase() === 'y') || (isCtrl && e.shiftKey && e.key.toLowerCase() === 'z')) {
-                e.preventDefault();
-                redo();
-            }
+            // Undo/redo live in the shortcut handler below (handling them here too undid two steps)
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [undo, redo]);
+    }, []);
 
     // ── Fetch User Stickers ──
     useEffect(() => {
@@ -1609,20 +1602,24 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
     // ── Keyboard Shortcuts ──
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
+            // While typing in a field, Cmd/Ctrl+Z undoes the typing, not the template
+            const active = document.activeElement as HTMLElement | null;
+            const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(active?.tagName || '') || !!active?.isContentEditable;
+            if (typing) return;
+            const mod = e.ctrlKey || e.metaKey;
+
             // Undo/Redo
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+            if (mod && e.key.toLowerCase() === 'z') {
                 e.preventDefault();
                 if (e.shiftKey) redo();
                 else undo();
+                return;
             }
-            if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+            if (mod && e.key.toLowerCase() === 'y') {
                 e.preventDefault();
                 redo();
+                return;
             }
-
-            const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
-            if (typing) return;
-            const mod = e.ctrlKey || e.metaKey;
 
             if (e.key === 'Delete' || e.key === 'Backspace') {
                 e.preventDefault();
@@ -1824,19 +1821,21 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         if (isSaving) return;
         setIsSaving(true);
         try {
-            let finalTemplate = { ...template, backgroundImage: backgroundImage ?? undefined };
+            const finalTemplate = { ...template, backgroundImage: backgroundImage ?? undefined };
 
-            // Generate snapshots if visualizer is ready
+            // Generate snapshots if visualizer is ready (the template still saves without them)
             if (visualizerRef.current) {
-                const snapshots = await visualizerRef.current.getSnapshot();
-                finalTemplate.backgroundSnapshot = snapshots.background;
-                finalTemplate.foregroundSnapshot = snapshots.foreground;
+                try {
+                    const snapshots = await visualizerRef.current.getSnapshot();
+                    finalTemplate.backgroundSnapshot = snapshots.background;
+                    finalTemplate.foregroundSnapshot = snapshots.foreground;
+                } catch (error) {
+                    console.error('Error generating snapshots:', error);
+                }
             }
 
-            onSave(finalTemplate);
-        } catch (error) {
-            console.error('Error generating snapshots:', error);
-            onSave({ ...template, backgroundImage: backgroundImage ?? undefined });
+            // Wait for the save itself, so the button shows "saving" until it's done
+            await onSave(finalTemplate);
         } finally {
             setIsSaving(false);
         }
@@ -2122,6 +2121,94 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             ))}
                                         </div>
 
+                                        {(() => {
+                                            const setup = readPrintSetup(template.print);
+                                            const plan = planSheet(template.width, template.height, setup);
+                                            const setPrint = (patch: Partial<PrintSetup>) => {
+                                                const next = { ...template, print: { ...setup, ...patch } };
+                                                setTemplate(next);
+                                                pushToHistory(next);
+                                            };
+                                            const box = 96 / Math.max(plan.width, plan.height);
+                                            const landscape = template.width > template.height;
+                                            const paperRatio = setup.paper.height / setup.paper.width;
+                                            const canvasMatches = Math.abs((landscape ? template.width / template.height : template.height / template.width) - paperRatio) < 0.02;
+                                            const numberInput = 'w-full bg-neutral-950 border border-white/10 rounded-lg px-2 py-2 text-[10px] font-bold text-white outline-none focus:border-blue-500';
+                                            return (
+                                                <div className="rounded-2xl border border-white/5 bg-neutral-900/50 p-4 space-y-4">
+                                                    <div>
+                                                        <span className="text-[8px] font-black text-neutral-500 uppercase tracking-widest flex items-center gap-1.5"><Printer size={11} /> Print paper</span>
+                                                        <p className="text-[9px] text-neutral-600 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit, so the printer can stay on portrait.</p>
+                                                    </div>
+                                                    <div className="flex gap-4 items-center">
+                                                        <div className="shrink-0 bg-white rounded-sm shadow relative" style={{ width: plan.width * box, height: plan.height * box }}>
+                                                            {plan.cells.map((c, i) => (
+                                                                <div key={i} className="absolute bg-blue-500/70 rounded-[1px] flex items-center justify-center" style={{ left: c.x * box, top: c.y * box, width: c.w * box, height: c.h * box }}>
+                                                                    {plan.rotate && <RotateCw size={10} className="text-white" />}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                        <div className="flex-1 space-y-2 min-w-0">
+                                                            <select
+                                                                value={setup.paper.name}
+                                                                onChange={(e) => {
+                                                                    const found = PAPER_SIZES.find(sz => sz.name === e.target.value);
+                                                                    if (found) setPrint({ paper: found.name === 'Custom' ? { ...setup.paper, name: 'Custom' } : found });
+                                                                }}
+                                                                className="w-full bg-neutral-950 border border-white/10 rounded-lg px-2 py-2 text-[10px] font-bold text-white outline-none focus:border-blue-500"
+                                                            >
+                                                                {PAPER_SIZES.map(sz => <option key={sz.name} value={sz.name}>{PAPER_LABELS[sz.name] ?? sz.name}</option>)}
+                                                            </select>
+                                                            {setup.paper.name === 'Custom' && (
+                                                                <div className="grid grid-cols-2 gap-2">
+                                                                    <input type="number" min={20} value={setup.paper.width} onChange={e => setPrint({ paper: { ...setup.paper, width: Math.max(20, +e.target.value || 20) } })} className={numberInput} aria-label="Paper width in mm" />
+                                                                    <input type="number" min={20} value={setup.paper.height} onChange={e => setPrint({ paper: { ...setup.paper, height: Math.max(20, +e.target.value || 20) } })} className={numberInput} aria-label="Paper height in mm" />
+                                                                </div>
+                                                            )}
+                                                            <p className="text-[9px] text-neutral-500">
+                                                                {plan.cells.length > 1 ? `${plan.cells.length} copies per sheet` : '1 copy per sheet'}{plan.rotate ? ' · turned sideways' : ''}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        {([['fill', 'Fill sheet', 'Edge to edge, may trim'], ['fit', 'Fit whole', 'White border, no trim']] as const).map(([v, t, hint]) => (
+                                                            <button key={v} onClick={() => setPrint({ fit: v })} className={`rounded-xl border px-3 py-2 text-left transition-all ${setup.fit === v ? 'bg-blue-600 border-blue-400 text-white' : 'bg-neutral-950 border-white/5 text-neutral-400 hover:border-white/20'}`}>
+                                                                <span className="block text-[9px] font-black uppercase tracking-widest">{t}</span>
+                                                                <span className="block text-[8px] opacity-70 mt-0.5">{hint}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2 items-center">
+                                                        <label className="flex items-center gap-2 text-[9px] font-bold text-neutral-500">
+                                                            Per sheet
+                                                            <select value={setup.perSheet} onChange={e => setPrint({ perSheet: +e.target.value })} className={`${numberInput} w-14`}>
+                                                                {PER_SHEET_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
+                                                            </select>
+                                                        </label>
+                                                        <label className="flex items-center gap-2 text-[9px] font-bold text-neutral-500">
+                                                            Margin
+                                                            <input type="number" min={0} max={20} value={setup.margin} onChange={e => setPrint({ margin: +e.target.value })} className={`${numberInput} w-14`} />
+                                                            mm
+                                                        </label>
+                                                    </div>
+                                                    {!canvasMatches && (
+                                                        <button
+                                                            onClick={() => {
+                                                                const next = landscape
+                                                                    ? { ...template, height: Math.round(template.width / paperRatio) }
+                                                                    : { ...template, height: Math.round(template.width * paperRatio) };
+                                                                setTemplate(next);
+                                                                pushToHistory(next);
+                                                            }}
+                                                            className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-[8px] font-black text-neutral-300 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all"
+                                                        >
+                                                            Match canvas shape to the paper
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
+
                                         <div className="space-y-2">
                                             <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Base Preset</label>
                                             <div className="relative group">
@@ -2211,9 +2298,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Layer Controller</h3>
                                             <button 
                                                 onClick={() => {
-                                                    const id = `s${template.slots.length + 1}`;
-                                                    updateSlot(id, { id, x: 25, y: 25, width: 50, height: 40, rotation: 0 });
-                                                    setTemplate(prev => ({ ...prev, slots: [...prev.slots, { id, x: 25, y: 25, width: 50, height: 40, rotation: 0 }] }));
+                                                    // Next free id (counting would reuse an id after a delete)
+                                                    const cur = templateRef.current;
+                                                    const no = cur.slots.reduce((m, sl) => Math.max(m, parseInt(sl.id.replace(/\D/g, ''), 10) || 0), 0) + 1;
+                                                    const id = `s${no}`;
+                                                    const next = { ...cur, slots: [...cur.slots, { id, x: 25, y: 25, width: 50, height: 40, rotation: 0 }] };
+                                                    setTemplate(next);
+                                                    pushToHistory(next);
                                                     setSelectedSlotId(id);
                                                 }}
                                                 className="flex items-center gap-2 px-3 py-1.5 bg-blue-500 hover:bg-blue-400 text-white rounded-lg transition-all"
@@ -2261,7 +2352,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Shows photo #</label>
                                                         <select
                                                             value={shotNumber(template.slots.find(s => s.id === selectedSlotId) || {}, Math.max(0, template.slots.findIndex(s => s.id === selectedSlotId)))}
-                                                            onChange={(e) => { updateSlot(selectedSlotId, { photo: +e.target.value }); pushToHistory(templateRef.current); }}
+                                                            onChange={(e) => {
+                                                                const photo = +e.target.value;
+                                                                const cur = templateRef.current;
+                                                                const next = { ...cur, slots: cur.slots.map(sl => sl.id === selectedSlotId ? { ...sl, photo } : sl) };
+                                                                setTemplate(next);
+                                                                pushToHistory(next);
+                                                            }}
                                                             className="w-full h-9 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs font-bold px-3"
                                                         >
                                                             {Array.from({ length: template.slots.length }, (_, k) => k + 1).map(n => (

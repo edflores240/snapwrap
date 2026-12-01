@@ -31,6 +31,9 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+        // Bots fill every field, people never see this one: pretend it worked
+        const trap = (e.currentTarget as HTMLFormElement).elements.namedItem('website') as HTMLInputElement | null;
+        if (trap?.value) { setDone(true); return; }
         if (!author.trim() || !text.trim() || rating === 0) {
             setError('Please fill in your name, a review, and a star rating.');
             return;
@@ -73,6 +76,7 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
 
     return (
         <form onSubmit={handleSubmit} className="space-y-5">
+            <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
             {/* Star rating */}
             <div>
                 <label className="block text-sm font-bold mb-2" style={{ color: t.text }}>Your rating *</label>
@@ -93,7 +97,7 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
             {/* Author */}
             <div>
                 <label className="block text-sm font-bold mb-1.5" style={{ color: t.text }}>Your name *</label>
-                <input value={author} onChange={e => setAuthor(e.target.value)}
+                <input value={author} maxLength={80} onChange={e => setAuthor(e.target.value)}
                     placeholder="Jane Smith"
                     className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:ring-2 transition-all"
                     style={{ ...inputStyle, ['--tw-ring-color' as string]: `${accent}66` }}
@@ -104,7 +108,7 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label className="block text-sm font-bold mb-1.5" style={{ color: t.text }}>Role</label>
-                    <input value={role} onChange={e => setRole(e.target.value)}
+                    <input value={role} maxLength={80} onChange={e => setRole(e.target.value)}
                         placeholder="Bride"
                         className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:ring-2 transition-all"
                         style={inputStyle}
@@ -112,7 +116,7 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
                 </div>
                 <div>
                     <label className="block text-sm font-bold mb-1.5" style={{ color: t.text }}>Company / Event</label>
-                    <input value={company} onChange={e => setCompany(e.target.value)}
+                    <input value={company} maxLength={80} onChange={e => setCompany(e.target.value)}
                         placeholder="Smith Wedding"
                         className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:ring-2 transition-all"
                         style={inputStyle}
@@ -123,7 +127,7 @@ export default function ReviewForm({ profileId, businessName, accent, accentCont
             {/* Review text */}
             <div>
                 <label className="block text-sm font-bold mb-1.5" style={{ color: t.text }}>Your review *</label>
-                <textarea value={text} onChange={e => setText(e.target.value)}
+                <textarea value={text} maxLength={1200} onChange={e => setText(e.target.value)}
                     rows={4} placeholder="Tell us about your experience…"
                     className="w-full px-4 py-3 rounded-xl border text-sm outline-none focus:ring-2 transition-all resize-none"
                     style={inputStyle}

@@ -16,3 +16,8 @@ export const PRINT_WHEN_READY = `<script>
     });
 })();
 </script>`;
+
+/** Makes a value safe inside a double-quoted HTML attribute of a print popup (photo links come from the database) */
+export function htmlAttr(value: string): string {
+    return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}

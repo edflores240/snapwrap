@@ -109,7 +109,13 @@ export default function GuestApp({ event }: { event: GuestEvent }) {
                 if (saved) await refreshPhotos(saved.sessionId);
             } catch (err) {
                 console.error('Guest camera failed to load:', (err as Error).message);
-                setLoadError('We couldn\'t reach the event. Check your connection and refresh.');
+                // A returning guest's re-join is refused when the camera was switched off or closed: show that
+                // state like a new visitor would see it, instead of blaming their connection
+                try {
+                    applyState(await getGuestState(event.id, saved?.sessionId ?? null));
+                } catch {
+                    setLoadError('We couldn\'t reach the event. Check your connection and refresh.');
+                }
             } finally {
                 setBooted(true);
             }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, createContext, useContext } from 'react';
+import React, { useEffect, useRef, useState, createContext, useContext } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -76,30 +76,58 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
     };
 
+    // The layout stays mounted from the login page into the dashboard, so the checks below read the
+    // current path from a ref and run again on sign-in, account switch and leaving the login page
+    const pathRef = useRef(pathname);
+    pathRef.current = pathname;
+    const checkedUserRef = useRef<string | null>(null);
+
     useEffect(() => {
         checkUser();
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'SIGNED_OUT' || !session) {
+                checkedUserRef.current = null;
+                setUser(null);
+                setProfile(null);
                 router.push('/admin/login');
+            } else if (event === 'SIGNED_IN' && session.user.id !== checkedUserRef.current) {
+                // A fresh login, or a different account: load that account's profile
+                setProfile(null);
+                checkUser();
             }
         });
 
         return () => subscription.unsubscribe();
     }, []);
 
+    // Arriving at an admin page with a session but no profile loaded yet (e.g. straight after logging in)
+    useEffect(() => {
+        const p = pathname || '';
+        // Redirected to the login page: show it (the loader was kept up while the redirect happened)
+        if (!user && p.includes('/login')) setLoading(false);
+        if (user && !profile && !p.includes('/login') && !p.includes('/onboarding')) checkUser();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pathname]);
+
     const checkUser = async () => {
+        const path = pathRef.current || '';
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
-            if (!pathname.includes('/login')) router.push('/admin/login');
+            if (!path.includes('/login')) {
+                // Keep showing the loader until the redirect lands, so the admin never flashes
+                router.push('/admin/login');
+                return;
+            }
             setLoading(false);
             return;
         }
 
         setUser(session.user);
+        checkedUserRef.current = session.user.id;
 
         // Skip profile check on login/onboarding pages
-        if (pathname.includes('/login') || pathname.includes('/onboarding')) {
+        if (path.includes('/login') || path.includes('/onboarding')) {
             setLoading(false);
             return;
         }

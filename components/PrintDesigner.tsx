@@ -11,7 +11,8 @@ import {
     MoveHorizontal, MoveVertical
 } from 'lucide-react';
 import Image from 'next/image';
-import { PRINT_WHEN_READY } from '@/lib/print-ready';
+import { PRINT_WHEN_READY, htmlAttr } from '@/lib/print-ready';
+import { PAPER_SIZES, type PaperSize } from '@/lib/print-sheet';
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -34,18 +35,7 @@ interface PrintItem {
 
 interface Page { id: string; items: PrintItem[]; }
 
-interface PaperSize { name: string; width: number; height: number; }
-
 /* ─── Constants ─────────────────────────────────────────────────────────── */
-
-const PAPER_SIZES: PaperSize[] = [
-    { name: '102mm x 152mm', width: 101.6, height: 152.4 },
-    { name: '127mm x 178mm', width: 127, height: 177.8 },
-    { name: 'A4', width: 210, height: 297 },
-    { name: 'Letter', width: 215.9, height: 279.4 },
-    { name: 'Legal', width: 215.9, height: 355.6 },
-    { name: 'Custom', width: 150, height: 150 },
-];
 
 const GRID_LAYOUTS = [
     // ── Single / Strip (photo booth classics)
@@ -542,7 +532,7 @@ export default function PrintDesigner({
             ${pages.map(pg => `<div class="page">${[...pg.items].sort((a, b) => a.zIndex - b.zIndex).map(it =>
             `<div class="item" style="left:${it.x}mm;top:${it.y}mm;width:${it.width}mm;height:${it.height}mm;transform:rotate(${it.rotation}deg);z-index:${it.zIndex}">
                         <div style="width:100%;height:100%;position:relative;overflow:hidden">
-                            <img src="${it.url}" style="width:100%;height:100%;object-fit:${it.fitMode};transform:scale(${it.scale || 1}) translate(${it.offsetX || 0}%, ${it.offsetY || 0}%)"/>
+                            <img src="${htmlAttr(it.url)}" style="width:100%;height:100%;object-fit:${it.fitMode};transform:scale(${it.scale || 1}) translate(${it.offsetX || 0}%, ${it.offsetY || 0}%)"/>
                         </div>
                     </div>`
         ).join('')

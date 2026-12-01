@@ -26,10 +26,15 @@ export default function DownloadPage() {
     const [downloading, setDownloading] = useState(false);
     // The booth hands out this link before the photo has finished uploading, so a missing row means "not synced yet"
     const [waitingSince, setWaitingSince] = useState<number | null>(null);
+    // A deleted photo never arrives: stop asking after a while instead of polling forever
+    const [gaveUp, setGaveUp] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
         let timer: ReturnType<typeof setTimeout>;
+        const started = Date.now();
+        let delay = 4000;
 
         const poll = async () => {
             try {
@@ -49,12 +54,15 @@ export default function DownloadPage() {
             if (cancelled) return;
             setWaitingSince(prev => prev ?? Date.now());
             setLoading(false);
-            timer = setTimeout(poll, 4000);
+            if (Date.now() - started > 15 * 60_000) { setGaveUp(true); return; }
+            // Check less often the longer it takes (a booth that's offline can take a while to catch up)
+            timer = setTimeout(poll, delay);
+            delay = Math.min(30_000, delay * 1.5);
         };
 
         poll();
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [params.photoId]);
+    }, [params.photoId, attempt]);
 
     const handleDownload = async () => {
         if (!photo?.image_url) return;
@@ -68,6 +76,21 @@ export default function DownloadPage() {
                 <div className="text-center">
                     <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
                     <p className="text-gray-400">Loading your photo...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!error && !photo && gaveUp) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-950 text-white">
+                <div className="text-center max-w-md px-6">
+                    <div className="text-6xl mb-4">🕓</div>
+                    <h1 className="text-2xl font-bold mb-2">We can&apos;t find this photo yet</h1>
+                    <p className="text-gray-400 mb-6">It may have been removed, or the booth hasn&apos;t been able to upload it. Try this link again later.</p>
+                    <button onClick={() => { setGaveUp(false); setWaitingSince(null); setAttempt(a => a + 1); }} className="px-6 py-3 rounded-xl bg-white text-black font-bold">
+                        Check again
+                    </button>
                 </div>
             </div>
         );

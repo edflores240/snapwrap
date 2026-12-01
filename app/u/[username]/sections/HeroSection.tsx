@@ -1,4 +1,5 @@
 'use client';
+import { externalHref, resolveCustomLinkHref } from '@/lib/auth';
 
 import { motion } from 'framer-motion';
 import Image from 'next/image';
@@ -130,7 +131,7 @@ function LinkChips({ customLinks, social, accent, accentContrast: _ac, t }: {
     return (
         <div className="flex flex-wrap gap-2 mt-4">
             {links.slice(0, 5).map(link => (
-                <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer"
+                <a key={link.id} href={resolveCustomLinkHref(link.icon, link.url)} target="_blank" rel="noopener noreferrer"
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-opacity hover:opacity-75 border"
                     style={{ borderColor: t.border, color: t.text }}>
                     <SocialIcon icon={link.icon} size={12} />
@@ -330,7 +331,7 @@ function SplitHero(props: HeroSectionProps) {
                     </h1>
                     {bio && <p className="text-lg leading-relaxed mb-6 max-w-md" style={{ color: t.muted }}>{bio}</p>}
                     {website && (
-                        <a href={website} target="_blank" rel="noopener noreferrer"
+                        <a href={externalHref(website)} target="_blank" rel="noopener noreferrer"
                             className="flex items-center gap-2 text-sm font-semibold mb-6 hover:underline" style={{ color: accent }}>
                             <Globe size={15} /> {website}
                         </a>
@@ -375,13 +376,13 @@ function CinematicHero(props: HeroSectionProps) {
                         <a href="#contact" className="px-7 py-2.5 rounded-full text-sm font-bold transition-opacity hover:opacity-80"
                             style={{ backgroundColor: accent, color: accentContrast }}>Book Now</a>
                         {website && (
-                            <a href={website} target="_blank" rel="noopener noreferrer"
+                            <a href={externalHref(website)} target="_blank" rel="noopener noreferrer"
                                 className="flex items-center gap-1.5 text-sm font-semibold text-white hover:underline">
                                 <Globe size={13} /> {website}
                             </a>
                         )}
                         {(customLinks ?? []).slice(0, 3).map(l => (
-                            <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer"
+                            <a key={l.id} href={resolveCustomLinkHref(l.icon, l.url)} target="_blank" rel="noopener noreferrer"
                                 className="text-white/60 hover:text-white transition-colors">
                                 <SocialIcon icon={l.icon} size={18} />
                             </a>
@@ -424,7 +425,7 @@ function EditorialHero(props: HeroSectionProps) {
                         <a href="#contact" className="text-center px-5 py-2.5 rounded-full text-sm font-bold transition-opacity hover:opacity-80"
                             style={{ backgroundColor: accent, color: accentContrast }}>Book Now</a>
                         {website && (
-                            <a href={website} target="_blank" rel="noopener noreferrer"
+                            <a href={externalHref(website)} target="_blank" rel="noopener noreferrer"
                                 className="flex items-center justify-center gap-1.5 text-xs font-semibold hover:underline" style={{ color: t.muted }}>
                                 <Globe size={12} /> {website}
                             </a>
@@ -542,7 +543,7 @@ function StudioHero(props: HeroSectionProps) {
                         style={{ borderColor: t.border }}
                     >
                         {socials.map(l => (
-                            <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer"
+                            <a key={l.id} href={resolveCustomLinkHref(l.icon, l.url)} target="_blank" rel="noopener noreferrer"
                                 className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider transition-opacity hover:opacity-100"
                                 style={{ color: t.text, opacity: 0.45 }}>
                                 <SocialIcon icon={l.icon} size={13} />

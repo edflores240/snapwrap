@@ -191,6 +191,17 @@ export default function EventDetailPage() {
         autoSnap: true,
         themeColor: '#171717',
         gesturesEnabled: true,
+        printMode: 'preview' as 'preview' | 'instant',
+        /** Back to the welcome screen after this many seconds without a touch (0 = never) */
+        idleResetSeconds: 60,
+        /** Skip the edit/review screen and go straight to the QR code */
+        skipReview: false,
+        /** Open the print screen by itself once the photos are taken */
+        autoPrint: false,
+        /** One tap takes every shot in a row (short countdown between them) */
+        burstMode: false,
+        /** Copies each guest may print per session (0 = no limit) */
+        maxPrintsPerSession: 0,
     });
     const [savingBooth, setSavingBooth] = useState(false);
     const [boothPhotos, setBoothPhotos] = useState<any[]>([]);
@@ -420,11 +431,13 @@ export default function EventDetailPage() {
                 publicPage: gallerySettings 
             };
             const { data: { user } } = await supabase.auth.getUser();
-            const { error } = await supabase.from('events').update({ config }).eq('id', event.id).eq('user_id', user?.id ?? '');
+            const { data, error } = await supabase.from('events').update({ config }).eq('id', event.id).eq('user_id', user?.id ?? '').select('id');
             if (error) throw error;
+            if (!data?.length) throw new Error('You may have been signed out. Sign in again and retry.');
             setEvent({ ...event, config });
         } catch (err) {
             console.error(err);
+            alert(`Booth settings were not saved. ${(err as Error).message ?? ''}`.trim());
         } finally {
             setSavingBooth(false);
         }
@@ -906,6 +919,92 @@ export default function EventDetailPage() {
                                         </div>
                                     </div>
  
+                                    <div className="space-y-4">
+                                        <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Guest flow</label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            {([
+                                                ['burstMode', 'Burst mode', 'One tap takes every photo in a row, with a short countdown between shots'],
+                                                ['skipReview', 'Skip the review screen', 'Go straight to the QR code once the photos are taken'],
+                                                ['autoPrint', 'Print automatically', 'Open the print screen by itself after the photos are taken'],
+                                            ] as const).map(([key, title, hint]) => {
+                                                const on = !!boothSettings[key];
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        onClick={() => setBoothSettings({ ...boothSettings, [key]: !on })}
+                                                        className="p-4 rounded-xl border-2 text-left transition-all flex gap-3"
+                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                    >
+                                                        <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : '#d4d4d4', background: on ? boothSettings.themeColor : 'transparent' }} />
+                                                        <span>
+                                                            <span className="block text-[11px] font-black text-[#2A2724]">{title}</span>
+                                                            <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</span>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                            <label className="block space-y-2">
+                                                <span className="text-[11px] font-bold text-[#2A2724]">Reset to the welcome screen after</span>
+                                                <select
+                                                    value={boothSettings.idleResetSeconds ?? 60}
+                                                    onChange={(e) => setBoothSettings({ ...boothSettings, idleResetSeconds: Number(e.target.value) })}
+                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm text-[#2A2724]"
+                                                >
+                                                    {[[30, '30 seconds idle'], [60, '1 minute idle'], [120, '2 minutes idle'], [300, '5 minutes idle'], [0, 'Never']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                                </select>
+                                            </label>
+                                            <label className="block space-y-2">
+                                                <span className="text-[11px] font-bold text-[#2A2724]">Prints per guest</span>
+                                                <select
+                                                    value={boothSettings.maxPrintsPerSession ?? 0}
+                                                    onChange={(e) => setBoothSettings({ ...boothSettings, maxPrintsPerSession: Number(e.target.value) })}
+                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm text-[#2A2724]"
+                                                >
+                                                    {[[0, 'No limit'], [1, '1 copy'], [2, '2 copies'], [3, '3 copies'], [4, '4 copies']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                                </select>
+                                            </label>
+                                        </div>
+                                        <p className="text-[11px] text-neutral-500 leading-relaxed">Operator panel: press and hold &quot;Powered by SnapWrap&quot; at the bottom of the booth for 2 seconds to see uploads, the camera and the printer setup, retry stuck uploads or reset the booth.</p>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Printing</label>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {([
+                                                ['preview', 'Preview, then print', 'Guests see the sheet and tap Print'],
+                                                ['instant', 'Print instantly', 'Goes to the printer as soon as they tap Print Souvenir'],
+                                            ] as const).map(([mode, title, hint]) => {
+                                                const on = (boothSettings.printMode ?? 'preview') === mode;
+                                                return (
+                                                    <button
+                                                        key={mode}
+                                                        onClick={() => setBoothSettings({ ...boothSettings, printMode: mode })}
+                                                        className="p-4 rounded-xl border-2 text-left transition-all"
+                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                    >
+                                                        <p className="text-[11px] font-black text-[#2A2724]">{title}</p>
+                                                        <p className="text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</p>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <p className="text-[11px] text-neutral-500 leading-relaxed">The paper size, fill and copies per sheet are set on each template (Template editor → Layout → Print paper).</p>
+                                        <details className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 text-[12px] text-neutral-600 leading-relaxed">
+                                            <summary className="cursor-pointer font-bold text-[#2A2724]">Set up the printer once (recommended)</summary>
+                                            <ol className="list-decimal pl-5 mt-3 space-y-1.5">
+                                                <li>Use <b>Google Chrome</b> on the booth computer. Safari and Firefox don&apos;t remember print settings.</li>
+                                                <li>Print one test photo. In the print dialog pick your printer, the same paper size as the template, <b>Margins: None</b>, <b>Scale: Default</b>, and turn on <b>Background graphics</b>. Chrome keeps these for the next print.</li>
+                                                <li>To skip the print dialog completely, quit Chrome and start it from Terminal with kiosk printing. It then prints straight to your default printer:
+                                                    <code className="block mt-2 p-2 rounded bg-white border border-[#ECE8DF] text-[11px] break-all select-all">open -a &quot;Google Chrome&quot; --args --kiosk-printing</code>
+                                                    On Windows, add <code>--kiosk-printing</code> to the end of the Chrome shortcut&apos;s target.
+                                                </li>
+                                                <li>Set the printer&apos;s default paper size in the computer&apos;s printer settings to the same size, so nothing needs changing at the event.</li>
+                                            </ol>
+                                        </details>
+                                    </div>
+
                                     <div className="pt-10 border-t border-[#ECE8DF] flex justify-end">
                                         <Button 
                                             variant="ghost"
@@ -1260,10 +1359,16 @@ export default function EventDetailPage() {
                                                                     title: 'Decommission Layout',
                                                                     message: `Are you sure you want to permanently remove "${tpl.name}"? This action cannot be reversed.`,
                                                                     onConfirm: async () => {
+                                                                        const before = templates;
                                                                         const updated = templates.filter(t => t.id !== tpl.id);
                                                                         setTemplates(updated);
                                                                         const config = { ...(event.config || {}), templates: updated };
-                                                                        await supabase.from('events').update({ config }).eq('id', event.id);
+                                                                        const { error } = await supabase.from('events').update({ config }).eq('id', event.id);
+                                                                        if (error) {
+                                                                            setTemplates(before);
+                                                                            alert(`The layout could not be removed: ${error.message}`);
+                                                                            return;
+                                                                        }
                                                                         setEvent({ ...event, config });
                                                                     }
                                                                 });
@@ -1314,7 +1419,7 @@ export default function EventDetailPage() {
                                 initialTemplate={editingTemplate}
                                 onClose={() => setShowEditor(false)}
                                 onSave={async (rawTpl) => {
-                                    setShowEditor(false);
+                                    // The designer stays open until the save lands, so nothing is lost if it fails
                                     // Images go to storage so the event row stays small
                                     const { value: tpl } = await externalizeDataUrls(rawTpl, event.slug);
                                     let updated: TemplateConfig[];
@@ -1324,11 +1429,16 @@ export default function EventDetailPage() {
                                     } else {
                                         updated = [...templates, tpl];
                                     }
-                                    setTemplates(updated);
                                     const config = { ...(event.config || {}), templates: updated };
                                     const { error } = await supabase.from('events').update({ config }).eq('id', event.id);
-                                    if (error) console.error('Saving the template failed:', error.message);
-                                    else setEvent({ ...event, config });
+                                    if (error) {
+                                        console.error('Saving the template failed:', error.message);
+                                        alert(`The template was not saved: ${error.message}. Your changes are still open — try saving again.`);
+                                        return;
+                                    }
+                                    setTemplates(updated);
+                                    setEvent({ ...event, config });
+                                    setShowEditor(false);
                                 }}
                             />
                         </div>

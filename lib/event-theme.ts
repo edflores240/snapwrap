@@ -30,7 +30,7 @@ export function resolveEventTheme(config: Config): EventTheme {
     const scheme = config?.colorScheme;
     const gallery = config?.publicPage ?? {};
     const preset = scheme?.preset ?? gallery.themeStyle ?? 'modern';
-    const colors = resolveGalleryColors(preset, scheme?.primary ?? gallery.primaryColor, scheme?.secondary ?? gallery.secondaryColor);
+    const colors = resolveGalleryColors(preset, scheme?.primary ?? gallery.primaryColor, scheme?.secondary ?? gallery.secondaryColor, !!scheme?.primary && !!scheme?.secondary);
     // Events with no scheme keep their booth tint as the primary colour
     const primary = !scheme && !gallery.primaryColor && config?.boothSettings?.themeColor ? config.boothSettings.themeColor : colors.primary;
     return { preset, primary, secondary: colors.secondary, galleryStyle: gallery.themeStyle ?? 'modern' };

@@ -10,7 +10,7 @@ import ImageViewer, { viewerButton, viewerButtonPrimary } from '@/components/ui/
 import Link from 'next/link';
 import { Download, Printer, Images, Lock } from 'lucide-react';
 import { downloadImage } from '@/lib/download-file';
-import { PRINT_WHEN_READY } from '@/lib/print-ready';
+import { PRINT_WHEN_READY, htmlAttr } from '@/lib/print-ready';
 
 export interface Event {
     id: string;
@@ -40,11 +40,12 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
     const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
     const [loadingMore, setLoadingMore] = useState(false);
     const totalPhotos = initialTotal;
+    const [hasMore, setHasMore] = useState(initialPhotos.length < initialTotal);
     const [previewIndex, setPreviewIndex] = useState<number | null>(null);
     const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
     const loadMore = async () => {
-        if (loadingMore) return;
+        if (loadingMore || !hasMore) return;
         setLoadingMore(true);
         try {
             const { data, error } = await supabase
@@ -52,9 +53,12 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                 .select(PHOTO_COLUMNS)
                 .eq('event_id', event.id)
                 .eq('is_published', true)
+                // Continue from the oldest photo shown: offsets shift when photos are added or unpublished
+                .lt('created_at', photos[photos.length - 1]?.created_at ?? new Date().toISOString())
                 .order('created_at', { ascending: false })
-                .range(photos.length, photos.length + PAGE_SIZE - 1);
+                .limit(PAGE_SIZE);
             if (error) throw error;
+            setHasMore((data?.length ?? 0) >= PAGE_SIZE);
             // Photos taken since the first load shift the offsets, so drop any repeats
             setPhotos(prev => {
                 const seen = new Set(prev.map(p => p.id));
@@ -87,7 +91,7 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                     </style>
                 </head>
                 <body>
-                    <img src="${url}" />
+                    <img src="${htmlAttr(url)}" />
                     ${PRINT_WHEN_READY}
                 </body>
             </html>
@@ -175,7 +179,7 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                     </div>
                 )}
 
-                {photos.length > 0 && photos.length < totalPhotos && (
+                {photos.length > 0 && hasMore && (
                     <div className="mt-16 flex justify-center">
                         <button
                             onClick={loadMore}
@@ -183,7 +187,7 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                             className="px-8 py-3 rounded-md text-xs font-bold uppercase tracking-widest transition-opacity hover:opacity-70 disabled:opacity-50"
                             style={{ border: `1.5px solid ${themeColor}55`, color: themeColor }}
                         >
-                            {loadingMore ? 'Loading…' : `Load more (${totalPhotos - photos.length} left)`}
+                            {loadingMore ? 'Loading…' : totalPhotos > photos.length ? `Load more (${totalPhotos - photos.length} left)` : 'Load more'}
                         </button>
                     </div>
                 )}
@@ -195,7 +199,7 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                 index={previewIndex}
                 onIndexChange={setPreviewIndex}
                 onClose={() => setPreviewIndex(null)}
-                onNearEnd={photos.length < totalPhotos ? loadMore : undefined}
+                onNearEnd={hasMore && !loadingMore ? loadMore : undefined}
                 actions={(item) => (
                     <>
                         <button onClick={() => executePrint(item.src)} className={viewerButton}><Printer size={16} /> Print</button>

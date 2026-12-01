@@ -126,7 +126,7 @@ export default function ProfilePage() {
             if (error) throw error;
             const { data: { publicUrl } } = supabase.storage.from('booth-photos').getPublicUrl(path);
             setForm(prev => ({ ...prev, logo_url: `${publicUrl}?t=${Date.now()}` }));
-        } catch (err) { console.error('Logo upload failed:', err); }
+        } catch (err) { console.error('Logo upload failed:', err); alert('Your logo could not be uploaded. Please try again.'); }
         finally { setUploadingLogo(false); }
     };
 

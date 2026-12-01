@@ -7,9 +7,12 @@ import { supabase } from '@/lib/supabase';
 import { TemplateConfig, PRESET_TEMPLATES } from '@/components/templates/TemplateDesigner';
 import TemplatePreview from '@/components/templates/TemplatePreview';
 import PrintDesigner from '@/components/PrintDesigner';
+import PrintPreview from '@/components/booth/PrintPreview';
+import OperatorPanel from '@/components/booth/OperatorPanel';
+import { readPrintSetup } from '@/lib/print-sheet';
 import QRCode from 'react-qr-code';
 import { enqueuePhoto, initUploadQueue, newPhotoId, useUploadQueue } from '@/lib/upload-queue';
-import { makeThumbnail } from '@/lib/image-utils';
+import { applyCssFilterByHand, makeThumbnail } from '@/lib/image-utils';
 import { drawTextElement, loadTextFonts, textElementStyle } from '@/lib/template-text';
 import TemplateTextBody from '@/components/templates/TemplateTextBody';
 import { useTemplateFonts } from '@/lib/fonts';
@@ -37,6 +40,18 @@ interface BoothSettings {
     countdownSeconds: number;
     autoSnap: boolean;
     themeColor: string;
+    /** preview: show the sheet with a Print button; instant: send it to the printer right away */
+    printMode?: 'preview' | 'instant';
+    /** Back to the welcome screen after this many seconds without a touch (0 = never) */
+    idleResetSeconds?: number;
+    /** Skip the review screen and go straight to the QR code */
+    skipReview?: boolean;
+    /** Open the print screen by itself once the photos are taken */
+    autoPrint?: boolean;
+    /** One tap takes every shot in a row */
+    burstMode?: boolean;
+    /** Copies a guest may print per session (0 = no limit) */
+    maxPrintsPerSession?: number;
 }
 
 const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
@@ -140,6 +155,8 @@ export default function PublicBoothPage() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const countdownRef = useRef<NodeJS.Timeout | null>(null);
+    /** Bumped on every camera start so a slower, older start can't leave its stream running */
+    const cameraGenRef = useRef(0);
 
 
     // Derived theme values
@@ -163,8 +180,9 @@ export default function PublicBoothPage() {
     const [contextMenu, setContextMenu] = useState<{ x: number, y: number, index: number } | null>(null);
 
     // Print designer state
-    const [showPrintPicker, setShowPrintPicker] = useState(false);
+    const [printView, setPrintView] = useState<'preview' | 'studio' | null>(null);
     const [printCompositeUrl, setPrintCompositeUrl] = useState<string | null>(null);
+    const printSetup = React.useMemo(() => readPrintSetup(selectedTemplate?.print), [selectedTemplate]);
     const [generatingPrint, setGeneratingPrint] = useState(false);
 
     // Fisheye lens
@@ -189,7 +207,9 @@ export default function PublicBoothPage() {
     useEffect(() => {
         const getDevices = async () => {
             try {
-                await navigator.mediaDevices.getUserMedia({ video: true }); // Request permission
+                // Ask for permission (device names stay hidden until then), then let the camera go again
+                const probe = await navigator.mediaDevices.getUserMedia({ video: true });
+                probe.getTracks().forEach(t => t.stop());
                 const allDevices = await navigator.mediaDevices.enumerateDevices();
                 const videoDevices = allDevices.filter(device => device.kind === 'videoinput');
                 setDevices(videoDevices);
@@ -262,8 +282,9 @@ export default function PublicBoothPage() {
     // ── Camera ─────────────────────────────────────────────────────────
 
     const startCamera = async () => {
+        stopCamera(); // Ensure previous stream stops
+        const gen = ++cameraGenRef.current;
         try {
-            stopCamera(); // Ensure previous stream stops
 
             const constraints: MediaStreamConstraints = {
                 video: {
@@ -276,12 +297,18 @@ export default function PublicBoothPage() {
             };
 
             const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            if (gen !== cameraGenRef.current) {
+                // A newer start (or a stop) happened while this one waited
+                stream.getTracks().forEach(t => t.stop());
+                return;
+            }
             streamRef.current = stream;
             if (videoRef.current) {
                 videoRef.current.srcObject = stream;
             }
 
         } catch (err) {
+            if (gen !== cameraGenRef.current) return;
             console.error('Camera error:', err);
             alert('Could not access camera. Please allow camera permissions.');
         }
@@ -304,6 +331,7 @@ export default function PublicBoothPage() {
 
 
     const stopCamera = () => {
+        cameraGenRef.current++;
         streamRef.current?.getTracks().forEach(t => t.stop());
         streamRef.current = null;
     };
@@ -323,6 +351,8 @@ export default function PublicBoothPage() {
         if (!videoRef.current || !canvasRef.current || !selectedTemplate) return;
         const video = videoRef.current;
         const canvas = canvasRef.current;
+        // No live picture (camera still starting or stopped): don't store an empty photo
+        if (!video.videoWidth || !video.videoHeight) return;
         const activeFilter = FILTERS.find(f => f.id === selectedFilter)?.css || 'none';
 
         // 1. Calculate the Target Aspect Ratio (from Template Slot Grid)
@@ -362,10 +392,12 @@ export default function PublicBoothPage() {
         const zx = sx + (sWidth - zWidth) / 2;
         const zy = sy + (sHeight - zHeight) / 2;
 
-        ctx.filter = activeFilter;
+        const hasCtxFilter = typeof (ctx as CanvasRenderingContext2D & { filter?: string }).filter === 'string';
+        if (hasCtxFilter) ctx.filter = activeFilter;
         ctx.drawImage(video, zx, zy, zWidth, zHeight, 0, 0, canvas.width, canvas.height);
-        ctx.filter = 'none';
+        if (hasCtxFilter) ctx.filter = 'none';
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (!hasCtxFilter && activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
         if (fisheyeEnabled) applyFisheyeToCanvas(canvas);
         return canvas.toDataURL('image/jpeg', 0.95);
     }, [selectedTemplate, currentSlotIndex, isMirrored, zoom, selectedFilter, fisheyeEnabled]);
@@ -383,7 +415,8 @@ export default function PublicBoothPage() {
             height: slot.height,
             rotation: slot.rotation || 0,
             scale: 1,
-            zIndex: i + 10
+            // Same layer as in the template; Bring to Front / Send to Back move it from there
+            zIndex: slot.zIndex ?? 0
         })));
         setCurrentSlotIndex(shotGroups(tpl.slots)[0]?.[0] ?? 0);
         setCaptureSubState('live');
@@ -402,11 +435,11 @@ export default function PublicBoothPage() {
      * handleSnapSlot — triggered by the "Snap!" button.
      * Runs a 3-2-1 countdown then captures the current slot.
      */
-    const handleSnapSlot = useCallback(() => {
+    const snapWithCountdown = useCallback((seconds?: number) => {
         if (captureSubState !== 'live') return;
         setCaptureSubState('countdown');
 
-        const cdSeconds = boothSettings.countdownSeconds || 3;
+        const cdSeconds = seconds ?? (boothSettings.countdownSeconds || 3);
         setCountdown(cdSeconds);
 
         let remaining = cdSeconds - 1;
@@ -419,7 +452,8 @@ export default function PublicBoothPage() {
                 // Fire!
                 setCountdown(null);
                 setFlashActive(true);
-                setTimeout(() => {
+                // Tracked like the countdown so Cancel during the flash still stops the capture
+                countdownRef.current = setTimeout(() => {
                     const photo = takePhoto();
                     setFlashActive(false);
                     if (photo) {
@@ -429,13 +463,21 @@ export default function PublicBoothPage() {
                             return next;
                         });
                     }
-                    setCaptureSubState('preview');
+                    // No picture came back (camera not ready): stay live so the guest can snap again
+                    setCaptureSubState(photo ? 'preview' : 'live');
                 }, 150);
             }
         };
 
         countdownRef.current = setTimeout(tick, 1000);
     }, [captureSubState, boothSettings.countdownSeconds, takePhoto, currentSlotIndex, selectedTemplate]);
+
+    /** The Snap button. In burst mode the first tap also starts the run through every remaining shot. */
+    const burstRef = useRef(false);
+    const handleSnapSlot = useCallback(() => {
+        if (boothSettings.burstMode) burstRef.current = true;
+        snapWithCountdown();
+    }, [boothSettings.burstMode, snapWithCountdown]);
 
     /**
      * handleKeepSlot — user happy with the current photo.
@@ -445,22 +487,27 @@ export default function PublicBoothPage() {
         if (!selectedTemplate) return;
         const groups = shotGroups(selectedTemplate.slots);
         const at = groups.findIndex(g => g.includes(currentSlotIndex));
-        const nextIndex = groups[at + 1]?.[0] ?? -1;
+        // The shot just kept counts as filled even if its state update hasn't landed yet
+        const empty = (g: number[]) => !g.includes(currentSlotIndex) && g.some(i => !capturedPhotos[i]);
+        const next = groups.slice(at + 1).find(empty) ?? groups.slice(0, Math.max(0, at)).find(empty);
+        const nextIndex = next?.[0] ?? -1;
         if (nextIndex < 0) {
-            // All done → review
+            // All done → review. Leaving 'preview' also stops the auto-keep timer.
+            setCaptureSubState('live');
             setStep('review');
             stopCamera();
         } else {
             setCurrentSlotIndex(nextIndex);
             setCaptureSubState('live');
         }
-    }, [selectedTemplate, currentSlotIndex]);
+    }, [selectedTemplate, currentSlotIndex, capturedPhotos]);
 
     /**
      * handleRetakeSlot — user wants to redo the current slot.
      * Clears just that slot and goes back to live camera.
      */
     const handleRetakeSlot = useCallback(() => {
+        burstRef.current = false;
         if (countdownRef.current) clearTimeout(countdownRef.current);
         // Cancel any in-progress auto-keep timer
         if (autoKeepTimerRef.current) {
@@ -480,7 +527,7 @@ export default function PublicBoothPage() {
     /** Auto-keep: once a photo is in preview, auto-advance after 2.5s */
     const AUTO_KEEP_MS = 10000;
     useEffect(() => {
-        if (captureSubState !== 'preview') {
+        if (captureSubState !== 'preview' || step !== 'capture') {
             if (autoKeepTimerRef.current) {
                 clearInterval(autoKeepTimerRef.current);
                 autoKeepTimerRef.current = null;
@@ -490,11 +537,13 @@ export default function PublicBoothPage() {
         }
         let elapsed = 0;
         const TICK = 50;
+        // In a burst the photo only flashes up briefly before the next shot
+        const keepAfter = burstRef.current ? 1200 : AUTO_KEEP_MS;
         autoKeepTimerRef.current = setInterval(() => {
             elapsed += TICK;
-            const pct = Math.min(100, (elapsed / AUTO_KEEP_MS) * 100);
+            const pct = Math.min(100, (elapsed / keepAfter) * 100);
             setAutoKeepProgress(pct);
-            if (elapsed >= AUTO_KEEP_MS) {
+            if (elapsed >= keepAfter) {
                 clearInterval(autoKeepTimerRef.current!);
                 autoKeepTimerRef.current = null;
                 setAutoKeepProgress(0);
@@ -505,7 +554,15 @@ export default function PublicBoothPage() {
             if (autoKeepTimerRef.current) clearInterval(autoKeepTimerRef.current);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [captureSubState, currentSlotIndex]);
+    }, [captureSubState, currentSlotIndex, step]);
+
+    // Burst: each new shot counts down by itself (2 seconds) until every photo is taken
+    useEffect(() => {
+        if (!burstRef.current || step !== 'capture' || captureSubState !== 'live') return;
+        const t = setTimeout(() => snapWithCountdown(2), 400);
+        return () => clearTimeout(t);
+    }, [step, captureSubState, currentSlotIndex, snapWithCountdown]);
+    useEffect(() => { if (step !== 'capture') burstRef.current = false; }, [step]);
 
     /** Full retake from the review screen — goes back to slot 0. */
     const handleRetake = async () => {
@@ -529,8 +586,10 @@ export default function PublicBoothPage() {
 
     /** A printed souvenir always comes with a digital copy, so the guest still gets the QR */
     const handleOpenPrintPicker = async () => {
+        // Clear the last guest's photo first, or the print screen opens with it while the new one renders
+        setPrintCompositeUrl(null);
         setGeneratingPrint(true);
-        setShowPrintPicker(true);
+        setPrintView('preview');
         const [digitalUrl, compositeDataUrl] = await Promise.all([
             downloadUrl ?? queueDigitalCopy({ fallbackDownload: false }),
             generateComposite(),
@@ -539,6 +598,68 @@ export default function PublicBoothPage() {
         setPrintCompositeUrl(compositeDataUrl);
         setGeneratingPrint(false);
     };
+
+    // ── Session lifecycle ─────────────────────────────────────────────
+
+    /** Copies this guest has printed; the event can cap it */
+    const [printsUsed, setPrintsUsed] = useState(0);
+    const printLimit = boothSettings.maxPrintsPerSession ?? 0;
+    const printsLeft = printLimit > 0 ? Math.max(0, printLimit - printsUsed) : undefined;
+
+    /** Back to the start for the next guest: stops the camera and every timer, clears the last guest's photos */
+    const resetSession = useCallback(() => {
+        burstRef.current = false;
+        if (countdownRef.current) clearTimeout(countdownRef.current);
+        if (autoKeepTimerRef.current) { clearInterval(autoKeepTimerRef.current); autoKeepTimerRef.current = null; }
+        stopCamera();
+        setCountdown(null);
+        setFlashActive(false);
+        setAutoKeepProgress(0);
+        setCaptureSubState('live');
+        setCapturedPhotos([]);
+        setCurrentSlotIndex(0);
+        setSelectedTemplate(null);
+        setDownloadUrl(null);
+        setPrintView(null);
+        setPrintCompositeUrl(null);
+        setContextMenu(null);
+        setPrintsUsed(0);
+        setStep('welcome');
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Idle reset: a guest who walks away doesn't leave their photos (or a half-finished session) on screen
+    const idleSeconds = boothSettings.idleResetSeconds ?? 60;
+    useEffect(() => {
+        // Never mid-countdown, and the welcome screen is already the idle state
+        if (!idleSeconds || step === 'welcome' || captureSubState === 'countdown' || generatingPrint) return;
+        let timer = setTimeout(resetSession, idleSeconds * 1000);
+        const bump = () => { clearTimeout(timer); timer = setTimeout(resetSession, idleSeconds * 1000); };
+        const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+        events.forEach(ev => window.addEventListener(ev, bump, { passive: true }));
+        return () => { clearTimeout(timer); events.forEach(ev => window.removeEventListener(ev, bump)); };
+    }, [idleSeconds, step, captureSubState, generatingPrint, resetSession]);
+
+    // Skip review / print automatically: carry on by themselves once every photo is taken
+    const autoAdvancedRef = useRef(false);
+    useEffect(() => {
+        if (step !== 'review') { autoAdvancedRef.current = false; return; }
+        if (autoAdvancedRef.current || !(boothSettings.skipReview || boothSettings.autoPrint)) return;
+        autoAdvancedRef.current = true;
+        // Let the review screen mount first so the composite renders from the final photos
+        const t = setTimeout(() => {
+            if (boothSettings.autoPrint && printsLeft !== 0) void handleOpenPrintPicker();
+            else void handleConfirmAndGenerateQR();
+        }, 300);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [step, boothSettings.skipReview, boothSettings.autoPrint]);
+
+    // Operator panel (press and hold the footer)
+    const [operatorOpen, setOperatorOpen] = useState(false);
+    const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const startHold = () => { holdTimer.current = setTimeout(() => setOperatorOpen(true), 2000); };
+    const endHold = () => { if (holdTimer.current) clearTimeout(holdTimer.current); };
 
 
 
@@ -582,6 +703,14 @@ const handleFallbackDownload = (dataUrl: string) => {
         setStep('done');
     };
 
+    /** Layers of everything on the template, so a photo can go above or below the artwork too */
+    const allLayerZ = () => [
+        ...photoTransforms.map(p => p.zIndex ?? 0),
+        ...(selectedTemplate?.stickers || []).map(x => x.zIndex ?? 0),
+        ...(selectedTemplate?.textElements || []).map(x => x.zIndex ?? 0),
+        ...((selectedTemplate?.shapes || []) as { zIndex?: number }[]).map(x => x.zIndex ?? 0),
+    ];
+
     const generateComposite = async (opts: { scale?: number; quality?: number } = {}): Promise<string | null> => {
         if (!selectedTemplate) { return null; }
 
@@ -589,9 +718,10 @@ const handleFallbackDownload = (dataUrl: string) => {
         await loadTextFonts(selectedTemplate.textElements || []);
 
         const compositeCanvas = document.createElement('canvas');
-        const SCALE = opts.scale ?? 4; // High resolution output (print default)
-        const W = selectedTemplate.width * SCALE;
-        const H = selectedTemplate.height * SCALE;
+        // High resolution output (print default), but never past ~16 MP: iPad/iPhone canvases fail above that
+        const SCALE = Math.min(opts.scale ?? 4, Math.sqrt(16_000_000 / Math.max(1, selectedTemplate.width * selectedTemplate.height)));
+        const W = Math.round(selectedTemplate.width * SCALE);
+        const H = Math.round(selectedTemplate.height * SCALE);
 
         compositeCanvas.width = W;
         compositeCanvas.height = H;
@@ -631,7 +761,7 @@ const handleFallbackDownload = (dataUrl: string) => {
 
             // Add photo slots
             selectedTemplate.slots.forEach((slot, i) => {
-                renderList.push({ type: 'slot', zIndex: slot.zIndex ?? 0, data: slot, slotIndex: i });
+                renderList.push({ type: 'slot', zIndex: photoTransforms[i]?.zIndex ?? slot.zIndex ?? 0, data: slot, slotIndex: i });
             });
 
             // Add stickers
@@ -661,35 +791,35 @@ const handleFallbackDownload = (dataUrl: string) => {
                     const slot = item.data;
                     const photoSrc = capturedPhotos[i];
 
-                    const sw = (transform.width / 100) * W * (transform.scale || 1);
-                    const sh = (transform.height / 100) * H * (transform.scale || 1);
-                    const sx = (transform.x / 100) * W;
-                    const sy = (transform.y / 100) * H;
-                    const radius = (selectedTemplate.borderRadius / 4) * SCALE;
+                    // Scaling grows the photo around its centre, as on the review screen
+                    const baseW = (transform.width / 100) * W;
+                    const baseH = (transform.height / 100) * H;
+                    const sw = baseW * (transform.scale || 1);
+                    const sh = baseH * (transform.scale || 1);
+                    const cx = (transform.x / 100) * W + baseW / 2;
+                    const cy = (transform.y / 100) * H + baseH / 2;
+                    const angle = ((transform.rotation || 0) * Math.PI) / 180;
                     const isCircleSlot = slot.clipShape === 'circle';
+                    // Corners and border in template pixels, like the designer (a slot may override the corners)
+                    const radius = isCircleSlot ? 0 : (slot.borderRadius ?? selectedTemplate.borderRadius ?? 0) * SCALE;
+                    const slotPath = () => {
+                        ctx.beginPath();
+                        if (isCircleSlot) ctx.ellipse(0, 0, sw / 2, sh / 2, 0, 0, Math.PI * 2);
+                        else ctx.roundRect(-sw / 2, -sh / 2, sw, sh, radius);
+                    };
 
                     ctx.save();
-                    ctx.translate(sx + sw / 2, sy + sh / 2);
-                    ctx.rotate(((transform.rotation || 0) * Math.PI) / 180);
+                    ctx.translate(cx, cy);
+                    ctx.rotate(angle);
 
                     // Draw slot background (black placeholder)
-                    ctx.beginPath();
-                    if (isCircleSlot) {
-                        ctx.ellipse(0, 0, sw / 2, sh / 2, 0, 0, Math.PI * 2);
-                    } else {
-                        ctx.roundRect(-sw / 2, -sh / 2, sw, sh, radius);
-                    }
+                    slotPath();
                     ctx.fillStyle = '#000000';
                     ctx.fill();
 
                     // Draw captured photo if available
                     if (photoSrc) {
-                        ctx.beginPath();
-                        if (isCircleSlot) {
-                            ctx.ellipse(0, 0, sw / 2, sh / 2, 0, 0, Math.PI * 2);
-                        } else {
-                            ctx.roundRect(-sw / 2, -sh / 2, sw, sh, radius);
-                        }
+                        slotPath();
                         ctx.clip();
 
                         const img = await loadImage(photoSrc);
@@ -714,12 +844,11 @@ const handleFallbackDownload = (dataUrl: string) => {
                     // Draw slot border (outside clip)
                     if (selectedTemplate.borderWidth > 0) {
                         ctx.save();
-                        ctx.translate(sx + sw / 2, sy + sh / 2);
-                        ctx.rotate(((slot.rotation || 0) * Math.PI) / 180);
+                        ctx.translate(cx, cy);
+                        ctx.rotate(angle);
                         ctx.strokeStyle = selectedTemplate.borderColor;
-                        ctx.lineWidth = (selectedTemplate.borderWidth / 2) * SCALE;
-                        ctx.beginPath();
-                        ctx.roundRect(-sw / 2, -sh / 2, sw, sh, radius);
+                        ctx.lineWidth = selectedTemplate.borderWidth * SCALE;
+                        slotPath();
                         ctx.stroke();
                         ctx.restore();
                     }
@@ -1587,7 +1716,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                  onMouseUp={handleWorkspaceMouseUp}
                                  onMouseLeave={handleWorkspaceMouseUp}>
                                 {[
-                                    ...selectedTemplate.slots.map((slot, i) => ({ type: 'slot' as const, zIndex: slot.zIndex ?? 0, data: slot, slotIndex: i })),
+                                    ...selectedTemplate.slots.map((slot, i) => ({ type: 'slot' as const, zIndex: photoTransforms[i]?.zIndex ?? slot.zIndex ?? 0, data: slot, slotIndex: i })),
                                     ...(selectedTemplate.stickers || []).map((stk) => ({ type: 'sticker' as const, zIndex: stk.zIndex ?? 0, data: stk })),
                                     ...selectedTemplate.textElements.map((el) => ({ type: 'text' as const, zIndex: el.zIndex ?? 0, data: el })),
                                     ...(selectedTemplate.shapes || []).map((shp: any) => ({ type: 'shape' as const, zIndex: shp.zIndex ?? 0, data: shp })),
@@ -1609,8 +1738,8 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                     height: `${transform.height}%`,
                                                     transform: `rotate(${transform.rotation || 0}deg) scale(${transform.scale || 1})`,
                                                     zIndex: item.zIndex,
-                                                    borderRadius: item.data.clipShape === 'circle' ? '50%' : `${selectedTemplate.borderRadius / 4}px`,
-                                                    border: selectedTemplate.borderWidth > 0 ? `${selectedTemplate.borderWidth / 2}px solid ${selectedTemplate.borderColor}` : 'none',
+                                                    borderRadius: item.data.clipShape === 'circle' ? '50%' : `calc(${item.data.borderRadius ?? selectedTemplate.borderRadius ?? 0} / ${selectedTemplate.width} * 100cqw)`,
+                                                    border: selectedTemplate.borderWidth > 0 ? `calc(${selectedTemplate.borderWidth} / ${selectedTemplate.width} * 100cqw) solid ${selectedTemplate.borderColor}` : 'none',
                                                 }}
                                             >
                                                 {capturedPhotos[i] ? (
@@ -1704,7 +1833,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                 </button>
                                 <button
                                     onClick={handleOpenPrintPicker}
-                                    disabled={uploadingComposite}
+                                    disabled={uploadingComposite || printsLeft === 0}
                                     className="px-10 py-3 rounded-xl text-white font-black shadow-2xl hover:shadow-indigo-500/40 transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
                                     style={{ background: themeGradient, boxShadow: themeShadow }}
                                 >
@@ -1736,19 +1865,32 @@ const handleFallbackDownload = (dataUrl: string) => {
                     <div className="fixed inset-0 z-[300] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(16px)' }}>
                         <div className="flex flex-col items-center gap-4">
                             <div className="w-10 h-10 border-2 border-white/10 border-t-white rounded-full animate-spin" />
-                            <span className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Preparing print studio…</span>
+                            <span className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Preparing your print…</span>
                         </div>
                     </div>
                 )}
 
                 {/* ── FULL PRINT DESIGNER ───────────────────────────────── */}
-                {showPrintPicker && printCompositeUrl && (
+                {printView === 'preview' && printCompositeUrl && (
+                    <PrintPreview
+                        photoUrl={printCompositeUrl}
+                        setup={printSetup}
+                        themeColor={tc}
+                        instant={boothSettings.printMode === 'instant'}
+                        copiesLeft={printsLeft}
+                        onPrinted={n => setPrintsUsed(u => u + n)}
+                        onCustomize={printLimit > 0 ? undefined : () => setPrintView('studio')}
+                        onClose={() => { setPrintView(null); if (downloadUrl) setStep('qr'); }}
+                    />
+                )}
+                {printView === 'studio' && printCompositeUrl && (
                     <div className="fixed inset-0 z-[300]">
                         <PrintDesigner
+                            key={printCompositeUrl}
                             selectedPhotos={[{ id: 'composite', url: printCompositeUrl }]}
                             allPhotos={[{ id: 'composite', url: printCompositeUrl }]}
                             templates={[]}
-                            onClose={() => { setShowPrintPicker(false); if (downloadUrl) setStep('qr'); }}
+                            onClose={() => { setPrintView(null); if (downloadUrl) setStep('qr'); }}
                             themeColor={tc}
                         />
                     </div>
@@ -1796,19 +1938,16 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                             {/* Actions */}
                             <div className="flex gap-4 justify-center mt-8">
-                                <button
+                                {printsLeft !== 0 && <button
                                     onClick={handleOpenPrintPicker}
                                     className="px-8 py-3 rounded-xl text-white font-bold border border-white/20 hover:bg-white/10 transition-all flex items-center gap-2"
                                 >
                                     <Printer size={18} />
                                     Print Souvenir
-                                </button>
+                                </button>}
                                 <button
                                     onClick={() => {
-                                        setCapturedPhotos([]);
-                                        setCurrentSlotIndex(0);
-                                        setSelectedTemplate(null);
-                                        setDownloadUrl(null);
+                                        resetSession();
                                         setStep(templates.length > 0 ? 'select-template' : 'welcome');
                                     }}
                                     className="px-8 py-3 rounded-xl text-white font-bold shadow-xl hover:shadow-2xl transition-all hover:scale-105"
@@ -1832,9 +1971,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             <p className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.3em] mb-10">Data successfully transferred to your device</p>
                             <button
                                 onClick={() => {
-                                    setCapturedPhotos([]);
-                                    setCurrentSlotIndex(0);
-                                    setSelectedTemplate(null);
+                                    resetSession();
                                     setStep(templates.length > 0 ? 'select-template' : 'welcome');
                                 }}
                                 className="px-8 py-3 rounded-xl text-white font-bold shadow-xl hover:shadow-2xl transition-all hover:scale-105"
@@ -1846,8 +1983,28 @@ const handleFallbackDownload = (dataUrl: string) => {
                     </div>
                 )}
 
+                {operatorOpen && (
+                    <OperatorPanel
+                        queue={uploadQueue}
+                        stream={streamRef.current}
+                        cameraLabel={devices.find(d => d.deviceId === selectedDeviceId)?.label ?? null}
+                        printSetup={selectedTemplate ? printSetup : null}
+                        printMode={boothSettings.printMode ?? 'preview'}
+                        printsUsed={printsUsed}
+                        printLimit={printLimit}
+                        onResetBooth={resetSession}
+                        onClose={() => setOperatorOpen(false)}
+                    />
+                )}
+
                 {/* Branding */}
-                <div className="text-center py-4 text-xs text-gray-600">
+                <div
+                    className="text-center py-4 text-xs text-gray-600 select-none"
+                    onPointerDown={startHold}
+                    onPointerUp={endHold}
+                    onPointerLeave={endHold}
+                    onContextMenu={e => e.preventDefault()}
+                >
                     Powered by <span className="font-semibold text-gray-400">SnapWrap</span>
                 </div>
 
@@ -1912,7 +2069,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             <div className="h-px bg-white/5 my-1" />
                             <button 
                                 onClick={() => {
-                                    const maxZ = Math.max(...photoTransforms.map(p => p.zIndex || 0));
+                                    const maxZ = Math.max(...allLayerZ());
                                     updatePhotoTransform(contextMenu.index, { zIndex: maxZ + 1 });
                                     setContextMenu(null);
                                 }}
@@ -1923,7 +2080,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             </button>
                             <button 
                                 onClick={() => {
-                                    const minZ = Math.min(...photoTransforms.map(p => p.zIndex || 0));
+                                    const minZ = Math.min(...allLayerZ());
                                     updatePhotoTransform(contextMenu.index, { zIndex: minZ - 1 });
                                     setContextMenu(null);
                                 }}
@@ -1940,9 +2097,12 @@ const handleFallbackDownload = (dataUrl: string) => {
                                     group.forEach(i => { newPhotos[i] = null as any; });
                                     setCapturedPhotos(newPhotos);
                                     setCurrentSlotIndex(group[0]);
+                                    setDownloadUrl(null);
                                     setStep('capture');
                                     setCaptureSubState('live');
                                     setContextMenu(null);
+                                    // The camera was switched off for the review
+                                    startCamera();
                                 }}
                                 className="w-full px-4 py-2 text-left hover:bg-red-500/10 text-sm flex items-center gap-3 transition-colors text-red-400"
                             >

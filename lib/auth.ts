@@ -73,7 +73,24 @@ export function resolveCustomLinkHref(icon: CustomLinkIcon, url: string): string
         if (url.startsWith('mailto:')) return url;
         return `mailto:${url}`;
     }
-    return url;
+    // Old profiles stored bare handles ("@studio") for social links
+    const handle = url.trim().replace(/^@/, '');
+    if (handle && !/[./:]/.test(handle)) {
+        const base: Partial<Record<CustomLinkIcon, string>> = {
+            instagram: 'https://instagram.com/', facebook: 'https://facebook.com/', tiktok: 'https://tiktok.com/@', twitter: 'https://twitter.com/',
+        };
+        if (base[icon]) return base[icon] + handle;
+    }
+    return externalHref(url);
+}
+
+/** A link typed by a user, made safe to open: adds https:// to "mysite.com" and refuses odd schemes like javascript: */
+export function externalHref(url: string | null | undefined): string {
+    const v = (url ?? '').trim();
+    if (!v) return '#';
+    if (/^(https?:|mailto:|tel:)/i.test(v)) return v;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return '#';
+    return `https://${v.replace(/^\/+/, '')}`;
 }
 
 export function migrateToCustomLinks(social: SocialLinks, existing: CustomLink[]): CustomLink[] {
@@ -120,13 +137,14 @@ export async function getCurrentProfile(): Promise<Profile | null> {
     return data as Profile;
 }
 
-export async function createProfile(userId: string, username: string, businessName?: string): Promise<Profile> {
+export async function createProfile(userId: string, username: string, businessName?: string, location?: string): Promise<Profile> {
     const { data, error } = await supabase
         .from('profiles')
         .insert({
             id: userId,
             username,
             business_name: businessName || null,
+            location: location?.trim() || null,
             subscription_status: 'free',
         })
         .select()

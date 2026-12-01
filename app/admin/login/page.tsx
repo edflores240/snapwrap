@@ -31,14 +31,13 @@ export default function AdminLoginPage() {
         setError(null);
 
         try {
-            const { data, error } = await supabase.auth.signInWithPassword({
+            const { error } = await supabase.auth.signInWithPassword({
                 email,
                 password,
             });
 
             if (error) throw error;
 
-            console.log('Login successful:', data);
             router.push('/admin/dashboard');
         } catch (err: any) {
             console.error('Login error:', err);

@@ -17,6 +17,41 @@ interface Props {
     onKeep: (shot: CapturedShot, caption: string, prompt: string | null) => Promise<void>;
 }
 
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+const FRONT_LABEL = /front|user|selfie|facing front/i;
+const BACK_LABEL = /back|rear|environment|facing back/i;
+
+/**
+ * Opens the front or back camera. Android browsers often ignore an "ideal" facing mode, so ask for it exactly
+ * first, then loosely, then pick the camera by its label.
+ */
+async function openCamera(facing: 'user' | 'environment'): Promise<MediaStream> {
+    const attempts: MediaTrackConstraints[] = [
+        { facingMode: { exact: facing }, ...SIZE },
+        { facingMode: { exact: facing } },
+        { facingMode: { ideal: facing }, ...SIZE },
+    ];
+    let lastError: unknown = null;
+    for (const video of attempts) {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+            const actual = stream.getVideoTracks()[0]?.getSettings().facingMode;
+            // Got the wrong camera back (seen on Android with "ideal"): try the device list instead
+            if (actual && actual !== facing) { stream.getTracks().forEach(t => t.stop()); continue; }
+            return stream;
+        } catch (err) {
+            lastError = err;
+            if ((err as DOMException).name === 'NotAllowedError') throw err;
+        }
+    }
+    // Labels are only filled in once the camera has been allowed, which the attempts above have done
+    const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const wanted = facing === 'user' ? FRONT_LABEL : BACK_LABEL;
+    const match = cameras.find(d => wanted.test(d.label)) ?? (facing === 'user' ? cameras[0] : cameras[cameras.length - 1]);
+    if (match) return navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: match.deviceId }, ...SIZE }, audio: false });
+    throw lastError ?? new Error('No camera');
+}
+
 export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep }: Props) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const frameRef = useRef<HTMLDivElement>(null);
@@ -63,13 +98,13 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
                 setError('This browser can\'t open the camera. Try Safari or Chrome, or add a photo from your library.');
                 return;
             }
+            // Most Android phones can only open one camera at a time: release the current one before asking for the other
+            streamRef.current?.getTracks().forEach(t => t.stop());
+            streamRef.current = null;
+            if (videoRef.current) videoRef.current.srcObject = null;
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
-                    audio: false,
-                });
+                const stream = await openCamera(facing);
                 if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
-                streamRef.current?.getTracks().forEach(t => t.stop());
                 streamRef.current = stream;
                 const video = videoRef.current;
                 if (video) {
@@ -153,6 +188,12 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
         } catch { setTorchSupported(false); }
     };
 
+    /** A one-off problem: show it briefly, then give the viewfinder back (camera problems stay until fixed) */
+    const flashError = (message: string) => {
+        setError(message);
+        setTimeout(() => setError(cur => (cur === message ? null : cur)), 3500);
+    };
+
     const snap = useCallback(async () => {
         const video = videoRef.current;
         const frame = frameRef.current;
@@ -164,7 +205,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
             setShot(next);
             setCaption('');
         } catch {
-            setError('That photo didn\'t work. Try again.');
+            flashError('That photo didn\'t work. Try again.');
         }
     }, [ready, shotsLeft, look, facing]);
 
@@ -175,8 +216,9 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
         try {
             setShot(await shotFromFile(file, look));
             setCaption('');
+            setError(null);
         } catch {
-            setError('We couldn\'t read that photo.');
+            flashError('We couldn\'t read that photo.');
         }
     };
 

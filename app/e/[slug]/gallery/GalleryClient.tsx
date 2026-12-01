@@ -10,7 +10,7 @@ import ImageViewer, { viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import { entranceProps, hoverProps, patternStyle } from '@/lib/gallery-effects';
 import { resolveGalleryColors } from '@/lib/gallery-themes';
 import { THEMES, HEADING_FONTS, headlineFontSize, caveat, playfair, type ThemeKey } from '@/lib/gallery-typography';
-import { CAROUSEL_MAX_PHOTOS as MAX_GALLERY_PHOTOS, CAROUSEL_PHOTO_COLUMNS as GALLERY_COLUMNS } from '@/lib/gallery-queries';
+import { CAROUSEL_MAX_PHOTOS as MAX_GALLERY_PHOTOS, CAROUSEL_PHOTO_COLUMNS as GALLERY_COLUMNS, PUBLIC_EVENT_COLUMNS, formatEventDate, toPublicEvent } from '@/lib/gallery-queries';
 import { 
     RefreshCw, 
     Download, 
@@ -82,6 +82,36 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
     const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    // The first load is capped; grid and mosaic layouts can page further back (the carousel loops what it has)
+    const [hasMore, setHasMore] = useState(initialPhotos.length >= MAX_GALLERY_PHOTOS);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const loadMore = async () => {
+        const last = photos[photos.length - 1];
+        if (loadingMore || !hasMore || !last || !event) return;
+        setLoadingMore(true);
+        try {
+            // Continue from the oldest photo shown, so photos added or removed meanwhile can't shift the pages
+            const { data, error } = await supabase
+                .from('photos')
+                .select(GALLERY_COLUMNS)
+                .eq('event_id', event.id)
+                .eq('is_published', true)
+                .lt('created_at', last.created_at)
+                .order('created_at', { ascending: false })
+                .limit(MAX_GALLERY_PHOTOS);
+            if (error) throw error;
+            const page = (data as unknown as Photo[]) ?? [];
+            setPhotos(prev => {
+                const seen = new Set(prev.map(p => p.id));
+                return [...prev, ...page.filter(p => !seen.has(p.id))];
+            });
+            setHasMore(page.length >= MAX_GALLERY_PHOTOS);
+        } catch (err) {
+            console.error('Error loading more photos:', err);
+        } finally {
+            setLoadingMore(false);
+        }
+    };
 
     // Admin live preview: the event config editor posts unsaved settings into this page
     const [previewSettings, setPreviewSettings] = useState<Record<string, any> | null>(null);
@@ -111,7 +141,7 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
             // Event and photos load in parallel; the inner join filters photos by event slug.
             // Capped because the carousel below repeats the list to fill the screen.
             const [eventRes, photosRes] = await Promise.all([
-                supabase.from('events').select('*').eq('slug', initialEvent.slug).single(),
+                supabase.from('events').select(PUBLIC_EVENT_COLUMNS).eq('slug', initialEvent.slug).single(),
                 supabase
                     .from('photos')
                     .select(`${GALLERY_COLUMNS}, events!inner(slug)`)
@@ -122,7 +152,7 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
             ]);
 
             if (eventRes.error) throw eventRes.error;
-            setEvent(eventRes.data);
+            setEvent(toPublicEvent(eventRes.data));
             setPhotos((photosRes.data as unknown as Photo[]) || []);
         } catch (error) {
             console.error('Error loading gallery:', error);
@@ -246,7 +276,7 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
                     className={`inline-block px-4 py-1 rounded-full text-xs md:text-sm font-medium mb-4 transform -rotate-1 shadow-sm`}
                     style={{ backgroundColor: primaryColor, color: getContrastColor(primaryColor) }}
                 >
-                    {new Date(event.date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
+                    {formatEventDate(event.date)}
                 </div>
             )}
 
@@ -443,6 +473,18 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
                             ))}
                         </div>
                     )}
+                    {layoutType !== 'carousel' && hasMore && photos.length > 0 && (
+                        <div className="flex justify-center pb-16">
+                            <button
+                                onClick={loadMore}
+                                disabled={loadingMore}
+                                className="px-8 py-3 rounded-full text-xs font-bold uppercase tracking-widest transition-opacity hover:opacity-70 disabled:opacity-50"
+                                style={{ border: `1.5px solid ${primaryColor}55`, color: primaryColor }}
+                            >
+                                {loadingMore ? 'Loading…' : 'Load more photos'}
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -452,7 +494,8 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
                 index={fullscreenIndex}
                 onIndexChange={setFullscreenIndex}
                 onClose={() => setFullscreenIndex(null)}
-                loop
+                loop={layoutType === 'carousel' || !hasMore}
+                onNearEnd={layoutType !== 'carousel' && hasMore && !loadingMore ? loadMore : undefined}
                 actions={(item) => (
                     <button
                         onClick={() => downloadImage(item.src, `snapwrap-${item.id}.jpg`)}

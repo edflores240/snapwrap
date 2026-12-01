@@ -27,7 +27,7 @@ export interface EventDeleteResult { removedFiles: number }
  * can no longer be matched to the folder and the files would be orphaned for good.
  */
 export async function deleteEventCompletely(event: { id: string; slug: string }): Promise<EventDeleteResult> {
-    const paths = new Set<string>([
+    const listAll = async () => new Set<string>([
         ...(await listFolder(event.slug)),
         ...(await listFolder(`${event.slug}/thumbs`)),
         // Template images moved out of the event settings
@@ -36,6 +36,7 @@ export async function deleteEventCompletely(event: { id: string; slug: string })
         ...(await listFolder(`${event.slug}/guest`)),
         ...(await listFolder(`${event.slug}/guest/thumbs`)),
     ]);
+    const paths = await listAll();
 
     // Also anything the rows point at, in case a file was stored outside the usual folder
     for (let from = 0; ; from += PAGE) {
@@ -57,11 +58,13 @@ export async function deleteEventCompletely(event: { id: string; slug: string })
         if (error) throw error;
         removed += data?.length ?? 0;
     }
-    // remove() reports success even when a policy hides the files, so compare what it says it deleted
-    if (removed < all.length) {
+    // remove() reports success even when a policy hides a file, so look again: a photo row whose file is
+    // already gone is fine, but a file that's still there means we weren't allowed to delete it
+    const left = await listAll();
+    if (left.size > 0) {
         throw new Error(
-            `Only ${removed} of ${all.length} files could be removed. Apply the latest database migration ` +
-            `(storage delete policy) and try again.`,
+            `${left.size} file${left.size === 1 ? '' : 's'} could not be removed. Apply the latest database ` +
+            `migration (storage delete policy) and try again.`,
         );
     }
 

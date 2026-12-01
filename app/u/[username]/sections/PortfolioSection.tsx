@@ -23,7 +23,8 @@ interface PortfolioProps {
 }
 
 const n = (i: number) => `N°${String(i + 1).padStart(2, '0')}`;
-const yr = (d: string) => (d ? new Date(d).getFullYear() : null);
+// The date is a calendar day: take the year from the text, not a UTC instant (Jan 1 showed the year before)
+const yr = (d: string) => (d ? Number(d.slice(0, 4)) || null : null);
 
 // ─── Shared entry animation ───────────────────────────────────────────────────
 

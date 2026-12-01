@@ -180,6 +180,7 @@ export default function AppearanceEditorPage() {
             setLogoUrl(`${publicUrl}?t=${Date.now()}`);
         } catch (err) {
             console.error('Logo upload failed:', err);
+            alert('Your logo could not be uploaded. Please try again.');
         } finally {
             setUploadingLogo(false);
         }

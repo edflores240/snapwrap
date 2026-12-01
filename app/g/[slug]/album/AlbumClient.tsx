@@ -109,11 +109,14 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
         const archive = new JSZip();
         setZip({ done: 0, total });
         try {
-            // Every page, so the ZIP holds the whole album and not just what's on screen
+            // Every page of the whole album (not the filtered view), so the ZIP holds every photo.
+            // Page until the server runs out rather than trusting the on-screen count, which follows the filter.
             const all: AlbumPhoto[] = [];
-            for (let offset = 0; offset < total; offset += 100) {
+            for (let offset = 0; ; offset += 100) {
                 const res = await getAlbum(event.id, visitorId, { sort: 'new', guest: null, prompt: null, limit: 100, offset });
-                all.push(...(res.photos ?? []));
+                const page = res.photos ?? [];
+                all.push(...page);
+                if (page.length < 100 || all.length >= 5000) break;
             }
             let done = 0;
             for (const p of all) {

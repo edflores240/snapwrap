@@ -40,6 +40,9 @@ export default function LiveClient({ event }: { event: GuestEvent }) {
                 fresh.forEach(p => seen.current.add(p.id));
                 // Oldest of the new ones first, so they appear in the order they were taken
                 playQueue.current.push(...[...fresh].reverse());
+                // Drop queued photos the host hid or deleted since they were queued
+                const live = new Set(res.photos.map(p => p.id));
+                playQueue.current = playQueue.current.filter(p => live.has(p.id));
                 photosRef.current = res.photos;
                 setPhotos(res.photos);
             } catch { /* keep showing what we have */ }

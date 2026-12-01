@@ -8,6 +8,13 @@ import { Playfair_Display } from 'next/font/google';
 
 const playfair = Playfair_Display({ subsets: ['latin'] });
 
+
+/** Event links double as storage folder names, so they're plain lowercase words and never a shared folder */
+const RESERVED_SLUGS = new Set(['logos', 'stickers', 'assets', 'guest', 'thumbs', 'admin', 'api']);
+function toSlug(text: string) {
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '').slice(0, 120);
+}
+
 export default function NewEventPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
@@ -21,14 +28,14 @@ export default function NewEventPage() {
 
     const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const name = e.target.value;
-        const slug = name.toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/(^-|-$)+/g, '');
-        setFormData(prev => ({ ...prev, name, slug }));
+        setFormData(prev => ({ ...prev, name, slug: toSlug(name) }));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const slug = toSlug(formData.slug);
+        if (!slug) { alert('Give the event a link name (letters and numbers).'); return; }
+        if (RESERVED_SLUGS.has(slug)) { alert(`"${slug}" is reserved. Pick another link name.`); return; }
         setLoading(true);
 
         try {
@@ -38,7 +45,7 @@ export default function NewEventPage() {
 
             const row = {
                 name: formData.name,
-                slug: formData.slug,
+                slug,
                 date: formData.date,
                 description: formData.description,
                 is_active: true,
@@ -57,7 +64,9 @@ export default function NewEventPage() {
             router.push('/admin/events');
         } catch (error: any) {
             console.error('Error creating event:', error);
-            alert('Failed to create event: ' + error.message);
+            alert(error?.code === '23505'
+                ? 'That link is already taken. Pick a different event link.'
+                : 'Failed to create event: ' + error.message);
         } finally {
             setLoading(false);
         }
@@ -110,7 +119,7 @@ export default function NewEventPage() {
                             <input
                                 type="text"
                                 value={formData.slug}
-                                onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                                onChange={(e) => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 120) })}
                                 className="flex-1 bg-white border border-[#ECE8DF] rounded-r-xl px-4 py-3 text-[#2A2724] focus:outline-none focus:border-[#2A2724] transition-all font-mono"
                                 placeholder="jay-wedding"
                                 required

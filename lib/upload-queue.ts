@@ -44,6 +44,8 @@ let snapshot: QueueSnapshot = { pending: 0, status: 'idle' };
 let running = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let initialised = false;
+/** Most recent upload failure, for the booth's operator panel */
+let lastError: { message: string; at: number } | null = null;
 
 const SERVER_SNAPSHOT: QueueSnapshot = { pending: 0, status: 'idle' };
 
@@ -206,6 +208,7 @@ async function processQueue() {
                 // Supabase errors are class instances whose fields don't enumerate, so log them explicitly
                 const e = err as { message?: string; code?: string; statusCode?: string | number; details?: string };
                 console.error(`Upload failed for ${due.id} (attempt ${n}):`, e.message ?? err, { code: e.code, status: e.statusCode, details: e.details });
+                lastError = { message: e.message ?? String(err), at: Date.now() };
             }
         }
     } finally {
@@ -248,6 +251,18 @@ export async function listQueuedPhotos(eventId: string): Promise<QueuedPhoto[]> 
 export async function removeQueuedPhoto(id: string) {
     await deleteItem(id);
     await refreshPending();
+}
+
+/** Skips the back-off wait and tries every waiting photo again now */
+export function retryUploadsNow() {
+    nextAttemptAt.clear();
+    void processQueue();
+}
+
+/** The last upload error (cleared once the queue empties) */
+export function lastUploadError() {
+    if (snapshot.pending === 0) lastError = null;
+    return lastError;
 }
 
 /** Called when the server refuses a queued guest photo for good */

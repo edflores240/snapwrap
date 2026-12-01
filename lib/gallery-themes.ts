@@ -28,8 +28,9 @@ const same = (a?: string, b?: string) => (a ?? '').toLowerCase() === (b ?? '').t
  * Colours to render a gallery with. Events saved before the colours were wired up all stored
  * black/white as a placeholder, so that pair (or nothing) means "use the theme's own palette".
  */
-export function resolveGalleryColors(theme: string, primary?: string, secondary?: string): GalleryPalette {
+export function resolveGalleryColors(theme: string, primary?: string, secondary?: string, explicit = false): GalleryPalette {
     const palette = THEME_PALETTES[theme] ?? THEME_PALETTES.modern;
-    const unset = !primary || !secondary || (same(primary, '#000000') && same(secondary, '#ffffff'));
+    // A colour scheme someone picked is always used as is, black on white included
+    const unset = !primary || !secondary || (!explicit && same(primary, '#000000') && same(secondary, '#ffffff'));
     return unset ? palette : { primary, secondary };
 }

@@ -81,7 +81,7 @@ export default function OnboardingPage() {
         setSubmitting(true);
         setError(null);
         try {
-            await createProfile(userId, username, businessName || undefined);
+            await createProfile(userId, username, businessName || undefined, location || undefined);
             router.push('/admin/dashboard');
         } catch (err: any) {
             setError(err.message || 'Something went wrong. Check the browser console for details.');
