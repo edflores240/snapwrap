@@ -318,6 +318,13 @@ export default function PublicBoothPage() {
         setLiveStream(null);
     };
 
+    // Several slots can share one shot number and each shows the live camera: give every one of them the stream
+    useEffect(() => {
+        document.querySelectorAll<HTMLVideoElement>('video[data-booth-cam]').forEach(v => {
+            if (liveStream && v.srcObject !== liveStream) { v.srcObject = liveStream; v.play().catch(() => { }); }
+        });
+    });
+
     // Callback ref to ensure video stream is attached instantly on mount/remount
     const setVideoRef = useCallback((node: HTMLVideoElement | null) => {
         videoRef.current = node;
@@ -1302,6 +1309,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                     <div className="absolute inset-0 w-full h-full">
                                                         <video
                                                             ref={setVideoRef}
+                                                            data-booth-cam=""
                                                             autoPlay playsInline muted
                                                             className="absolute inset-0 w-full h-full object-cover"
                                                             style={{
