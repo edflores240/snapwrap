@@ -1,17 +1,17 @@
 /**
  * One-tap printing: place a finished booth photo on the template's paper and print it.
  *
- * The sheet is always laid out in the paper's natural (portrait) orientation and the photo is turned
- * to fit, so the printer can stay on its default portrait setting and nobody has to pick
- * portrait/landscape. The whole sheet is rendered to one image so the printout matches the preview exactly.
+ * The sheet is laid out in the paper's chosen orientation (portrait by default, or landscape for paper that
+ * feeds sideways like 6×4) and the photo is turned to fit, so nobody has to pick portrait/landscape. The whole sheet is rendered to one image so the printout matches the preview exactly.
  */
 import { PRINT_WHEN_READY, htmlAttr } from './print-ready';
 
-export interface PaperSize { name: string; width: number; height: number }
+export interface PaperSize { name: string; width: number; height: number; /** Page fed sideways (wider than tall) */ landscape?: boolean }
 
 /** Sizes in mm, portrait */
 export const PAPER_SIZES: PaperSize[] = [
     { name: '102mm x 152mm', width: 101.6, height: 152.4 },
+    { name: '152mm x 102mm', width: 152.4, height: 101.6, landscape: true },
     { name: '127mm x 178mm', width: 127, height: 177.8 },
     { name: 'A4', width: 210, height: 297 },
     { name: 'Letter', width: 215.9, height: 279.4 },
@@ -22,6 +22,7 @@ export const PAPER_SIZES: PaperSize[] = [
 /** Labels people recognise for the sizes above */
 export const PAPER_LABELS: Record<string, string> = {
     '102mm x 152mm': '4×6 in (102×152 mm)',
+    '152mm x 102mm': '6×4 in landscape (152×102 mm)',
     '127mm x 178mm': '5×7 in (127×178 mm)',
     A4: 'A4',
     Letter: 'US Letter',
@@ -47,7 +48,9 @@ export const PER_SHEET_OPTIONS = [1, 2, 3, 4, 6, 8];
 export function readPrintSetup(raw: Partial<PrintSetup> | null | undefined): PrintSetup {
     const paper = raw?.paper && raw.paper.width > 0 && raw.paper.height > 0 ? raw.paper : DEFAULT_PRINT_SETUP.paper;
     return {
-        paper: { ...paper, width: Math.min(paper.width, paper.height), height: Math.max(paper.width, paper.height) },
+        paper: paper.landscape
+            ? { ...paper, width: Math.max(paper.width, paper.height), height: Math.min(paper.width, paper.height) }
+            : { ...paper, width: Math.min(paper.width, paper.height), height: Math.max(paper.width, paper.height), landscape: undefined },
         fit: raw?.fit === 'fit' ? 'fit' : 'fill',
         perSheet: PER_SHEET_OPTIONS.includes(Number(raw?.perSheet)) ? Number(raw?.perSheet) : 1,
         margin: Math.max(0, Math.min(20, Number(raw?.margin) || 0)),
@@ -56,7 +59,7 @@ export function readPrintSetup(raw: Partial<PrintSetup> | null | undefined): Pri
 
 export interface SheetCell { x: number; y: number; w: number; h: number }
 export interface SheetPlan {
-    /** Page size in mm (always portrait) */
+    /** Page size in mm */
     width: number;
     height: number;
     /** Turn the photo 90° to suit the page */

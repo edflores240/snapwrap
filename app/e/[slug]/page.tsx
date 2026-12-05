@@ -18,6 +18,8 @@ import TemplateTextBody from '@/components/templates/TemplateTextBody';
 import { useTemplateFonts } from '@/lib/fonts';
 import { drawSticker, drawTemplateBackground, overlayStyle, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
 
+import FisheyeView from '@/components/booth/FisheyeView';
+import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
     FlipHorizontal, Video, ZoomIn, ZoomOut,
     RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Aperture
@@ -81,32 +83,6 @@ function hexToHSL(hex: string): { h: number; s: number; l: number } {
     return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
 }
 
-// Pure function outside component — no trig, just algebra. r₂*cos(θ) = (r₂/r)*nx = factor*nx
-function applyFisheyeToCanvas(canvas: HTMLCanvasElement) {
-    const W = canvas.width, H = canvas.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const src = ctx.getImageData(0, 0, W, H).data;
-    const dst = new Uint8ClampedArray(W * H * 4);
-    const cx = W / 2, cy = H / 2;
-    const k = 0.45;
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-            const nx = (x - cx) / cx;
-            const ny = (y - cy) / cy;
-            const r2 = nx * nx + ny * ny;
-            const factor = 1 - k * r2;   // r₂/r; equals (1 - k*r²)
-            const sx = (factor * nx * cx + cx) | 0;
-            const sy = (factor * ny * cy + cy) | 0;
-            if (sx >= 0 && sx < W && sy >= 0 && sy < H) {
-                const di = (y * W + x) * 4, si = (sy * W + sx) * 4;
-                dst[di] = src[si]; dst[di+1] = src[si+1]; dst[di+2] = src[si+2]; dst[di+3] = src[si+3];
-            }
-        }
-    }
-    ctx.putImageData(new ImageData(dst, W, H), 0, 0);
-}
-
 /** Width / height of a template slot as it appears on the finished photo */
 function slotAspect(tpl: any, index: number): number {
     const slot = tpl?.slots?.[index];
@@ -154,6 +130,7 @@ export default function PublicBoothPage() {
     const videoRef = useRef<HTMLVideoElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
+    const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
     const countdownRef = useRef<NodeJS.Timeout | null>(null);
     /** Bumped on every camera start so a slower, older start can't leave its stream running */
     const cameraGenRef = useRef(0);
@@ -191,16 +168,16 @@ export default function PublicBoothPage() {
     // Photo filters
     const [selectedFilter, setSelectedFilter] = useState('none');
     const FILTERS = [
-        { id: 'none',      label: 'Normal',    css: 'none' },
-        { id: 'vivid',     label: 'Vivid',     css: 'saturate(1.8) contrast(1.1)' },
-        { id: 'warm',      label: 'Warm',      css: 'sepia(0.3) saturate(1.4) brightness(1.05)' },
-        { id: 'cool',      label: 'Cool',      css: 'hue-rotate(20deg) saturate(1.2) brightness(1.05)' },
-        { id: 'grayscale', label: 'B&W',       css: 'grayscale(1)' },
-        { id: 'sepia',     label: 'Sepia',     css: 'sepia(0.8) contrast(1.1)' },
-        { id: 'vintage',   label: 'Vintage',   css: 'sepia(0.4) saturate(0.9) contrast(0.85) brightness(1.1)' },
-        { id: 'fade',      label: 'Fade',      css: 'brightness(1.15) saturate(0.75) contrast(0.85)' },
-        { id: 'noir',      label: 'Noir',      css: 'grayscale(1) contrast(1.4) brightness(0.85)' },
-        { id: 'drama',     label: 'Drama',     css: 'contrast(1.35) saturate(1.3) brightness(0.9)' },
+        { id: 'none',   label: 'Original', css: 'none' },
+        { id: 'glow',   label: 'Glow',     css: 'brightness(1.12) contrast(0.95) saturate(1.15)' },
+        { id: 'golden', label: 'Golden',   css: 'sepia(0.25) saturate(1.5) brightness(1.08) contrast(1.05)' },
+        { id: 'film',   label: 'Film',     css: 'sepia(0.2) contrast(1.15) saturate(0.85) brightness(1.02)' },
+        { id: 'matte',  label: 'Matte',    css: 'contrast(0.82) saturate(0.8) brightness(1.12)' },
+        { id: 'pop',    label: 'Pop',      css: 'saturate(1.9) contrast(1.15) brightness(1.03)' },
+        { id: 'chrome', label: 'Chrome',   css: 'saturate(0.6) contrast(1.3) brightness(1.05)' },
+        { id: 'sunset', label: 'Sunset',   css: 'sepia(0.45) saturate(1.8) contrast(1.05)' },
+        { id: 'mono',   label: 'Mono',     css: 'grayscale(1) contrast(1.15) brightness(1.05)' },
+        { id: 'noir',   label: 'Noir',     css: 'grayscale(1) contrast(1.5) brightness(0.8)' },
     ];
 
     // Load Devices
@@ -303,6 +280,7 @@ export default function PublicBoothPage() {
                 return;
             }
             streamRef.current = stream;
+            setLiveStream(stream);
             if (videoRef.current) {
                 videoRef.current.srcObject = stream;
             }
@@ -334,6 +312,7 @@ export default function PublicBoothPage() {
         cameraGenRef.current++;
         streamRef.current?.getTracks().forEach(t => t.stop());
         streamRef.current = null;
+        setLiveStream(null);
     };
 
     // Callback ref to ensure video stream is attached instantly on mount/remount
@@ -1325,10 +1304,18 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                             style={{
                                                                 transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
                                                                 filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
+                                                                visibility: fisheyeEnabled ? 'hidden' : 'visible',
                                                             }}
                                                         />
                                                         {fisheyeEnabled && (
-                                                            <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at center, transparent 62%, rgba(0,0,0,0.85) 100%)' }} />
+                                                            <FisheyeView
+                                                                stream={liveStream}
+                                                                aspect={slotAspect(selectedTemplate, i)}
+                                                                zoom={zoom}
+                                                                mirrored={isMirrored}
+                                                                filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
+                                                                className="absolute inset-0 w-full h-full object-cover"
+                                                            />
                                                         )}
                                                     </div>
                                                 )}
@@ -1429,10 +1416,21 @@ const handleFallbackDownload = (dataUrl: string) => {
                                             autoPlay playsInline muted
                                             className="w-full h-full object-cover"
                                             style={{
+                                                display: fisheyeEnabled ? 'none' : undefined,
                                                 transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
                                                 filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
                                             }}
                                         />
+                                        {fisheyeEnabled && (
+                                            <FisheyeView
+                                                stream={liveStream}
+                                                aspect={slotAspect(selectedTemplate, currentSlotIndex)}
+                                                zoom={zoom}
+                                                mirrored={isMirrored}
+                                                filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
+                                                className="w-full h-full object-cover"
+                                            />
+                                        )}
                                         {/* Vignette & Corner Accents */}
                                         <div className="absolute inset-0 shadow-[inset_0_0_150px_rgba(0,0,0,0.6)]" />
                                         <div className="absolute top-8 left-8 w-12 h-12 border-t-4 border-l-4 border-white/40 rounded-tl-2xl" />
@@ -1534,27 +1532,37 @@ const handleFallbackDownload = (dataUrl: string) => {
                             {/* Filter Picker Strip */}
                             {captureSubState === 'live' && (
                                 <div className="w-full max-w-2xl mt-1 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                                    <div className="flex gap-2 pb-1">
-                                        {FILTERS.map((filter) => (
-                                            <button
-                                                key={filter.id}
-                                                onClick={() => setSelectedFilter(filter.id)}
-                                                className="shrink-0 flex flex-col items-center gap-1.5 px-3 py-2 rounded-xl transition-all"
-                                                style={{
-                                                    background: selectedFilter === filter.id ? `${tc}25` : 'rgba(255,255,255,0.04)',
-                                                    border: selectedFilter === filter.id ? `1px solid ${tc}80` : '1px solid rgba(255,255,255,0.08)',
-                                                }}
-                                            >
-                                                <div
-                                                    className="w-10 h-10 rounded-lg bg-gradient-to-br from-pink-400 via-amber-300 to-sky-400"
-                                                    style={{ filter: filter.css }}
-                                                />
-                                                <span className="text-[8px] font-black uppercase tracking-widest"
-                                                    style={{ color: selectedFilter === filter.id ? tc : 'rgba(255,255,255,0.4)' }}>
-                                                    {filter.label}
-                                                </span>
-                                            </button>
-                                        ))}
+                                    <div className="flex gap-2.5 pb-1 px-1">
+                                        {FILTERS.map((filter) => {
+                                            const on = selectedFilter === filter.id;
+                                            return (
+                                                <button
+                                                    key={filter.id}
+                                                    onClick={() => setSelectedFilter(filter.id)}
+                                                    className="shrink-0 flex flex-col items-center gap-1.5 transition-transform active:scale-95"
+                                                    aria-pressed={on}
+                                                >
+                                                    <div
+                                                        className="w-14 h-14 rounded-full overflow-hidden transition-all"
+                                                        style={{
+                                                            boxShadow: on ? `0 0 0 2px #000, 0 0 0 4px ${tc}` : '0 0 0 1px rgba(255,255,255,0.18)',
+                                                            transform: on ? 'scale(1.06)' : 'scale(1)',
+                                                        }}
+                                                    >
+                                                        <div
+                                                            className="w-full h-full"
+                                                            style={{
+                                                                background: 'radial-gradient(circle at 32% 28%, #ffe3c9 0%, #f4a98a 22%, transparent 23%), linear-gradient(135deg, #ff7eb3 0%, #ffd27a 45%, #5ec8ff 100%)',
+                                                                filter: filter.css,
+                                                            }}
+                                                        />
+                                                    </div>
+                                                    <span className="text-[10px] font-semibold tracking-wide" style={{ color: on ? '#fff' : 'rgba(255,255,255,0.5)' }}>
+                                                        {filter.label}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}

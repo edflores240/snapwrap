@@ -2131,14 +2131,14 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             };
                                             const box = 96 / Math.max(plan.width, plan.height);
                                             const landscape = template.width > template.height;
-                                            const paperRatio = setup.paper.height / setup.paper.width;
+                                            const paperRatio = Math.max(setup.paper.width, setup.paper.height) / Math.min(setup.paper.width, setup.paper.height);
                                             const canvasMatches = Math.abs((landscape ? template.width / template.height : template.height / template.width) - paperRatio) < 0.02;
                                             const numberInput = 'w-full bg-neutral-950 border border-white/10 rounded-lg px-2 py-2 text-[10px] font-bold text-white outline-none focus:border-blue-500';
                                             return (
                                                 <div className="rounded-2xl border border-white/5 bg-neutral-900/50 p-4 space-y-4">
                                                     <div>
                                                         <span className="text-[8px] font-black text-neutral-500 uppercase tracking-widest flex items-center gap-1.5"><Printer size={11} /> Print paper</span>
-                                                        <p className="text-[9px] text-neutral-600 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit, so the printer can stay on portrait.</p>
+                                                        <p className="text-[9px] text-neutral-600 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit. Pick the 6×4 landscape size if your paper feeds sideways.</p>
                                                     </div>
                                                     <div className="flex gap-4 items-center">
                                                         <div className="shrink-0 bg-white rounded-sm shadow relative" style={{ width: plan.width * box, height: plan.height * box }}>
@@ -2153,7 +2153,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 value={setup.paper.name}
                                                                 onChange={(e) => {
                                                                     const found = PAPER_SIZES.find(sz => sz.name === e.target.value);
-                                                                    if (found) setPrint({ paper: found.name === 'Custom' ? { ...setup.paper, name: 'Custom' } : found });
+                                                                    if (found) setPrint({ paper: found.name === 'Custom' ? { ...setup.paper, name: 'Custom', landscape: undefined } : found });
                                                                 }}
                                                                 className="w-full bg-neutral-950 border border-white/10 rounded-lg px-2 py-2 text-[10px] font-bold text-white outline-none focus:border-blue-500"
                                                             >
