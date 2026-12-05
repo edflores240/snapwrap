@@ -21,6 +21,7 @@ import FontPicker from './FontPicker';
 import SelectionBox, { ALL_HANDLES, SIDE_HANDLES } from './SelectionBox';
 import { useTemplateFonts } from '@/lib/fonts';
 import { shotGroups } from '@/lib/template-shots';
+import { backgroundImageCss } from '@/lib/template-render';
 import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PrintSetup } from '@/lib/print-sheet';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
 
@@ -109,6 +110,11 @@ export interface TemplateConfig {
     backgroundImage?: string | null;
     backgroundOverlay?: string | null;       // tint color over background image
     backgroundOverlayOpacity?: number;       // 0-1
+    backgroundFit?: 'cover' | 'contain' | 'stretch' | 'tile';
+    backgroundZoom?: number;                 // percent, 100 = fit size
+    backgroundX?: number;                    // 0-100, 50 = centred
+    backgroundY?: number;
+    backgroundAspect?: number;               // width / height of the uploaded image
     borderColor: string;
     borderWidth: number;
     borderRadius: number;
@@ -634,6 +640,17 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     // Always tracks the latest template value — used by drag/resize end callbacks
     useTemplateFonts(template.textElements);
     const templateRef = useRef(template);
+    // Templates saved before the background could be moved don't know their image's shape: measure it once
+    useEffect(() => {
+        const src = backgroundImage || template.backgroundImage;
+        if (!src || template.backgroundAspect) return;
+        let live = true;
+        const img = new window.Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => { if (live && img.naturalHeight) setTemplate(prev => prev.backgroundAspect ? prev : { ...prev, backgroundAspect: img.naturalWidth / img.naturalHeight }); };
+        img.src = src;
+        return () => { live = false; };
+    }, [backgroundImage, template.backgroundImage, template.backgroundAspect]);
     templateRef.current = template;
 
     // ── Context Menu State ──
@@ -695,6 +712,51 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         setSelectedIds(prev => (prev.every(id => alive.has(id)) ? prev : prev.filter(id => alive.has(id))));
     }, [template]);
     const [workspaceZoom, setWorkspaceZoom] = useState(1);
+    // Where the canvas sits on the workspace (screen px from the centre), for dragging it around
+    const [workspacePan, setWorkspacePan] = useState({ x: 0, y: 0 });
+    const [panning, setPanning] = useState(false);
+    const mainRef = useRef<HTMLElement>(null);
+    const zoomRef = useRef(1);
+    zoomRef.current = workspaceZoom;
+    const panRef = useRef({ x: 0, y: 0 });
+    panRef.current = workspacePan;
+
+    // Cmd/Ctrl + scroll (or a trackpad pinch) zooms towards the pointer
+    useEffect(() => {
+        const el = mainRef.current;
+        if (!el) return;
+        const onWheel = (e: WheelEvent) => {
+            if (!(e.ctrlKey || e.metaKey)) return;
+            e.preventDefault();
+            const z = zoomRef.current;
+            const next = Math.min(3, Math.max(0.2, z * Math.exp(-e.deltaY * (e.ctrlKey && !e.metaKey ? 0.01 : 0.0025))));
+            const rect = previewRef.current?.getBoundingClientRect();
+            if (rect) {
+                const dx = e.clientX - (rect.left + rect.width / 2), dy = e.clientY - (rect.top + rect.height / 2);
+                const f = 1 - next / z;
+                setWorkspacePan(p => ({ x: p.x + dx * f, y: p.y + dy * f }));
+            }
+            setWorkspaceZoom(next);
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        return () => el.removeEventListener('wheel', onWheel);
+    }, []);
+
+    // Drag the empty area around the canvas to move the canvas
+    const beginPan = (e: React.MouseEvent) => {
+        if (e.button !== 0 && e.button !== 1) return;
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        const sx = e.clientX, sy = e.clientY;
+        const base = panRef.current;
+        setPanning(true);
+        const move = (ev: MouseEvent) => {
+            setWorkspacePan({ x: base.x + ev.clientX - sx, y: base.y + ev.clientY - sy });
+        };
+        const up = () => { setPanning(false); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
+    };
 
     // ── Custom Presets Management ──
     const [userPresets, setUserPresets] = useState<{name: string, width: number, height: number}[]>([]);
@@ -750,6 +812,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             if (isCtrl && e.key === '0') {
                 e.preventDefault();
                 setWorkspaceZoom(1);
+                setWorkspacePan({ x: 0, y: 0 });
             }
             // Undo/redo live in the shortcut handler below (handling them here too undid two steps)
         };
@@ -1808,11 +1871,16 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         reader.onload = (ev) => {
             const dataUrl = ev.target?.result as string;
             setBackgroundImage(dataUrl);
-            setTemplate(prev => {
-                const next = { ...prev, backgroundImage: dataUrl };
-                pushToHistory(next);
-                return next;
-            });
+            // A new image starts centred and filling the canvas; remember its shape so the preview can place it
+            const img = new window.Image();
+            img.onload = () => {
+                setTemplate(prev => {
+                    const next = { ...prev, backgroundImage: dataUrl, backgroundAspect: img.naturalWidth / img.naturalHeight, backgroundFit: undefined, backgroundZoom: undefined, backgroundX: undefined, backgroundY: undefined };
+                    pushToHistory(next);
+                    return next;
+                });
+            };
+            img.src = dataUrl;
         };
         reader.readAsDataURL(file);
     };
@@ -1916,7 +1984,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                 <ZoomIn size={16} />
                             </button>
                             <div className="w-px h-3 bg-white/10 mx-1" />
-                            <button onClick={() => setWorkspaceZoom(1)} className="text-[8px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Reset</button>
+                            <button onClick={() => { setWorkspaceZoom(1); setWorkspacePan({ x: 0, y: 0 }); }} className="text-[8px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Reset</button>
                         </div>
 
                         <div className="flex items-center gap-1 bg-neutral-900 border border-white/5 rounded-full p-1 mr-4">
@@ -2511,6 +2579,31 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
                                             {backgroundImage && (
                                                 <button onClick={() => setBackgroundImage(null)} className="text-[7px] font-black text-red-500 uppercase tracking-widest hover:text-red-400 transition-all">Discard Layer</button>
+                                            )}
+                                            {(backgroundImage || template.backgroundImage) && (
+                                                <div className="rounded-xl bg-neutral-900 border border-white/5 p-3 space-y-3">
+                                                    <div className="grid grid-cols-4 gap-1">
+                                                        {([['cover', 'Fill'], ['contain', 'Fit'], ['stretch', 'Stretch'], ['tile', 'Tile']] as const).map(([v, t]) => (
+                                                            <button key={v} onClick={() => { const next = { ...templateRef.current, backgroundFit: v }; setTemplate(next); pushToHistory(next); }}
+                                                                className={`py-1.5 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all ${(template.backgroundFit ?? 'cover') === v ? 'bg-blue-600 text-white' : 'bg-neutral-950 text-neutral-500 hover:text-white'}`}>{t}</button>
+                                                        ))}
+                                                    </div>
+                                                    {([['backgroundZoom', 'Size', 25, 400, 100, '%'], ['backgroundX', 'Position left / right', 0, 100, 50, '%'], ['backgroundY', 'Position up / down', 0, 100, 50, '%']] as const).map(([key, label, min, max, def, unit]) => (
+                                                        <div key={key} className="space-y-1">
+                                                            <div className="flex items-center justify-between">
+                                                                <span className="text-[7px] font-black text-neutral-500 uppercase tracking-widest">{label}</span>
+                                                                <span className="text-[8px] font-black text-white">{Math.round(template[key] ?? def)}{unit}</span>
+                                                            </div>
+                                                            <input type="range" min={min} max={max} value={template[key] ?? def}
+                                                                onChange={(e) => update({ [key]: +e.target.value })}
+                                                                onMouseUp={() => pushToHistory(templateRef.current)}
+                                                                onTouchEnd={() => pushToHistory(templateRef.current)}
+                                                                className="w-full accent-blue-500" />
+                                                        </div>
+                                                    ))}
+                                                    <button onClick={() => { const next = { ...templateRef.current, backgroundFit: undefined, backgroundZoom: undefined, backgroundX: undefined, backgroundY: undefined }; setTemplate(next); pushToHistory(next); }}
+                                                        className="text-[8px] font-black text-neutral-400 uppercase tracking-widest hover:text-white transition-all">Reset position</button>
+                                                </div>
                                             )}
                                         </div>
 
@@ -3224,8 +3317,10 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                     </aside>
 
                     {/* MAIN: Preview Canvas */}
-                    <main className="flex-1 bg-[#fafafa] p-10 flex flex-col items-center justify-center relative overflow-hidden"
+                    <main ref={mainRef} className="flex-1 bg-[#fafafa] p-10 flex flex-col items-center justify-center relative overflow-hidden"
+                        onMouseDown={beginPan}
                         style={{ 
+                            cursor: panning ? 'grabbing' : 'grab',
                             backgroundImage: 'radial-gradient(circle, #e2e8f0 1px, transparent 1px)', 
                             backgroundSize: '30px 30px' 
                         }}
@@ -3317,12 +3412,23 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             style={{ 
                                 width: template.width, 
                                 height: template.height, 
-                                transform: `scale(${workspaceZoom})`,
+                                transform: `translate(${workspacePan.x}px, ${workspacePan.y}px) scale(${workspaceZoom})`,
                                 transformOrigin: 'center center',
+                                transitionProperty: 'width, height',
+                                cursor: 'default',
                                 backgroundColor: template.background.includes('gradient') ? undefined : template.background,
-                                backgroundImage: (backgroundImage ? `url(${backgroundImage})` : template.backgroundImage ? `url(${template.backgroundImage})` : 'none') + (template.background.includes('gradient') ? `, ${template.background}` : ''),
-                                backgroundSize: 'cover',
-                                backgroundPosition: 'center',
+                                ...(() => {
+                                    const css = backgroundImageCss(template, template.width, template.height);
+                                    const grad = template.background.includes('gradient') ? template.background : null;
+                                    const img = backgroundImage ? `url(${backgroundImage})` : template.backgroundImage ? `url(${template.backgroundImage})` : 'none';
+                                    if (!grad) return { backgroundImage: img, ...css };
+                                    return {
+                                        backgroundImage: `${img}, ${grad}`,
+                                        backgroundSize: `${css.backgroundSize}, auto`,
+                                        backgroundPosition: `${css.backgroundPosition}, 0 0`,
+                                        backgroundRepeat: `${css.backgroundRepeat}, repeat`,
+                                    };
+                                })(),
                                 padding: template.padding,
                                 border: `${template.borderWidth}px solid ${template.borderColor}`,
                                 borderRadius: template.borderRadius,

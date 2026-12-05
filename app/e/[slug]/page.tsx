@@ -16,7 +16,7 @@ import { applyCssFilterByHand, makeThumbnail } from '@/lib/image-utils';
 import { drawTextElement, loadTextFonts, textElementStyle } from '@/lib/template-text';
 import TemplateTextBody from '@/components/templates/TemplateTextBody';
 import { useTemplateFonts } from '@/lib/fonts';
-import { drawSticker, drawTemplateBackground, overlayStyle, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
+import { backgroundImageCss, drawSticker, drawTemplateBackground, overlayStyle, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
 
 import FisheyeView from '@/components/booth/FisheyeView';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
@@ -1255,8 +1255,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                     style={{
                                         background: selectedTemplate.background,
                                         backgroundImage: selectedTemplate.backgroundImage ? `url(${selectedTemplate.backgroundImage})` : undefined,
-                                        backgroundSize: 'cover',
-                                        backgroundPosition: 'center',
+                                        ...backgroundImageCss(selectedTemplate, selectedTemplate.width, selectedTemplate.height),
                                     }}
                                 />
                                 {overlayStyle(selectedTemplate) && <div style={overlayStyle(selectedTemplate)!} />}
@@ -1712,8 +1711,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                 style={{
                                     background: selectedTemplate.background,
                                     backgroundImage: selectedTemplate.backgroundImage ? `url(${selectedTemplate.backgroundImage})` : undefined,
-                                    backgroundSize: 'cover',
-                                    backgroundPosition: 'center',
+                                    ...backgroundImageCss(selectedTemplate, selectedTemplate.width, selectedTemplate.height),
                                 }}
                             />
                                 {overlayStyle(selectedTemplate) && <div style={overlayStyle(selectedTemplate)!} />}

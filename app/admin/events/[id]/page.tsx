@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
+import { backgroundImageCss } from '@/lib/template-render';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -74,7 +75,7 @@ const TemplatePreview = ({ template }: { template: TemplateConfig }) => {
             style={{ 
                 backgroundColor: template.background,
                 backgroundImage: template.backgroundImage ? `url(${template.backgroundImage})` : 'none',
-                backgroundSize: 'cover',
+                ...backgroundImageCss(template, template.width, template.height),
                 aspectRatio: `${template.width} / ${template.height}`,
                 maxWidth: '100%',
                 maxHeight: '100%',

@@ -78,7 +78,7 @@ const TemplateVisualizer = forwardRef<TemplateVisualizerHandle, TemplateVisualiz
             if (!ctx) return null;
             drawTemplateBackground(ctx, template, c.width, c.height, bgImg ?? null);
             return c;
-        }, [template.background, template.backgroundImage, template.backgroundOverlay, template.backgroundOverlayOpacity, bgImg, width, height]); // eslint-disable-line react-hooks/exhaustive-deps
+        }, [template.background, template.backgroundImage, template.backgroundOverlay, template.backgroundOverlayOpacity, template.backgroundFit, template.backgroundZoom, template.backgroundX, template.backgroundY, bgImg, width, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
         useImperativeHandle(ref, () => ({
             getSnapshot: async () => {

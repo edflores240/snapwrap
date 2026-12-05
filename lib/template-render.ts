@@ -10,6 +10,46 @@ export interface BackgroundLike {
     backgroundImage?: string | null;
     backgroundOverlay?: string | null;
     backgroundOverlayOpacity?: number;
+    /** How the background image sits on the canvas (default: cover, centred) */
+    backgroundFit?: 'cover' | 'contain' | 'stretch' | 'tile';
+    /** Percent, 100 = the fit size */
+    backgroundZoom?: number;
+    /** 0-100, like CSS background-position (50 = centred) */
+    backgroundX?: number;
+    backgroundY?: number;
+    /** Width / height of the uploaded image */
+    backgroundAspect?: number;
+}
+
+export interface BackgroundPlacement { x: number; y: number; w: number; h: number; tile: boolean }
+
+/** Where the background image goes on a W×H canvas. The editor, booth and saved photo all use this. */
+export function backgroundPlacement(t: BackgroundLike, W: number, H: number, aspect: number): BackgroundPlacement {
+    const fit = t.backgroundFit ?? 'cover';
+    const z = Math.max(0.05, (t.backgroundZoom ?? 100) / 100);
+    const px = (t.backgroundX ?? 50) / 100, py = (t.backgroundY ?? 50) / 100;
+    let w: number, h: number;
+    if (fit === 'stretch') { w = W; h = H; }
+    else if (fit === 'tile') { w = W / 4; h = w / aspect; }
+    else {
+        const wide = W / H > aspect;
+        const coverIt = fit === 'cover';
+        if (wide === coverIt) { w = W; h = W / aspect; } else { h = H; w = H * aspect; }
+    }
+    w *= z; h *= z;
+    return { x: (W - w) * px, y: (H - h) * py, w, h, tile: fit === 'tile' };
+}
+
+/** CSS for the background image layer (size, position, repeat) matching backgroundPlacement */
+export function backgroundImageCss(t: BackgroundLike, W: number, H: number): CSSProperties {
+    const untouched = !t.backgroundFit && (t.backgroundZoom ?? 100) === 100 && (t.backgroundX ?? 50) === 50 && (t.backgroundY ?? 50) === 50;
+    if (untouched) return { backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' };
+    const p = backgroundPlacement(t, W, H, t.backgroundAspect || W / H);
+    return {
+        backgroundSize: `${(p.w / W) * 100}% ${(p.h / H) * 100}%`,
+        backgroundPosition: `${t.backgroundX ?? 50}% ${t.backgroundY ?? 50}%`,
+        backgroundRepeat: p.tile ? 'repeat' : 'no-repeat',
+    };
 }
 
 export interface StickerLike {
@@ -85,7 +125,7 @@ function toCanvasGradient(ctx: CanvasRenderingContext2D, css: string, W: number,
     return g;
 }
 
-/** Fills `background`, then the background image (cover, like CSS), then the tint. */
+/** Fills `background`, then the background image (placed per backgroundFit/Zoom/X/Y), then the tint. */
 export function drawTemplateBackground(
     ctx: CanvasRenderingContext2D,
     t: BackgroundLike,
@@ -98,9 +138,14 @@ export function drawTemplateBackground(
     ctx.fillRect(0, 0, W, H);
 
     if (image) {
-        const k = Math.max(W / image.width, H / image.height);
-        const dw = image.width * k, dh = image.height * k;
-        ctx.drawImage(image, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        const p = backgroundPlacement(t, W, H, image.width / image.height);
+        if (p.tile) {
+            for (let ty = ((p.y % p.h) + p.h) % p.h - p.h; ty < H; ty += p.h) {
+                for (let tx = ((p.x % p.w) + p.w) % p.w - p.w; tx < W; tx += p.w) ctx.drawImage(image, tx, ty, p.w, p.h);
+            }
+        } else {
+            ctx.drawImage(image, p.x, p.y, p.w, p.h);
+        }
     }
 
     if (t.backgroundOverlay) {

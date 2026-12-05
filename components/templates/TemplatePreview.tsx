@@ -5,7 +5,7 @@ import { TemplateConfig } from './TemplateDesigner';
 import { textElementStyle } from '@/lib/template-text';
 import TemplateTextBody from './TemplateTextBody';
 import { useTemplateFonts } from '@/lib/fonts';
-import { stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
+import { backgroundImageCss, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
 
 interface TemplatePreviewProps {
     template: TemplateConfig;
@@ -49,8 +49,7 @@ export default function TemplatePreview({
                     style={{
                         background: tpl.background,
                         backgroundImage: tpl.backgroundImage ? `url(${tpl.backgroundImage})` : undefined,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
+                        ...backgroundImageCss(tpl, tpl.width, tpl.height),
                         padding: tpl.padding * scale,
                         border: tpl.borderWidth ? `${tpl.borderWidth * scale}px solid ${tpl.borderColor}` : 'none',
                     }}
