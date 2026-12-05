@@ -10,6 +10,8 @@ interface FisheyeViewProps {
     zoom: number;
     mirrored: boolean;
     filter: string;
+    /** 'ok' once a frame has been drawn; 'fail' if the lens can't run here (the plain camera picture should show instead) */
+    onStatus?: (s: 'ok' | 'fail') => void;
     className?: string;
 }
 
@@ -22,9 +24,9 @@ uniform float aspect;   // frame width / height
 uniform vec2 cropOrigin;
 uniform vec2 cropSize;
 void main(){
-  vec2 half = vec2(aspect, 1.0) * 0.5;
+  vec2 halfSize = vec2(aspect, 1.0) * 0.5;
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-  float d = length(p) / length(half);
+  float d = length(p) / length(halfSize);
   float s = ${FISHEYE_A.toFixed(3)} + ${FISHEYE_K.toFixed(3)} * d * d;
   vec2 q = p * s / vec2(aspect, 1.0) + 0.5;
   vec2 t = vec2(cropOrigin.x + q.x * cropSize.x, cropOrigin.y + (1.0 - q.y) * cropSize.y);
@@ -35,28 +37,40 @@ void main(){
  * Live camera picture with the fisheye lens applied. Draws on the GPU every frame; the zoom is applied to the
  * picture before the lens, exactly like the saved photo.
  */
-export default function FisheyeView({ stream, aspect, zoom, mirrored, filter, className }: FisheyeViewProps) {
+export default function FisheyeView({ stream, aspect, zoom, mirrored, filter, onStatus, className }: FisheyeViewProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const live = useRef({ aspect, zoom });
     live.current = { aspect, zoom };
+    const statusRef = useRef(onStatus);
+    statusRef.current = onStatus;
 
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas || !stream) return;
         const video = document.createElement('video');
         video.muted = true; video.playsInline = true; video.autoplay = true;
+        // Some browsers only keep a video's frames coming while it is in the page
+        video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+        document.body.appendChild(video);
         video.srcObject = stream;
         video.play().catch(() => { });
         videoRef.current = video;
 
         const gl = canvas.getContext('webgl', { premultipliedAlpha: false });
-        if (!gl) return;
-        const compile = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
-        const prog = gl.createProgram()!;
-        gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+        const compile = (type: number, src: string) => { const s = gl!.createShader(type)!; gl!.shaderSource(s, src); gl!.compileShader(s); return s; };
+        const prog = gl?.createProgram();
+        if (!gl || !prog) { statusRef.current?.('fail'); video.remove(); return; }
+        const vs = compile(gl.VERTEX_SHADER, VERT), fs = compile(gl.FRAGMENT_SHADER, FRAG);
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
         gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+            console.error('Fisheye shader failed:', gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs), gl.getProgramInfoLog(prog));
+            statusRef.current?.('fail');
+            video.remove();
+            return;
+        }
         gl.useProgram(prog);
         const buf = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -73,6 +87,7 @@ export default function FisheyeView({ stream, aspect, zoom, mirrored, filter, cl
         const u = (n: string) => gl.getUniformLocation(prog, n);
 
         let raf = 0;
+        let reported = false;
         const draw = () => {
             raf = requestAnimationFrame(draw);
             if (video.readyState < 2 || !video.videoWidth) return;
@@ -91,11 +106,12 @@ export default function FisheyeView({ stream, aspect, zoom, mirrored, filter, cl
             gl.uniform2f(u('cropOrigin'), cx / vw, cy / vh);
             gl.uniform2f(u('cropSize'), cw / vw, ch / vh);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            if (!reported) { reported = true; statusRef.current?.('ok'); }
         };
         raf = requestAnimationFrame(draw);
         return () => {
             cancelAnimationFrame(raf);
-            video.pause(); video.srcObject = null; videoRef.current = null;
+            video.pause(); video.srcObject = null; video.remove(); videoRef.current = null;
             gl.deleteTexture(tex); gl.deleteBuffer(buf); gl.deleteProgram(prog);
         };
     }, [stream]);

@@ -59,8 +59,10 @@ export function applyCssFilterByHand(ctx: CanvasRenderingContext2D, w: number, h
                 const sr = 0.393 * r + 0.769 * g + 0.189 * b, sg = 0.349 * r + 0.686 * g + 0.168 * b, sb = 0.272 * r + 0.534 * g + 0.131 * b;
                 r += (sr - r) * a; g += (sg - g) * a; b += (sb - b) * a;
             }
+            // CSS clamps after every step of the chain
+            r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
         }
-        d[i] = r; d[i + 1] = g; d[i + 2] = b; // Uint8ClampedArray clamps for us
+        d[i] = r; d[i + 1] = g; d[i + 2] = b;
     }
     ctx.putImageData(img, 0, 0);
 }

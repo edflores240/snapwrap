@@ -164,6 +164,9 @@ export default function PublicBoothPage() {
 
     // Fisheye lens
     const [fisheyeEnabled, setFisheyeEnabled] = useState(false);
+    // The lens view reports once it is really drawing; until then (or if it can't run) the plain camera stays visible
+    const [fisheyeLive, setFisheyeLive] = useState(false);
+    useEffect(() => { if (!fisheyeEnabled) setFisheyeLive(false); }, [fisheyeEnabled]);
 
     // Photo filters
     const [selectedFilter, setSelectedFilter] = useState('none');
@@ -371,12 +374,10 @@ export default function PublicBoothPage() {
         const zx = sx + (sWidth - zWidth) / 2;
         const zy = sy + (sHeight - zHeight) / 2;
 
-        const hasCtxFilter = typeof (ctx as CanvasRenderingContext2D & { filter?: string }).filter === 'string';
-        if (hasCtxFilter) ctx.filter = activeFilter;
         ctx.drawImage(video, zx, zy, zWidth, zHeight, 0, 0, canvas.width, canvas.height);
-        if (hasCtxFilter) ctx.filter = 'none';
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (!hasCtxFilter && activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
+        // Filters are applied by hand: canvas `ctx.filter` is missing or ignored on Safari/iPad, which left saved photos unfiltered
+        if (activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
         if (fisheyeEnabled) applyFisheyeToCanvas(canvas);
         return canvas.toDataURL('image/jpeg', 0.95);
     }, [selectedTemplate, currentSlotIndex, isMirrored, zoom, selectedFilter, fisheyeEnabled]);
@@ -414,6 +415,9 @@ export default function PublicBoothPage() {
      * handleSnapSlot — triggered by the "Snap!" button.
      * Runs a 3-2-1 countdown then captures the current slot.
      */
+    // Always the newest takePhoto, so the filter and lens chosen on screen are the ones used when the timer fires
+    const takePhotoRef = useRef<() => string | undefined>(() => undefined);
+    useEffect(() => { takePhotoRef.current = takePhoto; });
     const snapWithCountdown = useCallback((seconds?: number) => {
         if (captureSubState !== 'live') return;
         setCaptureSubState('countdown');
@@ -433,7 +437,7 @@ export default function PublicBoothPage() {
                 setFlashActive(true);
                 // Tracked like the countdown so Cancel during the flash still stops the capture
                 countdownRef.current = setTimeout(() => {
-                    const photo = takePhoto();
+                    const photo = takePhotoRef.current();
                     setFlashActive(false);
                     if (photo) {
                         setCapturedPhotos(prev => {
@@ -1303,7 +1307,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                             style={{
                                                                 transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
                                                                 filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
-                                                                visibility: fisheyeEnabled ? 'hidden' : 'visible',
+                                                                visibility: fisheyeEnabled && fisheyeLive ? 'hidden' : 'visible',
                                                             }}
                                                         />
                                                         {fisheyeEnabled && (
@@ -1312,6 +1316,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                                 aspect={slotAspect(selectedTemplate, i)}
                                                                 zoom={zoom}
                                                                 mirrored={isMirrored}
+                                                                onStatus={st => setFisheyeLive(st === 'ok')}
                                                                 filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
                                                                 className="absolute inset-0 w-full h-full object-cover"
                                                             />
@@ -1415,7 +1420,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                             autoPlay playsInline muted
                                             className="w-full h-full object-cover"
                                             style={{
-                                                display: fisheyeEnabled ? 'none' : undefined,
+                                                display: fisheyeEnabled && fisheyeLive ? 'none' : undefined,
                                                 transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
                                                 filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
                                             }}
@@ -1426,6 +1431,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                 aspect={slotAspect(selectedTemplate, currentSlotIndex)}
                                                 zoom={zoom}
                                                 mirrored={isMirrored}
+                                                onStatus={st => setFisheyeLive(st === 'ok')}
                                                 filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
                                                 className="w-full h-full object-cover"
                                             />
