@@ -69,7 +69,7 @@ export default function SelectionBox({ zoom, handles, rotatable, rotation, rotat
                         left: type.includes('w') ? -zone : '100%',
                         cursor: ROTATE_CURSOR,
                     }}
-                    onMouseDown={onRotateStart}
+                    onPointerDown={onRotateStart}
                 />
             ))}
 
@@ -91,7 +91,7 @@ export default function SelectionBox({ zoom, handles, rotatable, rotation, rotat
                             boxShadow: `0 1px ${3 / z}px rgba(0,0,0,0.25)`,
                             cursor: resizeCursor(type),
                         }}
-                        onMouseDown={(e) => onResizeStart(e, type)}
+                        onPointerDown={(e) => onResizeStart(e, type)}
                     />
                 );
             })}

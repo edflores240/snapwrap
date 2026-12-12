@@ -25,7 +25,7 @@ export default function TemplatePreview({
     className = '',
 }: TemplatePreviewProps) {
     useTemplateFonts(tpl.textElements);
-    const scale = width / 420; // 420 is the editor reference width
+    const scale = width / (tpl.width || 420); // text/stickers are stored in template pixels
 
     return (
         <div

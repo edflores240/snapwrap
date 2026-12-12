@@ -24,6 +24,17 @@ export default function NewEventPage() {
         description: ''
     });
 
+    // Prefill from a booking (?name=&date=&booking=)
+    const [bookingId, setBookingId] = useState<string | null>(null);
+    useEffect(() => {
+        const q = new URLSearchParams(window.location.search);
+        const name = q.get('name');
+        const date = q.get('date');
+        if (name || date) setFormData((p) => ({ ...p, name: name ?? p.name, slug: name ? toSlug(name) : p.slug, date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : p.date }));
+        const b = q.get('booking');
+        if (b && /^[0-9a-f-]{36}$/i.test(b)) setBookingId(b);
+    }, []);
+
     // Start from the defaults saved in Settings
     const [defaults, setDefaults] = useState<Record<string, any> | null>(null);
     useEffect(() => {
@@ -76,6 +87,11 @@ export default function NewEventPage() {
             }
 
             if (error) throw error;
+
+            if (bookingId) {
+                const { data: ev } = await supabase.from('events').select('id').eq('user_id', user.id).eq('slug', slug).maybeSingle();
+                if (ev) await supabase.from('bookings').update({ event_id: ev.id }).eq('id', bookingId);
+            }
 
             router.push('/admin/events');
         } catch (error: any) {

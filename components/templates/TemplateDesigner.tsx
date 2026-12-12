@@ -22,6 +22,7 @@ import SelectionBox, { ALL_HANDLES, SIDE_HANDLES } from './SelectionBox';
 import { useTemplateFonts } from '@/lib/fonts';
 import { shotGroups } from '@/lib/template-shots';
 import { backgroundImageCss } from '@/lib/template-render';
+import { normalizeTemplate } from '@/lib/template-normalize';
 import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PrintSetup } from '@/lib/print-sheet';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
 
@@ -458,7 +459,6 @@ export const PRESET_TEMPLATES: Omit<TemplateConfig, 'id'>[] = [
             { id: 's3', x: 68, y: 68, width: 27, height: 25, rotation: 0 },
         ],
         background: '#f0f9ff',
-        backgroundImage: 'cerulean_romance_floral_bg_1778154139873.png',
         borderColor: '#94a3b8',
         borderWidth: 1,
         borderRadius: 4,
@@ -605,8 +605,8 @@ const CLIPBOARD_KEY = 'snapwrap.templateClipboard';
 
 export default function TemplateDesigner({ initialTemplate, onSave, onClose }: TemplateDesignerProps) {
     const [template, setTemplate] = useState<TemplateConfig>(() => {
-        if (initialTemplate) return { ...initialTemplate } as TemplateConfig;
-        return { id: generateId(), ...PRESET_TEMPLATES[0] } as TemplateConfig;
+        if (initialTemplate) return normalizeTemplate({ ...initialTemplate }) as TemplateConfig;
+        return normalizeTemplate({ id: generateId(), ...PRESET_TEMPLATES[0] }) as TemplateConfig;
     });
     const [activeTab, setActiveTab] = useState<DesignTab>('presets');
     // One selection list for every element kind. The per-kind ids below are only set for a
@@ -627,7 +627,8 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
     const [rotatingId, setRotatingId] = useState<string | null>(null);
     const [groupBox, setGroupBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-    const [backgroundImage, setBackgroundImage] = useState<string | null>(initialTemplate?.backgroundImage || null);
+    // The background image lives only in the template (one source of truth, so undo/save/preview agree)
+    const backgroundImage = template.backgroundImage || null;
     const [userStickers, setUserStickers] = useState<{ id: string; image_url: string }[]>([]);
     // Background removal: runs in the browser; the first run downloads the model
     const [autoRemoveBg, setAutoRemoveBg] = useState(false);
@@ -666,7 +667,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     // read stale state because they always go through the ref directly.
     const historyRef = useRef<{ list: TemplateConfig[]; index: number }>({
         list: [JSON.parse(JSON.stringify(
-            initialTemplate ?? { id: generateId(), ...PRESET_TEMPLATES[0] }
+            normalizeTemplate(initialTemplate ?? { id: generateId(), ...PRESET_TEMPLATES[0] })
         ))],
         index: 0,
     });
@@ -705,6 +706,17 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     }, []);
 
     const previewRef = useRef<HTMLDivElement>(null);
+
+    // Leaving with edits that were never saved: ask first
+    const requestClose = useCallback(() => {
+        if (historyRef.current.index > 0 && !window.confirm('Discard your unsaved changes?')) return;
+        onClose();
+    }, [onClose]);
+    useEffect(() => {
+        const warn = (e: BeforeUnloadEvent) => { if (historyRef.current.index > 0) { e.preventDefault(); e.returnValue = ''; } };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, []);
 
     // Undo/redo can remove elements that are still selected; drop those ids so panels never look up a missing element
     useEffect(() => {
@@ -753,9 +765,9 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         const move = (ev: MouseEvent) => {
             setWorkspacePan({ x: base.x + ev.clientX - sx, y: base.y + ev.clientY - sy });
         };
-        const up = () => { setPanning(false); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
-        window.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', up);
+        const up = () => { setPanning(false); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
     };
 
     // ── Custom Presets Management ──
@@ -845,55 +857,76 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
 
         fetchUserStickers();
     }, []);
-function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onResize: (id: string, w: number, h: number, x: number, y: number) => void, onEnd?: () => void) {
-    const activeId = useRef<string | null>(null);
-    const handleType = useRef<string | null>(null);
-    const startData = useRef<{ x: number, y: number, w: number, h: number, mx: number, my: number } | null>(null);
+/**
+ * Drag a resize handle. Works in the element's own (rotated) frame and keeps the opposite edge fixed.
+ * Slots and shapes are top-left anchored in percent; stickers and text are centre-anchored with auto height,
+ * so they scale about their centre by how far the pointer moved relative to the start.
+ */
+type ResizeGeom =
+    | { kind: 'box'; x: number; y: number; w: number; h: number; rotation: number }
+    | { kind: 'scale'; x: number; y: number; rotation: number };
 
-    const handleMouseMove = useCallback((e: MouseEvent) => {
-        if (!activeId.current || !startData.current || !containerRef.current) return;
+function useResizable(
+    containerRef: React.RefObject<HTMLDivElement | null>,
+    getGeom: (id: string) => ResizeGeom | null,
+    apply: (id: string, kind: 'box' | 'scale', v: { x: number; y: number; w: number; h: number; scale: number }) => void,
+    onEnd?: () => void,
+) {
+    const stop = useRef<(() => void) | null>(null);
+    useEffect(() => () => stop.current?.(), []);
 
-        const rect = containerRef.current.getBoundingClientRect();
-        const dx = ((e.clientX - startData.current.mx) / rect.width) * 100;
-        const dy = ((e.clientY - startData.current.my) / rect.height) * 100;
-
-        let { x, y, w, h } = startData.current;
-        const type = handleType.current;
-
-        if (type?.includes('e')) w += dx;
-        if (type?.includes('w')) { w -= dx; x += dx; }
-        if (type?.includes('s')) h += dy;
-        if (type?.includes('n')) { h -= dy; y += dy; }
-
-        // Uniform scaling for single-dimension elements (Text/Stickers)
-        if (startData.current.h === 0) {
-            if (type?.includes('n')) w -= dy;
-            if (type?.includes('s')) w += dy;
-        }
-
-        onResize(activeId.current, Math.max(2, w), Math.max(2, h), x, y);
-    }, [onResize, containerRef]);
-
-    const handleMouseUp = useCallback(() => {
-        if (activeId.current) onEnd?.();
-        activeId.current = null;
-        handleType.current = null;
-        startData.current = null;
-        window.removeEventListener('mousemove', handleMouseMove);
-        window.removeEventListener('mouseup', handleMouseUp);
-    }, [handleMouseMove, onEnd]);
-
-    const startResize = useCallback((e: React.MouseEvent, id: string, type: string, x: number, y: number, w: number, h: number) => {
+    return useCallback((e: React.MouseEvent, id: string, type: string) => {
         e.stopPropagation();
         e.preventDefault();
-        activeId.current = id;
-        handleType.current = type;
-        startData.current = { x, y, w, h, mx: e.clientX, my: e.clientY };
-        window.addEventListener('mousemove', handleMouseMove);
-        window.addEventListener('mouseup', handleMouseUp);
-    }, [handleMouseMove, handleMouseUp]);
+        const g = getGeom(id);
+        const box = containerRef.current?.getBoundingClientRect();
+        if (!g || !box) return;
+        const cw = box.width, ch = box.height;
+        const th = (g.rotation || 0) * Math.PI / 180;
+        const cos = Math.cos(th), sin = Math.sin(th);
+        const sx = e.clientX, sy = e.clientY;
+        const hx = type.includes('e') ? 1 : type.includes('w') ? -1 : 0;
+        const hy = type.includes('s') ? 1 : type.includes('n') ? -1 : 0;
+        const MIN_PX = 16;
 
-    return startResize;
+        let onMove: (ev: PointerEvent) => void;
+        if (g.kind === 'box') {
+            const W0 = g.w * cw / 100, H0 = g.h * ch / 100;
+            const c0x = (g.x + g.w / 2) * cw / 100, c0y = (g.y + g.h / 2) * ch / 100;
+            onMove = (ev) => {
+                const dx = ev.clientX - sx, dy = ev.clientY - sy;
+                // pointer movement expressed along the element's own axes
+                const lx = dx * cos + dy * sin;
+                const ly = -dx * sin + dy * cos;
+                let W = W0 + hx * lx, H = H0 + hy * ly;
+                W = hx ? Math.max(MIN_PX, W) : W0;
+                H = hy ? Math.max(MIN_PX, H) : H0;
+                // keep the edge opposite the handle where it was
+                const ox = hx * (W - W0) / 2, oy = hy * (H - H0) / 2;
+                const cx = c0x + ox * cos - oy * sin;
+                const cy = c0y + ox * sin + oy * cos;
+                apply(id, 'box', { x: (cx - W / 2) / cw * 100, y: (cy - H / 2) / ch * 100, w: W / cw * 100, h: H / ch * 100, scale: 1 });
+            };
+        } else {
+            const cx = box.left + g.x * cw / 100, cy = box.top + g.y * ch / 100;
+            const d0 = Math.max(8, Math.hypot(sx - cx, sy - cy));
+            onMove = (ev) => {
+                const scale = Math.min(8, Math.max(0.1, Math.hypot(ev.clientX - cx, ev.clientY - cy) / d0));
+                apply(id, 'scale', { x: g.x, y: g.y, w: 0, h: 0, scale });
+            };
+        }
+        const up = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
+            stop.current = null;
+            onEnd?.();
+        };
+        stop.current = up;
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+    }, [containerRef, getGeom, apply, onEnd]);
 }
 
     const update = useCallback((patch: Partial<TemplateConfig>) => {
@@ -911,9 +944,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
     }, [template]);
 
     const applyPreset = useCallback((preset: Omit<TemplateConfig, 'id'>) => {
-        const next = { id: generateId(), ...preset, stickers: [], shapes: [] } as TemplateConfig;
+        // Keep identity (id + the name the user chose) and print setup, so saving replaces this template
+        const cur = templateRef.current;
+        const next = normalizeTemplate({
+            ...preset, stickers: [], shapes: [],
+            id: cur.id, name: cur.name ?? preset.name, print: cur.print ?? preset.print,
+        }) as TemplateConfig;
         setTemplate(next);
-        setBackgroundImage(preset.backgroundImage || null);
         pushToHistory(next);
         setSelectedTextId(null);
         setSelectedStickerId(null);
@@ -1069,19 +1106,41 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         setSelectedShapeId(null);
     }, [pushToHistory]);
 
-    const resizeElement = useCallback((id: string, w: number, h: number, x: number, y: number) => {
-        if (id.startsWith('stk_')) {
-            updateSticker(id, { width: w * (template.width / 100), x, y });
-        } else if (id.startsWith('txt_')) {
-            updateText(id, { fontSize: Math.max(8, w * (template.width / 100) / 4), x, y });
-        } else if (id.startsWith('shp_')) {
-            updateShape(id, { width: Math.max(2, w), height: Math.max(2, h), x, y });
-        } else {
-            updateSlot(id, { width: w, height: h, x, y });
+    // Size of the element when a resize gesture starts (stickers/text scale relative to this)
+    const resizeBase = useRef<number>(0);
+    const getResizeGeom = useCallback((id: string): ResizeGeom | null => {
+        const t = templateRef.current;
+        const kind = kindOf(id);
+        if (kind === 'sticker') {
+            const el = (t.stickers || []).find(x => x.id === id);
+            if (!el) return null;
+            resizeBase.current = el.width;
+            return { kind: 'scale', x: el.x, y: el.y, rotation: el.rotation || 0 };
         }
-    }, [updateSticker, updateText, updateShape, updateSlot, template.width]);
+        if (kind === 'text') {
+            const el = t.textElements.find(x => x.id === id);
+            if (!el) return null;
+            resizeBase.current = el.fontSize;
+            return { kind: 'scale', x: el.x, y: el.y, rotation: el.rotation || 0 };
+        }
+        const el = (kind === 'shape' ? (t.shapes || []) : t.slots).find(x => x.id === id);
+        if (!el) return null;
+        return { kind: 'box', x: el.x, y: el.y, w: el.width, h: el.height, rotation: el.rotation || 0 };
+    }, []);
 
-    const startResize = useResizable(previewRef, resizeElement, () => pushToHistory(templateRef.current));
+    const applyResize = useCallback((id: string, mode: 'box' | 'scale', v: { x: number; y: number; w: number; h: number; scale: number }) => {
+        const kind = kindOf(id);
+        if (mode === 'scale') {
+            if (kind === 'sticker') updateSticker(id, { width: Math.max(10, Math.round(resizeBase.current * v.scale)) });
+            else updateText(id, { fontSize: Math.min(400, Math.max(6, Math.round(resizeBase.current * v.scale * 10) / 10)) });
+        } else if (kind === 'shape') {
+            updateShape(id, { x: v.x, y: v.y, width: v.w, height: v.h });
+        } else {
+            updateSlot(id, { x: v.x, y: v.y, width: v.w, height: v.h });
+        }
+    }, [updateSticker, updateText, updateShape, updateSlot]);
+
+    const startResize = useResizable(previewRef, getResizeGeom, applyResize, () => pushToHistory(templateRef.current));
 
     // ── Selection, group move, rotate, marquee ──
     const elementList = useCallback((t: TemplateConfig) => [
@@ -1149,13 +1208,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
             }));
         };
         const onUp = () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
             if (moved) pushToHistory(templateRef.current);
             else if (!additive && ids.length > 1) setSelectedIds([id]);
         };
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
     }, [findElement, pushToHistory]);
 
     /** Drag from a corner zone to rotate around the element's centre; Shift snaps to 15° */
@@ -1185,13 +1244,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
             setRotation(id, Math.round(deg));
         };
         const onUp = () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
             setRotatingId(null);
             pushToHistory(templateRef.current);
         };
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
     }, [findElement, setRotation, pushToHistory]);
 
     /** Drag on empty canvas to box-select every element the rectangle touches */
@@ -1228,8 +1287,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
             setSelectedIds(Array.from(new Set([...base, ...hits(ev)])));
         };
         const onUp = () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
             setMarquee(null);
             if (!dragging) {
                 if (!additive) setSelectedIds([]);
@@ -1238,8 +1297,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
             const ids = selectedIdsRef.current;
             if (ids.length === 1) setActiveTab(TAB_FOR_KIND[kindOf(ids[0])]);
         };
-        window.addEventListener('mousemove', onMove);
-        window.addEventListener('mouseup', onUp);
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
     }, []);
 
     const deleteSelected = useCallback(() => {
@@ -1871,7 +1930,6 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         const reader = new FileReader();
         reader.onload = (ev) => {
             const dataUrl = ev.target?.result as string;
-            setBackgroundImage(dataUrl);
             // A new image starts centred and filling the canvas; remember its shape so the preview can place it
             const img = new window.Image();
             img.onload = () => {
@@ -1890,7 +1948,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         if (isSaving) return;
         setIsSaving(true);
         try {
-            const finalTemplate = { ...template, backgroundImage: backgroundImage ?? undefined };
+            const finalTemplate = { ...template };
 
             // Generate snapshots if visualizer is ready (the template still saves without them)
             if (visualizerRef.current) {
@@ -1957,18 +2015,18 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                 <header className="h-20 shrink-0 bg-neutral-950 border-b border-white/5 flex items-center justify-between px-10">
                     <div className="flex items-center gap-6">
                         <div className="flex flex-col">
-                            <h1 className="text-xl font-black text-white uppercase tracking-tight">Template Protocol</h1>
-                            <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Visual Matrix Architecture</p>
+                            <h1 className="text-xl font-black text-white uppercase tracking-tight">Template Designer</h1>
+                            <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Design your photo layout</p>
                         </div>
                         <div className="h-8 w-px bg-white/10" />
                         <div className="flex items-center gap-4">
-                            <label className="text-[9px] font-black text-neutral-500 uppercase tracking-widest">Matrix Identity</label>
+                            <label className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Template name</label>
                             <input
                                 type="text"
                                 value={template.name}
                                 onChange={(e) => update({ name: e.target.value })}
                                 className="bg-neutral-900 border border-white/5 rounded-full px-5 py-2 text-xs font-black text-white focus:outline-none focus:border-blue-500/50 transition-all w-64"
-                                placeholder="IDENT_STRING"
+                                placeholder="e.g. Wedding strip"
                             />
                         </div>
                     </div>
@@ -1985,7 +2043,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                 <ZoomIn size={16} />
                             </button>
                             <div className="w-px h-3 bg-white/10 mx-1" />
-                            <button onClick={() => { setWorkspaceZoom(1); setWorkspacePan({ x: 0, y: 0 }); }} className="text-[8px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Reset</button>
+                            <button onClick={() => { setWorkspaceZoom(1); setWorkspacePan({ x: 0, y: 0 }); }} className="text-[10px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Reset</button>
                         </div>
 
                         <div className="flex items-center gap-1 bg-neutral-900 border border-white/5 rounded-full p-1 mr-4">
@@ -2007,7 +2065,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             </button>
                         </div>
 
-                        <button onClick={onClose} className="px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-neutral-400 hover:text-white transition-all">Cancel</button>
+                        <button onClick={requestClose} className="px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-neutral-400 hover:text-white transition-all">Cancel</button>
                         <button 
                             onClick={handleSaveClick}
                             disabled={isSaving}
@@ -2044,7 +2102,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     }`}
                                 >
                                     <t.icon size={14} />
-                                    <span className="text-[7px] font-black uppercase tracking-tighter">{t.label}</span>
+                                    <span className="text-[10px] font-black uppercase tracking-tighter">{t.label}</span>
                                 </button>
                             ))}
                         </div>
@@ -2053,7 +2111,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {/* ── Presets ── */}
                             {activeTab === 'presets' && (
                                 <section className="space-y-4">
-                                    <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Architecture Presets</h3>
+                                    <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Starting points</h3>
                                     <div className="grid grid-cols-2 gap-3">
                                         {PRESET_TEMPLATES.map((preset, i) => (
                                             <button
@@ -2080,15 +2138,15 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     </div>
                                                 </div>
                                                 <div className="absolute inset-x-0 bottom-0 bg-neutral-900/90 backdrop-blur-md p-2 border-t border-white/5">
-                                                    <p className="text-[8px] font-black text-white uppercase truncate">{preset.name}</p>
-                                                    <p className="text-[6px] font-black text-neutral-500 uppercase tracking-widest">{preset.layout.rows}x{preset.layout.cols} Matrix</p>
+                                                    <p className="text-[10px] font-black text-white uppercase truncate">{preset.name}</p>
+                                                    <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">{preset.layout.rows}x{preset.layout.cols} photos</p>
                                                 </div>
                                             </button>
                                         ))}
                                     </div>
                                     {userPresets.length > 0 && (
                                         <div className="pt-6 border-t border-white/5 space-y-4">
-                                            <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Your Saved Matrixes</h3>
+                                            <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Your saved templates</h3>
                                             <div className="grid grid-cols-2 gap-3">
                                                 {userPresets.map((preset: {name: string, width: number, height: number}, i: number) => (
                                                     <div key={i} className="group relative">
@@ -2106,8 +2164,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                             style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
                                                         >
                                                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-900/40 group-hover:bg-neutral-900/20 transition-all p-3">
-                                                                <p className="text-[8px] font-black text-white uppercase truncate text-center">{preset.name}</p>
-                                                                <p className="text-[6px] font-black text-neutral-500 uppercase tracking-widest mt-1">{preset.width}x{preset.height}</p>
+                                                                <p className="text-[10px] font-black text-white uppercase truncate text-center">{preset.name}</p>
+                                                                <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest mt-1">{preset.width}x{preset.height}</p>
                                                             </div>
                                                         </button>
                                                         <button 
@@ -2127,7 +2185,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {/* ── Layout ── */}
                             {activeTab === 'layout' && (
                                 <section className="space-y-6">
-                                    <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Matrix Topology</h3>
+                                    <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Photo grid</h3>
                                     <div className="grid grid-cols-3 gap-3">
                                         {[
                                             [1, 1], [1, 2], [1, 3],
@@ -2150,17 +2208,17 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         <div key={i} className={`rounded-sm ${template.layout.rows === r && template.layout.cols === c ? 'bg-white/40' : 'bg-white/10'}`} />
                                                     ))}
                                                 </div>
-                                                <span className={`text-[9px] font-black uppercase tracking-widest ${template.layout.rows === r && template.layout.cols === c ? 'text-white' : 'text-neutral-500'}`}>{r}×{c}</span>
+                                                <span className={`text-[11px] font-black uppercase tracking-widest ${template.layout.rows === r && template.layout.cols === c ? 'text-white' : 'text-neutral-500'}`}>{r}×{c}</span>
                                             </button>
                                         ))}
                                     </div>
 
                                     <div className="pt-6 border-t border-white/5 space-y-4">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Canvas Orientation</h3>
+                                            <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Canvas Orientation</h3>
                                             <button 
                                                 onClick={rotateCanvas}
-                                                className="p-2 rounded-lg bg-white/5 border border-white/5 text-neutral-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all flex items-center gap-2 text-[7px] font-black uppercase tracking-widest"
+                                                className="p-2 rounded-lg bg-white/5 border border-white/5 text-neutral-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all flex items-center gap-2 text-[10px] font-black uppercase tracking-widest"
                                                 title="Swap Width & Height"
                                             >
                                                 <RefreshCcw size={12} /> Rotate 90°
@@ -2178,7 +2236,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         setTemplate(next);
                                                         pushToHistory(next);
                                                     }}
-                                                    className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border text-[8px] font-black uppercase tracking-widest transition-all ${
+                                                    className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${
                                                         (template.width === opt.w && template.height === opt.h)
                                                         ? 'bg-blue-600 border-blue-400 text-white shadow-lg shadow-blue-500/20'
                                                         : 'bg-neutral-900 border-white/5 text-neutral-500 hover:border-white/20'
@@ -2206,8 +2264,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             return (
                                                 <div className="rounded-2xl border border-white/5 bg-neutral-900/50 p-4 space-y-4">
                                                     <div>
-                                                        <span className="text-[8px] font-black text-neutral-500 uppercase tracking-widest flex items-center gap-1.5"><Printer size={11} /> Print paper</span>
-                                                        <p className="text-[9px] text-neutral-600 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit. Pick the 6×4 landscape size if your paper feeds sideways.</p>
+                                                        <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest flex items-center gap-1.5"><Printer size={11} /> Print paper</span>
+                                                        <p className="text-[11px] text-neutral-600 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit. Pick the 6×4 landscape size if your paper feeds sideways.</p>
                                                     </div>
                                                     <div className="flex gap-4 items-center">
                                                         <div className="shrink-0 bg-white rounded-sm shadow relative" style={{ width: plan.width * box, height: plan.height * box }}>
@@ -2234,7 +2292,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                     <input type="number" min={20} value={setup.paper.height} onChange={e => setPrint({ paper: { ...setup.paper, height: Math.max(20, +e.target.value || 20) } })} className={numberInput} aria-label="Paper height in mm" />
                                                                 </div>
                                                             )}
-                                                            <p className="text-[9px] text-neutral-500">
+                                                            <p className="text-[11px] text-neutral-500">
                                                                 {plan.cells.length > 1 ? `${plan.cells.length} copies per sheet` : '1 copy per sheet'}{plan.rotate ? ' · turned sideways' : ''}
                                                             </p>
                                                         </div>
@@ -2242,19 +2300,19 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     <div className="grid grid-cols-2 gap-2">
                                                         {([['fill', 'Fill sheet', 'Edge to edge, may trim'], ['fit', 'Fit whole', 'White border, no trim']] as const).map(([v, t, hint]) => (
                                                             <button key={v} onClick={() => setPrint({ fit: v })} className={`rounded-xl border px-3 py-2 text-left transition-all ${setup.fit === v ? 'bg-blue-600 border-blue-400 text-white' : 'bg-neutral-950 border-white/5 text-neutral-400 hover:border-white/20'}`}>
-                                                                <span className="block text-[9px] font-black uppercase tracking-widest">{t}</span>
-                                                                <span className="block text-[8px] opacity-70 mt-0.5">{hint}</span>
+                                                                <span className="block text-[11px] font-black uppercase tracking-widest">{t}</span>
+                                                                <span className="block text-[10px] opacity-70 mt-0.5">{hint}</span>
                                                             </button>
                                                         ))}
                                                     </div>
                                                     <div className="grid grid-cols-2 gap-2 items-center">
-                                                        <label className="flex items-center gap-2 text-[9px] font-bold text-neutral-500">
+                                                        <label className="flex items-center gap-2 text-[11px] font-bold text-neutral-500">
                                                             Per sheet
                                                             <select value={setup.perSheet} onChange={e => setPrint({ perSheet: +e.target.value })} className={`${numberInput} w-14`}>
                                                                 {PER_SHEET_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
                                                             </select>
                                                         </label>
-                                                        <label className="flex items-center gap-2 text-[9px] font-bold text-neutral-500">
+                                                        <label className="flex items-center gap-2 text-[11px] font-bold text-neutral-500">
                                                             Margin
                                                             <input type="number" min={0} max={20} value={setup.margin} onChange={e => setPrint({ margin: +e.target.value })} className={`${numberInput} w-14`} />
                                                             mm
@@ -2269,7 +2327,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 setTemplate(next);
                                                                 pushToHistory(next);
                                                             }}
-                                                            className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-[8px] font-black text-neutral-300 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all"
+                                                            className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-[10px] font-black text-neutral-300 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all"
                                                         >
                                                             Match canvas shape to the paper
                                                         </button>
@@ -2279,7 +2337,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         })()}
 
                                         <div className="space-y-2">
-                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Base Preset</label>
+                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Base Preset</label>
                                             <div className="relative group">
                                                 <select 
                                                     onChange={(e) => {
@@ -2303,37 +2361,49 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/5">
                                             <div className="space-y-2">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Custom Width (px)</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Custom Width (px)</label>
                                                 <div className="relative group">
                                                     <input 
-                                                        type="number" 
-                                                        value={template.width}
-                                                        onChange={(e) => {
-                                                            const w = Math.max(100, +e.target.value);
-                                                            update({ width: w });
+                                                        type="number" min={100} max={4000}
+                                                        key={template.width}
+                                                        defaultValue={template.width}
+                                                        onBlur={(e) => {
+                                                            // Commit when typing is finished, so "600" is not clamped on the way to 600
+                                                            const w = Math.min(4000, Math.max(100, Math.round(+e.target.value) || template.width));
+                                                            if (w !== template.width) {
+                                                                const next = { ...templateRef.current, width: w };
+                                                                setTemplate(next);
+                                                                pushToHistory(next);
+                                                            }
                                                             localStorage.setItem('snapwrap_last_custom_w', w.toString());
                                                         }}
-                                                        onBlur={() => pushToHistory(template)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                                                         className="w-full bg-neutral-900 border border-white/5 rounded-xl px-4 py-3 text-[11px] font-black text-white outline-none focus:border-blue-500 transition-all"
                                                     />
-                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-600 text-[8px] font-black">PX</div>
+                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-600 text-[10px] font-black">PX</div>
                                                 </div>
                                             </div>
                                             <div className="space-y-2">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Custom Height (px)</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Custom Height (px)</label>
                                                 <div className="relative group">
                                                     <input 
-                                                        type="number" 
-                                                        value={template.height}
-                                                        onChange={(e) => {
-                                                            const h = Math.max(100, +e.target.value);
-                                                            update({ height: h });
+                                                        type="number" min={100} max={4000}
+                                                        key={template.height}
+                                                        defaultValue={template.height}
+                                                        onBlur={(e) => {
+                                                            // Commit when typing is finished, so "600" is not clamped on the way to 600
+                                                            const h = Math.min(4000, Math.max(100, Math.round(+e.target.value) || template.height));
+                                                            if (h !== template.height) {
+                                                                const next = { ...templateRef.current, height: h };
+                                                                setTemplate(next);
+                                                                pushToHistory(next);
+                                                            }
                                                             localStorage.setItem('snapwrap_last_custom_h', h.toString());
                                                         }}
-                                                        onBlur={() => pushToHistory(template)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
                                                         className="w-full bg-neutral-900 border border-white/5 rounded-xl px-4 py-3 text-[11px] font-black text-white outline-none focus:border-blue-500 transition-all"
                                                     />
-                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-600 text-[8px] font-black">PX</div>
+                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-600 text-[10px] font-black">PX</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -2346,7 +2416,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         update({ width: w, height: h });
                                                         pushToHistory({ ...template, width: w, height: h });
                                                     }}
-                                                    className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-[7px] font-black text-neutral-400 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all"
+                                                    className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-[10px] font-black text-neutral-400 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all"
                                                 >
                                                     Recall Last Custom: {localStorage.getItem('snapwrap_last_custom_w')}x{localStorage.getItem('snapwrap_last_custom_h')}
                                                 </button>
@@ -2355,7 +2425,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         <div className="pt-4">
                                             <button 
                                                 onClick={saveCustomPreset}
-                                                className="w-full py-3 rounded-xl bg-blue-600/10 border border-blue-500/30 text-blue-400 text-[9px] font-black uppercase tracking-widest hover:bg-blue-600 hover:text-white transition-all flex items-center justify-center gap-2"
+                                                className="w-full py-3 rounded-xl bg-blue-600/10 border border-blue-500/30 text-blue-400 text-[11px] font-black uppercase tracking-widest hover:bg-blue-600 hover:text-white transition-all flex items-center justify-center gap-2"
                                             >
                                                 <Save size={14} /> Bookmark Current Dimensions
                                             </button>
@@ -2364,7 +2434,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                     <div className="pt-6 border-t border-white/5 space-y-6">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Layer Controller</h3>
+                                            <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Arrange layers</h3>
                                             <button 
                                                 onClick={() => {
                                                     // Next free id (counting would reuse an id after a delete)
@@ -2379,23 +2449,23 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 className="flex items-center gap-2 px-3 py-1.5 bg-blue-500 hover:bg-blue-400 text-white rounded-lg transition-all"
                                             >
                                                 <Plus size={12} />
-                                                <span className="text-[8px] font-black uppercase tracking-widest">Add Slot</span>
+                                                <span className="text-[10px] font-black uppercase tracking-widest">Add Slot</span>
                                             </button>
                                         </div>
 
                                         {template.slots.length > 1 && (
                                             <div className="bg-neutral-900/50 border border-white/5 rounded-2xl p-4 space-y-3">
                                                 <div>
-                                                    <span className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Photo order</span>
-                                                    <p className="text-[9px] text-neutral-600 mt-1 leading-snug">The order guests take their photos. Slots that share a number show the same photo.</p>
+                                                    <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Photo order</span>
+                                                    <p className="text-[11px] text-neutral-600 mt-1 leading-snug">The order guests take their photos. Slots that share a number show the same photo.</p>
                                                 </div>
                                                 <div className="space-y-1.5">
                                                     {shotGroups(template.slots).map((group, n, all) => (
                                                         <div key={n} className="flex items-center gap-2 bg-neutral-950/60 border border-white/5 rounded-xl px-2 py-1.5">
-                                                            <span className="w-5 h-5 rounded-md bg-blue-500 text-white text-[9px] font-black flex items-center justify-center shrink-0">{n + 1}</span>
+                                                            <span className="w-5 h-5 rounded-md bg-blue-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">{n + 1}</span>
                                                             <button
                                                                 onClick={() => setSelectedIds(group.map(i => template.slots[i].id))}
-                                                                className="flex-1 min-w-0 text-left text-[9px] font-bold text-neutral-300 truncate hover:text-white"
+                                                                className="flex-1 min-w-0 text-left text-[11px] font-bold text-neutral-300 truncate hover:text-white"
                                                             >
                                                                 {group.map(i => template.slots[i].id).join(' + ')}{group.length > 1 ? ' · same photo' : ''}
                                                             </button>
@@ -2410,7 +2480,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         {selectedSlotId && (
                                             <div className="bg-neutral-900/50 border border-white/5 rounded-2xl p-4 space-y-6">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="text-[8px] font-black text-blue-400 uppercase tracking-widest">Active Slot: {selectedSlotId}</span>
+                                                    <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Active Slot: {selectedSlotId}</span>
                                                     <button onClick={() => deleteSlot(selectedSlotId)} className="text-red-500 hover:text-red-400">
                                                         <Trash2 size={14} />
                                                     </button>
@@ -2418,7 +2488,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                                 <div className="space-y-4">
                                                     <div className="space-y-2">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Shows photo #</label>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Shows photo #</label>
                                                         <select
                                                             value={shotNumber(template.slots.find(s => s.id === selectedSlotId) || {}, Math.max(0, template.slots.findIndex(s => s.id === selectedSlotId)))}
                                                             onChange={(e) => {
@@ -2434,16 +2504,16 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 <option key={n} value={n}>Photo {n}{template.slots.filter((s, i) => shotNumber(s, i) === n).length > 0 ? '' : ' (unused)'}</option>
                                                             ))}
                                                         </select>
-                                                        <p className="text-[9px] text-neutral-600 leading-snug">Pick the same number on two slots to print one photo twice, like a strip you cut in half.</p>
+                                                        <p className="text-[11px] text-neutral-600 leading-snug">Pick the same number on two slots to print one photo twice, like a strip you cut in half.</p>
                                                     </div>
                                                     <div className="space-y-2">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Exact size (px)</label>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Exact size (px)</label>
                                                         <div className="grid grid-cols-2 gap-2">
                                                             {([['width', 'W', template.width], ['height', 'H', template.height]] as const).map(([key, label, full]) => {
                                                                 const slot = template.slots.find(s => s.id === selectedSlotId);
                                                                 return (
                                                                     <label key={key} className="flex items-center gap-2 h-9 rounded-xl bg-neutral-950 border border-white/10 px-3 focus-within:border-blue-500/60">
-                                                                        <span className="text-[9px] font-black text-neutral-500">{label}</span>
+                                                                        <span className="text-[11px] font-black text-neutral-500">{label}</span>
                                                                         <input
                                                                             type="number"
                                                                             min={1}
@@ -2460,44 +2530,44 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     </div>
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Width (%)</label>
-                                                            <span className="text-[9px] font-black text-white">{Math.round(template.slots.find(s => s.id === selectedSlotId)?.width || 0)}%</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Width (%)</label>
+                                                            <span className="text-[11px] font-black text-white">{Math.round(template.slots.find(s => s.id === selectedSlotId)?.width || 0)}%</span>
                                                         </div>
                                                         <input type="range" min={5} max={100} value={template.slots.find(s => s.id === selectedSlotId)?.width || 0} onChange={(e) => updateSlot(selectedSlotId, { width: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     </div>
 
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Height (%)</label>
-                                                            <span className="text-[9px] font-black text-white">{Math.round(template.slots.find(s => s.id === selectedSlotId)?.height || 0)}%</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Height (%)</label>
+                                                            <span className="text-[11px] font-black text-white">{Math.round(template.slots.find(s => s.id === selectedSlotId)?.height || 0)}%</span>
                                                         </div>
                                                         <input type="range" min={5} max={100} value={template.slots.find(s => s.id === selectedSlotId)?.height || 0} onChange={(e) => updateSlot(selectedSlotId, { height: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     </div>
 
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
-                                                            <span className="text-[9px] font-black text-white">{template.slots.find(s => s.id === selectedSlotId)?.rotation || 0}°</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
+                                                            <span className="text-[11px] font-black text-white">{template.slots.find(s => s.id === selectedSlotId)?.rotation || 0}°</span>
                                                         </div>
                                                         <input type="range" min={-180} max={180} value={template.slots.find(s => s.id === selectedSlotId)?.rotation || 0} onChange={(e) => updateSlot(selectedSlotId, { rotation: +e.target.value })} onMouseUp={() => pushToHistory(templateRef.current)} className="w-full accent-blue-500" />
                                                     </div>
 
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Opacity</label>
-                                                            <span className="text-[9px] font-black text-white">{Math.round((template.slots.find(s => s.id === selectedSlotId)?.opacity ?? 1) * 100)}%</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Opacity</label>
+                                                            <span className="text-[11px] font-black text-white">{Math.round((template.slots.find(s => s.id === selectedSlotId)?.opacity ?? 1) * 100)}%</span>
                                                         </div>
                                                         <input type="range" min={10} max={100} value={Math.round((template.slots.find(s => s.id === selectedSlotId)?.opacity ?? 1) * 100)} onChange={(e) => updateSlot(selectedSlotId, { opacity: +e.target.value / 100 })} onMouseUp={() => pushToHistory(templateRef.current)} className="w-full accent-blue-500" />
                                                     </div>
                                                     <div className="space-y-1.5">
                                                         <div className="flex justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Corner Radius</label>
-                                                            <span className="text-[9px] font-black text-white">{template.slots.find(s => s.id === selectedSlotId)?.borderRadius ?? template.borderRadius}px</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Corner Radius</label>
+                                                            <span className="text-[11px] font-black text-white">{template.slots.find(s => s.id === selectedSlotId)?.borderRadius ?? template.borderRadius}px</span>
                                                         </div>
                                                         <input type="range" min={0} max={120} value={template.slots.find(s => s.id === selectedSlotId)?.borderRadius ?? template.borderRadius} onChange={(e) => updateSlot(selectedSlotId, { borderRadius: +e.target.value })} onMouseUp={() => pushToHistory(templateRef.current)} className="w-full accent-blue-500" disabled={template.slots.find(s => s.id === selectedSlotId)?.clipShape === 'circle'} />
                                                     </div>
                                                     <div className="space-y-1.5">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Frame Shape</label>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Frame Shape</label>
                                                         <div className="flex gap-2">
                                                             {(['rect', 'circle'] as const).map((shape) => {
                                                                 const active = shape === 'circle'
@@ -2506,7 +2576,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 return (
                                                                     <button key={shape}
                                                                         onClick={() => updateSlot(selectedSlotId, { clipShape: shape === 'circle' ? 'circle' : undefined })}
-                                                                        className={`flex-1 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all border ${active ? 'bg-blue-500/20 border-blue-500 text-blue-400' : 'bg-white/5 border-white/10 text-neutral-500 hover:border-white/20'}`}
+                                                                        className={`flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all border ${active ? 'bg-blue-500/20 border-blue-500 text-blue-400' : 'bg-white/5 border-white/10 text-neutral-500 hover:border-white/20'}`}
                                                                     >
                                                                         {shape === 'rect' ? '▭ Rect' : '◯ Circle'}
                                                                     </button>
@@ -2517,7 +2587,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 </div>
 
                                                 <div className="space-y-3 pt-4 border-t border-white/5">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
                                                     <div className="grid grid-cols-3 gap-1.5">
                                                         {([
                                                             { op: 'left' as const, icon: AlignStartVertical, label: 'Left' },
@@ -2532,19 +2602,19 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 title={label}
                                                             >
                                                                 <Icon size={12} />
-                                                                <span className="text-[6px] font-black uppercase tracking-widest">{label}</span>
+                                                                <span className="text-[10px] font-black uppercase tracking-widest">{label}</span>
                                                             </button>
                                                         ))}
                                                     </div>
                                                 </div>
 
                                                 <div className="space-y-3 pt-4 border-t border-white/5">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Layer Order</label>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Layer Order</label>
                                                     <div className="grid grid-cols-2 gap-1.5">
-                                                        <button onClick={() => moveLayerDown(selectedSlotId, 'slot')} className="flex items-center justify-center gap-1 h-9 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all text-[7px] font-black uppercase tracking-widest">
+                                                        <button onClick={() => moveLayerDown(selectedSlotId, 'slot')} className="flex items-center justify-center gap-1 h-9 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all text-[10px] font-black uppercase tracking-widest">
                                                             <ArrowDown size={12} /> Back
                                                         </button>
-                                                        <button onClick={() => moveLayerUp(selectedSlotId, 'slot')} className="flex items-center justify-center gap-1 h-9 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all text-[7px] font-black uppercase tracking-widest">
+                                                        <button onClick={() => moveLayerUp(selectedSlotId, 'slot')} className="flex items-center justify-center gap-1 h-9 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all text-[10px] font-black uppercase tracking-widest">
                                                             <ArrowUp size={12} /> Front
                                                         </button>
                                                     </div>
@@ -2558,11 +2628,11 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {/* ── Style ── */}
                             {activeTab === 'style' && (
                                 <section className="space-y-8">
-                                    <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Visual Configuration</h3>
+                                    <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Visual Configuration</h3>
                                     
                                     <div className="space-y-4">
                                         <div className="flex flex-col gap-2">
-                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Base Color</label>
+                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Base Color</label>
                                             <div className="flex items-center gap-3 bg-neutral-900 border border-white/5 rounded-xl p-2">
                                                 <input type="color" value={template.background.startsWith('#') ? template.background : '#ffffff'} onChange={(e) => update({ background: e.target.value })} className="w-8 h-8 rounded-lg cursor-pointer border-0 bg-transparent" />
                                                 <input type="text" value={template.background} onChange={(e) => update({ background: e.target.value })} className="flex-1 bg-transparent text-[10px] font-black text-white uppercase outline-none" placeholder="#HEX OR GRADIENT" />
@@ -2570,30 +2640,30 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         </div>
 
                                         <div className="flex flex-col gap-2">
-                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Background Layer</label>
+                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Background Layer</label>
                                             <div className="relative group">
                                                 <input type="file" accept="image/*" onChange={handleBgUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
                                                 <div className="w-full py-6 rounded-xl border border-dashed border-white/10 group-hover:border-blue-500/50 group-hover:bg-blue-500/5 transition-all flex flex-col items-center justify-center gap-2">
                                                     <ImageIcon size={18} className="text-neutral-500 group-hover:text-blue-400" />
-                                                    <span className="text-[8px] font-black text-neutral-500 uppercase tracking-widest group-hover:text-white">Upload Pattern</span>
+                                                    <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest group-hover:text-white">Upload background image</span>
                                                 </div>
                                             </div>
                                             {backgroundImage && (
-                                                <button onClick={() => setBackgroundImage(null)} className="text-[7px] font-black text-red-500 uppercase tracking-widest hover:text-red-400 transition-all">Discard Layer</button>
+                                                <button onClick={() => { const next = { ...templateRef.current, backgroundImage: undefined, backgroundAspect: undefined, backgroundFit: undefined, backgroundZoom: undefined, backgroundX: undefined, backgroundY: undefined }; setTemplate(next); pushToHistory(next); }} className="text-[10px] font-black text-red-500 uppercase tracking-widest hover:text-red-400 transition-all">Remove image</button>
                                             )}
-                                            {(backgroundImage || template.backgroundImage) && (
+                                            {backgroundImage && (
                                                 <div className="rounded-xl bg-neutral-900 border border-white/5 p-3 space-y-3">
                                                     <div className="grid grid-cols-4 gap-1">
                                                         {([['cover', 'Fill'], ['contain', 'Fit'], ['stretch', 'Stretch'], ['tile', 'Tile']] as const).map(([v, t]) => (
                                                             <button key={v} onClick={() => { const next = { ...templateRef.current, backgroundFit: v }; setTemplate(next); pushToHistory(next); }}
-                                                                className={`py-1.5 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all ${(template.backgroundFit ?? 'cover') === v ? 'bg-blue-600 text-white' : 'bg-neutral-950 text-neutral-500 hover:text-white'}`}>{t}</button>
+                                                                className={`py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${(template.backgroundFit ?? 'cover') === v ? 'bg-blue-600 text-white' : 'bg-neutral-950 text-neutral-500 hover:text-white'}`}>{t}</button>
                                                         ))}
                                                     </div>
                                                     {([['backgroundZoom', 'Size', 25, 400, 100, '%'], ['backgroundX', 'Position left / right', 0, 100, 50, '%'], ['backgroundY', 'Position up / down', 0, 100, 50, '%']] as const).map(([key, label, min, max, def, unit]) => (
                                                         <div key={key} className="space-y-1">
                                                             <div className="flex items-center justify-between">
-                                                                <span className="text-[7px] font-black text-neutral-500 uppercase tracking-widest">{label}</span>
-                                                                <span className="text-[8px] font-black text-white">{Math.round(template[key] ?? def)}{unit}</span>
+                                                                <span className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">{label}</span>
+                                                                <span className="text-[10px] font-black text-white">{Math.round(template[key] ?? def)}{unit}</span>
                                                             </div>
                                                             <input type="range" min={min} max={max} value={template[key] ?? def}
                                                                 onChange={(e) => update({ [key]: +e.target.value })}
@@ -2603,13 +2673,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         </div>
                                                     ))}
                                                     <button onClick={() => { const next = { ...templateRef.current, backgroundFit: undefined, backgroundZoom: undefined, backgroundX: undefined, backgroundY: undefined }; setTemplate(next); pushToHistory(next); }}
-                                                        className="text-[8px] font-black text-neutral-400 uppercase tracking-widest hover:text-white transition-all">Reset position</button>
+                                                        className="text-[10px] font-black text-neutral-400 uppercase tracking-widest hover:text-white transition-all">Reset position</button>
                                                 </div>
                                             )}
                                         </div>
 
                                         <div className="flex flex-col gap-3">
-                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Color Overlay</label>
+                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Color Overlay</label>
                                             <div className="flex items-center gap-3 bg-neutral-900 border border-white/5 rounded-xl p-2">
                                                 <input type="color"
                                                     value={template.backgroundOverlay || '#000000'}
@@ -2618,8 +2688,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 />
                                                 <div className="flex-1 space-y-1">
                                                     <div className="flex items-center justify-between">
-                                                        <span className="text-[7px] font-black text-neutral-500 uppercase">Opacity</span>
-                                                        <span className="text-[8px] font-black text-white">{Math.round((template.backgroundOverlayOpacity ?? 0) * 100)}%</span>
+                                                        <span className="text-[10px] font-black text-neutral-500 uppercase">Opacity</span>
+                                                        <span className="text-[10px] font-black text-white">{Math.round((template.backgroundOverlayOpacity ?? 0) * 100)}%</span>
                                                     </div>
                                                     <input type="range" min={0} max={100}
                                                         value={Math.round((template.backgroundOverlayOpacity ?? 0) * 100)}
@@ -2629,7 +2699,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     />
                                                 </div>
                                                 {template.backgroundOverlay && (template.backgroundOverlayOpacity ?? 0) > 0 && (
-                                                    <button onClick={() => update({ backgroundOverlayOpacity: 0 })} className="text-[7px] font-black text-red-500 hover:text-red-400 transition-all shrink-0">Clear</button>
+                                                    <button onClick={() => update({ backgroundOverlayOpacity: 0 })} className="text-[10px] font-black text-red-500 hover:text-red-400 transition-all shrink-0">Clear</button>
                                                 )}
                                             </div>
                                         </div>
@@ -2638,35 +2708,35 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     <div className="space-y-6 pt-6 border-t border-white/5">
                                         <div className="space-y-3">
                                             <div className="flex items-center justify-between">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Padding</label>
-                                                <span className="text-[9px] font-black text-white">{template.padding}px</span>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Padding</label>
+                                                <span className="text-[11px] font-black text-white">{template.padding}px</span>
                                             </div>
                                             <input type="range" min={0} max={100} value={template.padding} onChange={(e) => update({ padding: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                         </div>
                                         <div className="space-y-3">
                                             <div className="flex items-center justify-between">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Internal Gap</label>
-                                                <span className="text-[9px] font-black text-white">{template.gap}px</span>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Internal Gap</label>
+                                                <span className="text-[11px] font-black text-white">{template.gap}px</span>
                                             </div>
                                             <input type="range" min={0} max={50} value={template.gap} onChange={(e) => update({ gap: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                         </div>
                                         <div className="space-y-3">
                                             <div className="flex items-center justify-between">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Corner Radius</label>
-                                                <span className="text-[9px] font-black text-white">{template.borderRadius}px</span>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Corner Radius</label>
+                                                <span className="text-[11px] font-black text-white">{template.borderRadius}px</span>
                                             </div>
                                             <input type="range" min={0} max={60} value={template.borderRadius} onChange={(e) => update({ borderRadius: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                         </div>
 
                                         <div className="pt-4 space-y-4">
                                             <div className="flex flex-col gap-2">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Boundary Logic</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Boundary Logic</label>
                                                 <div className="flex items-center gap-3 bg-neutral-900 border border-white/5 rounded-xl p-2">
                                                     <input type="color" value={template.borderColor} onChange={(e) => update({ borderColor: e.target.value })} className="w-8 h-8 rounded-lg cursor-pointer border-0 bg-transparent" />
                                                     <div className="flex-1 space-y-1">
                                                         <div className="flex items-center justify-between">
-                                                            <span className="text-[7px] font-black text-neutral-500 uppercase">Weight</span>
-                                                            <span className="text-[8px] font-black text-white">{template.borderWidth}px</span>
+                                                            <span className="text-[10px] font-black text-neutral-500 uppercase">Weight</span>
+                                                            <span className="text-[10px] font-black text-white">{template.borderWidth}px</span>
                                                         </div>
                                                         <input type="range" min={0} max={20} value={template.borderWidth} onChange={(e) => update({ borderWidth: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     </div>
@@ -2674,7 +2744,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
 
                                             <div className="flex flex-col gap-2">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Brand Identity</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Brand Identity</label>
                                                 <div className="bg-neutral-900 border border-white/5 rounded-xl p-2 flex items-center gap-2">
                                                     <Hash size={12} className="text-neutral-500 ml-2" />
                                                     <input 
@@ -2696,8 +2766,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {activeTab === 'text' && (
                                 <section className="space-y-8">
                                     <div className="flex items-center justify-between">
-                                        <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Text Layers</h3>
-                                        <button onClick={addTextElement} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest hover:scale-105 transition-all">
+                                        <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Text Layers</h3>
+                                        <button onClick={addTextElement} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all">
                                             <Plus size={12} /> Add
                                         </button>
                                     </div>
@@ -2719,7 +2789,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         <span className={`text-[10px] font-black truncate uppercase tracking-tight ${selectedTextId === txt.id ? 'text-white' : 'text-neutral-300'}`}>
                                                             {txt.text}
                                                         </span>
-                                                        <span className={`text-[7px] font-black uppercase tracking-widest ${selectedTextId === txt.id ? 'text-blue-100' : 'text-neutral-500'}`}>
+                                                        <span className={`text-[10px] font-black uppercase tracking-widest ${selectedTextId === txt.id ? 'text-blue-100' : 'text-neutral-500'}`}>
                                                             {txt.fontSize}px · {txt.fontFamily}
                                                         </span>
                                                     </div>
@@ -2734,7 +2804,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     {selectedText && (
                                         <div className="pt-8 border-t border-white/5 space-y-6">
                                             <div className="space-y-3">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Content</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Content</label>
                                                 <textarea 
                                                     value={selectedText.text}
                                                     onChange={(e) => updateText(selectedText.id, { text: e.target.value })}
@@ -2744,11 +2814,11 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             
                                             <div className="grid grid-cols-2 gap-4">
                                                 <div className="space-y-3">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Size</label>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Size</label>
                                                     <input type="number" value={selectedText.fontSize} onChange={(e) => updateText(selectedText.id, { fontSize: +e.target.value })} className="w-full bg-neutral-900 border border-white/5 rounded-xl px-4 py-3 text-xs font-black text-white" />
                                                 </div>
                                                 <div className="space-y-3">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Color</label>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Color</label>
                                                     <div className="flex bg-neutral-900 border border-white/5 rounded-xl p-2 h-[42px]">
                                                         <input type="color" value={selectedText.color} onChange={(e) => updateText(selectedText.id, { color: e.target.value })} className="w-full h-full cursor-pointer bg-transparent border-0" />
                                                     </div>
@@ -2756,7 +2826,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
 
                                             <div className="space-y-3">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Family</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Family</label>
                                                 <FontPicker
                                                     value={selectedText.fontFamily}
                                                     currentWeight={selectedText.fontWeight}
@@ -2766,8 +2836,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                             <div className="space-y-3">
                                                 <div className="flex items-center justify-between">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Bend</label>
-                                                    <span className="text-[9px] font-black text-white">
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Bend</label>
+                                                    <span className="text-[11px] font-black text-white">
                                                         {(selectedText.curve ?? 0) === 0 ? 'Straight' : `${selectedText.curve! > 0 ? 'Arch' : 'Dip'} ${Math.abs(selectedText.curve!)}%`}
                                                     </span>
                                                 </div>
@@ -2775,7 +2845,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     onChange={(e) => updateText(selectedText.id, { curve: +e.target.value })}
                                                     onMouseUp={() => pushToHistory(templateRef.current)}
                                                     className="w-full accent-blue-500" />
-                                                <div className="flex justify-between text-[7px] font-black text-neutral-600 uppercase tracking-widest">
+                                                <div className="flex justify-between text-[10px] font-black text-neutral-600 uppercase tracking-widest">
                                                     <span>Dip ∪</span>
                                                     <button type="button" onClick={() => { updateText(selectedText.id, { curve: 0 }); pushToHistory(templateRef.current); }} className="hover:text-white transition-colors">Reset</button>
                                                     <span>Arch ∩</span>
@@ -2784,28 +2854,28 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                             <div className="space-y-3">
                                                 <div className="flex items-center justify-between">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Kerning</label>
-                                                    <span className="text-[9px] font-black text-white">{selectedText.letterSpacing || 0}px</span>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Kerning</label>
+                                                    <span className="text-[11px] font-black text-white">{selectedText.letterSpacing || 0}px</span>
                                                 </div>
                                                 <input type="range" min={0} max={20} value={selectedText.letterSpacing || 0} onChange={(e) => updateText(selectedText.id, { letterSpacing: +e.target.value })} className="w-full accent-blue-500" />
                                             </div>
 
                                             <div className="space-y-3">
                                                 <div className="flex items-center justify-between">
-                                                    <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
-                                                    <span className="text-[9px] font-black text-white">{selectedText.rotation || 0}°</span>
+                                                    <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
+                                                    <span className="text-[11px] font-black text-white">{selectedText.rotation || 0}°</span>
                                                 </div>
                                                 <input type="range" min={-180} max={180} value={selectedText.rotation || 0} onChange={(e) => updateText(selectedText.id, { rotation: +e.target.value })} onMouseUp={() => pushToHistory(templateRef.current)} className="w-full accent-blue-500" />
                                             </div>
 
                                             <div className="space-y-3">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
                                                 <div className="flex bg-neutral-900 border border-white/5 rounded-xl p-1">
                                                     {(['left', 'center', 'right'] as const).map(align => (
                                                         <button 
                                                             key={align} 
                                                             onClick={() => updateText(selectedText.id, { textAlign: align })}
-                                                            className={`flex-1 py-2 rounded-lg text-[8px] font-black uppercase tracking-widest transition-all ${selectedText.textAlign === align ? 'bg-white text-neutral-900' : 'text-neutral-500 hover:text-white'}`}
+                                                            className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${selectedText.textAlign === align ? 'bg-white text-neutral-900' : 'text-neutral-500 hover:text-white'}`}
                                                         >
                                                             {align}
                                                         </button>
@@ -2814,18 +2884,18 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
 
                                             <div className="space-y-4 pt-4 border-t border-white/5">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Stroke / Outline</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Stroke / Outline</h4>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     <div className="space-y-2">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Color</label>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Color</label>
                                                         <div className="flex bg-neutral-900 border border-white/5 rounded-xl p-2 h-[42px]">
                                                             <input type="color" value={selectedText.textStroke || '#000000'} onChange={(e) => updateText(selectedText.id, { textStroke: e.target.value })} className="w-full h-full cursor-pointer bg-transparent border-0" />
                                                         </div>
                                                     </div>
                                                     <div className="space-y-2">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Width</label>
-                                                            <span className="text-[9px] font-black text-white">{selectedText.textStrokeWidth ?? 0}px</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Width</label>
+                                                            <span className="text-[11px] font-black text-white">{selectedText.textStrokeWidth ?? 0}px</span>
                                                         </div>
                                                         <input type="range" min={0} max={8} step={0.5} value={selectedText.textStrokeWidth ?? 0} onChange={(e) => updateText(selectedText.id, { textStrokeWidth: +e.target.value })} onMouseUp={() => pushToHistory(templateRef.current)} className="w-full accent-blue-500 mt-3" />
                                                     </div>
@@ -2833,19 +2903,19 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
 
                                             <div className="space-y-3 pt-4 border-t border-white/5">
-                                                <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
+                                                <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Alignment</label>
                                                 <div className="grid grid-cols-2 gap-1.5">
-                                                    <button onClick={() => alignElement(selectedText.id, 'text', 'centerH')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[7px] font-black uppercase tracking-widest">
+                                                    <button onClick={() => alignElement(selectedText.id, 'text', 'centerH')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">
                                                         <AlignCenterVertical size={12} /> H Center
                                                     </button>
-                                                    <button onClick={() => alignElement(selectedText.id, 'text', 'centerV')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[7px] font-black uppercase tracking-widest">
+                                                    <button onClick={() => alignElement(selectedText.id, 'text', 'centerV')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">
                                                         <AlignCenterHorizontal size={12} /> V Center
                                                     </button>
                                                 </div>
                                             </div>
 
                                             <div className="pt-4 border-t border-white/5 space-y-4">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Layering</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Layering</h4>
                                                 <div className="grid grid-cols-4 gap-1.5">
                                                     <button onClick={() => sendToBack(selectedText.id, 'text')} className="flex items-center justify-center h-10 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all" title="Send to Back">
                                                         <ArrowDown size={14} className="translate-y-0.5" /><ArrowDown size={14} className="-translate-y-0.5" />
@@ -2870,26 +2940,26 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {activeTab === 'stickers' && (
                                 <section className="space-y-8">
                                     <div className="flex items-center justify-between">
-                                        <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Graphical Assets</h3>
+                                        <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Graphical Assets</h3>
                                         <div className="relative overflow-hidden">
                                             <input type="file" accept="image/*" onChange={handleStickerUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                                            <button className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-600 text-white text-[8px] font-black uppercase tracking-widest hover:scale-105 transition-all">
+                                            <button className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all">
                                                 <Plus size={12} /> Import
                                             </button>
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label className="flex items-center gap-2 text-[8px] font-black text-neutral-400 uppercase tracking-widest cursor-pointer">
+                                        <label className="flex items-center gap-2 text-[10px] font-black text-neutral-400 uppercase tracking-widest cursor-pointer">
                                             <input type="checkbox" checked={autoRemoveBg} onChange={(e) => setAutoRemoveBg(e.target.checked)} className="accent-blue-500" />
                                             Remove background on import
                                         </label>
                                         {bgRemoval.busy && (
-                                            <div className="flex items-center gap-2 text-[8px] font-black text-blue-400 uppercase tracking-widest">
+                                            <div className="flex items-center gap-2 text-[10px] font-black text-blue-400 uppercase tracking-widest">
                                                 <Loader2 size={12} className="animate-spin" /> {bgRemoval.message}
                                             </div>
                                         )}
-                                        {bgRemoval.error && <p className="text-[8px] font-bold text-red-400 leading-snug">{bgRemoval.error}</p>}
+                                        {bgRemoval.error && <p className="text-[10px] font-bold text-red-400 leading-snug">{bgRemoval.error}</p>}
                                     </div>
 
                                     {loadingStickers ? (
@@ -2909,14 +2979,14 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     ) : (
                                         <div className="py-10 text-center space-y-2 opacity-20">
                                             <ImageIcon size={32} className="mx-auto" />
-                                            <p className="text-[8px] font-black uppercase tracking-widest">No Assets Found</p>
+                                            <p className="text-[10px] font-black uppercase tracking-widest">No Assets Found</p>
                                         </div>
                                     )}
 
                                     {selectedSticker && (
                                         <div className="pt-8 border-t border-white/5 space-y-6">
                                             <div className="flex items-center justify-between">
-                                                <span className="text-[8px] font-black text-white uppercase tracking-widest">Active Asset</span>
+                                                <span className="text-[10px] font-black text-white uppercase tracking-widest">Active Asset</span>
                                                 <button onClick={() => deleteSticker(selectedSticker.id)} className="text-red-500 hover:text-red-400 transition-colors">
                                                     <Trash2 size={16} />
                                                 </button>
@@ -2925,7 +2995,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             <button
                                                 onClick={() => removeStickerBackground(selectedSticker.id)}
                                                 disabled={bgRemoval.busy}
-                                                className="w-full flex items-center justify-center gap-2 h-10 rounded-xl bg-blue-600/10 border border-blue-500/30 text-blue-400 hover:bg-blue-600/20 transition-all text-[8px] font-black uppercase tracking-widest disabled:opacity-50"
+                                                className="w-full flex items-center justify-center gap-2 h-10 rounded-xl bg-blue-600/10 border border-blue-500/30 text-blue-400 hover:bg-blue-600/20 transition-all text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
                                             >
                                                 {bgRemoval.busy ? <Loader2 size={14} className="animate-spin" /> : <Eraser size={14} />}
                                                 {bgRemoval.busy ? bgRemoval.message : 'Remove background'}
@@ -2933,39 +3003,39 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                             {/* Dimensions */}
                                             <div className="space-y-4">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Dimensions</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Dimensions</h4>
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Width</label>
-                                                        <span className="text-[9px] font-black text-white">{selectedSticker.width}px</span>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Width</label>
+                                                        <span className="text-[11px] font-black text-white">{selectedSticker.width}px</span>
                                                     </div>
                                                     <input type="range" min={20} max={400} value={selectedSticker.width} onChange={(e) => updateSticker(selectedSticker.id, { width: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                 </div>
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Height</label>
-                                                        <span className="text-[9px] font-black text-white">{(selectedSticker.height || 0) === 0 ? 'Auto' : `${selectedSticker.height}px`}</span>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Height</label>
+                                                        <span className="text-[11px] font-black text-white">{(selectedSticker.height || 0) === 0 ? 'Auto' : `${selectedSticker.height}px`}</span>
                                                     </div>
                                                     <input type="range" min={0} max={400} value={selectedSticker.height || 0} onChange={(e) => updateSticker(selectedSticker.id, { height: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
-                                                    <p className="text-[7px] text-neutral-600">Set to 0 for auto aspect ratio. Set a value to crop.</p>
+                                                    <p className="text-[10px] text-neutral-600">Set to 0 for auto aspect ratio. Set a value to crop.</p>
                                                 </div>
                                             </div>
 
                                             {/* Crop Pan (only when height is set) */}
                                             {(selectedSticker.height || 0) > 0 && (
                                                 <div className="space-y-4">
-                                                    <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Crop Position</h4>
+                                                    <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Crop Position</h4>
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Pan X</label>
-                                                            <span className="text-[9px] font-black text-white">{selectedSticker.cropX || 0}%</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Pan X</label>
+                                                            <span className="text-[11px] font-black text-white">{selectedSticker.cropX || 0}%</span>
                                                         </div>
                                                         <input type="range" min={-50} max={50} value={selectedSticker.cropX || 0} onChange={(e) => updateSticker(selectedSticker.id, { cropX: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     </div>
                                                     <div className="space-y-3">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Pan Y</label>
-                                                            <span className="text-[9px] font-black text-white">{selectedSticker.cropY || 0}%</span>
+                                                            <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Pan Y</label>
+                                                            <span className="text-[11px] font-black text-white">{selectedSticker.cropY || 0}%</span>
                                                         </div>
                                                         <input type="range" min={-50} max={50} value={selectedSticker.cropY || 0} onChange={(e) => updateSticker(selectedSticker.id, { cropY: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     </div>
@@ -2974,12 +3044,12 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                             {/* Alignment */}
                                             <div className="space-y-3">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Alignment</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Alignment</h4>
                                                 <div className="grid grid-cols-2 gap-1.5">
-                                                    <button onClick={() => alignElement(selectedSticker.id, 'sticker', 'centerH')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[7px] font-black uppercase tracking-widest">
+                                                    <button onClick={() => alignElement(selectedSticker.id, 'sticker', 'centerH')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">
                                                         <AlignCenterVertical size={12} /> H Center
                                                     </button>
-                                                    <button onClick={() => alignElement(selectedSticker.id, 'sticker', 'centerV')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[7px] font-black uppercase tracking-widest">
+                                                    <button onClick={() => alignElement(selectedSticker.id, 'sticker', 'centerV')} className="flex items-center justify-center gap-1.5 h-9 rounded-xl bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">
                                                         <AlignCenterHorizontal size={12} /> V Center
                                                     </button>
                                                 </div>
@@ -2987,7 +3057,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                             {/* Transform & Layering */}
                                             <div className="space-y-4">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Layering</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Layering</h4>
                                                 <div className="grid grid-cols-4 gap-1.5">
                                                     <button onClick={() => sendToBack(selectedSticker.id, 'sticker')} className="flex items-center justify-center h-10 rounded-xl bg-neutral-900 border border-white/5 text-white hover:border-blue-500/50 transition-all" title="Send to Back">
                                                         <ArrowDown size={14} className="translate-y-0.5" /><ArrowDown size={14} className="-translate-y-0.5" />
@@ -3005,11 +3075,11 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                             </div>
 
                                             <div className="space-y-4">
-                                                <h4 className="text-[7px] font-black text-neutral-600 uppercase tracking-[0.2em]">Transform</h4>
+                                                <h4 className="text-[10px] font-black text-neutral-600 uppercase tracking-[0.2em]">Transform</h4>
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
-                                                        <span className="text-[9px] font-black text-white">{selectedSticker.rotation}deg</span>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Rotation</label>
+                                                        <span className="text-[11px] font-black text-white">{selectedSticker.rotation}deg</span>
                                                     </div>
                                                     <input type="range" min={-180} max={180} value={selectedSticker.rotation} onChange={(e) => updateSticker(selectedSticker.id, { rotation: +e.target.value })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                     <div className="grid grid-cols-3 gap-2">
@@ -3018,22 +3088,22 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                                 const r = ((((selectedSticker.rotation + q.by + 180) % 360) + 360) % 360) - 180;
                                                                 updateSticker(selectedSticker.id, { rotation: r });
                                                                 pushToHistory(templateRef.current);
-                                                            }} className="h-8 rounded-lg bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[8px] font-black uppercase tracking-widest">{q.label}</button>
+                                                            }} className="h-8 rounded-lg bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">{q.label}</button>
                                                         ))}
-                                                        <button onClick={() => { updateSticker(selectedSticker.id, { rotation: 0 }); pushToHistory(templateRef.current); }} className="h-8 rounded-lg bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[8px] font-black uppercase tracking-widest">Reset</button>
+                                                        <button onClick={() => { updateSticker(selectedSticker.id, { rotation: 0 }); pushToHistory(templateRef.current); }} className="h-8 rounded-lg bg-neutral-900 border border-white/5 text-neutral-400 hover:border-blue-500/50 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest">Reset</button>
                                                     </div>
                                                 </div>
                                                 <div className="space-y-3">
                                                     <div className="flex items-center justify-between">
-                                                        <label className="text-[8px] font-black text-neutral-500 uppercase tracking-widest">Opacity</label>
-                                                        <span className="text-[9px] font-black text-white">{Math.round((selectedSticker.opacity ?? 1) * 100)}%</span>
+                                                        <label className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Opacity</label>
+                                                        <span className="text-[11px] font-black text-white">{Math.round((selectedSticker.opacity ?? 1) * 100)}%</span>
                                                     </div>
                                                     <input type="range" min={10} max={100} value={Math.round((selectedSticker.opacity ?? 1) * 100)} onChange={(e) => updateSticker(selectedSticker.id, { opacity: +e.target.value / 100 })} onMouseUp={() => pushToHistory(template)} className="w-full accent-blue-500" />
                                                 </div>
                                                 <div className="flex gap-2">
                                                     <button
                                                         onClick={() => { updateSticker(selectedSticker.id, { flipX: !(selectedSticker.flipX ?? false) }); pushToHistory(template); }}
-                                                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-[8px] font-black uppercase tracking-widest transition-all ${
+                                                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${
                                                             selectedSticker.flipX ? 'bg-blue-600 border-blue-400 text-white' : 'bg-neutral-900 border-white/5 text-neutral-400 hover:border-white/20'
                                                         }`}
                                                     >
@@ -3041,7 +3111,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     </button>
                                                     <button
                                                         onClick={() => { updateSticker(selectedSticker.id, { flipY: !(selectedSticker.flipY ?? false) }); pushToHistory(template); }}
-                                                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-[8px] font-black uppercase tracking-widest transition-all ${
+                                                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${
                                                             selectedSticker.flipY ? 'bg-blue-600 border-blue-400 text-white' : 'bg-neutral-900 border-white/5 text-neutral-400 hover:border-white/20'
                                                         }`}
                                                     >
@@ -3057,7 +3127,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             {/* ── Shapes ── */}
                             {activeTab === 'shapes' && (
                                 <section className="space-y-6">
-                                    <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Add Shape</h3>
+                                    <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Add Shape</h3>
                                     <div className="grid grid-cols-5 gap-2">
                                         {([
                                             { type: 'rect' as const,     icon: Square,    label: 'Rect'     },
@@ -3072,7 +3142,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-white/5 bg-neutral-900 hover:border-white/20 hover:bg-white/5 transition-all text-neutral-400 hover:text-white"
                                             >
                                                 <Icon size={18} />
-                                                <span className="text-[7px] font-black uppercase tracking-widest">{label}</span>
+                                                <span className="text-[10px] font-black uppercase tracking-widest">{label}</span>
                                             </button>
                                         ))}
                                     </div>
@@ -3083,12 +3153,12 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         if (!shp) return null;
                                         return (
                                             <div className="space-y-5 pt-4 border-t border-white/5">
-                                                <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">{shp.shapeType.toUpperCase()} Properties</h3>
+                                                <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">{shp.shapeType.toUpperCase()} Properties</h3>
 
                                                 {/* Fill color */}
                                                 {shp.shapeType !== 'line' && (
                                                     <div className="space-y-2">
-                                                        <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Fill Color</label>
+                                                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Fill Color</label>
                                                         <div className="flex items-center gap-2">
                                                             <input type="color" value={shp.fillColor} onChange={e => updateShape(shp.id, { fillColor: e.target.value })}
                                                                 className="w-10 h-8 rounded cursor-pointer bg-transparent border-0 outline-none" />
@@ -3100,7 +3170,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                                 {/* Stroke / Line color */}
                                                 <div className="space-y-2">
-                                                    <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">
+                                                    <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
                                                         {shp.shapeType === 'line' ? 'Line Color' : 'Stroke'}
                                                     </label>
                                                     <div className="flex items-center gap-2">
@@ -3109,52 +3179,52 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         <input type="range" min={shp.shapeType === 'line' ? 1 : 0} max={shp.shapeType === 'line' ? 40 : 20} value={shp.strokeWidth}
                                                             onChange={e => updateShape(shp.id, { strokeWidth: +e.target.value })}
                                                             className="flex-1" />
-                                                        <span className="text-[9px] text-white w-6 text-right">{shp.strokeWidth}</span>
+                                                        <span className="text-[11px] text-white w-6 text-right">{shp.strokeWidth}</span>
                                                     </div>
                                                 </div>
 
                                                 {/* Corner radius (rect only) */}
                                                 {shp.shapeType === 'rect' && (
                                                     <div className="space-y-2">
-                                                        <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Corner Radius</label>
+                                                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Corner Radius</label>
                                                         <div className="flex items-center gap-3">
                                                             <input type="range" min={0} max={200} value={shp.borderRadius} onChange={e => updateShape(shp.id, { borderRadius: +e.target.value })}
                                                                 className="flex-1" />
-                                                            <span className="text-[9px] text-white w-8 text-right">{shp.borderRadius}px</span>
+                                                            <span className="text-[11px] text-white w-8 text-right">{shp.borderRadius}px</span>
                                                         </div>
                                                     </div>
                                                 )}
 
                                                 {/* Opacity */}
                                                 <div className="space-y-2">
-                                                    <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Opacity</label>
+                                                    <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Opacity</label>
                                                     <div className="flex items-center gap-3">
                                                         <input type="range" min={0} max={1} step={0.01} value={shp.opacity} onChange={e => updateShape(shp.id, { opacity: +e.target.value })}
                                                             className="flex-1" />
-                                                        <span className="text-[9px] text-white w-8 text-right">{Math.round(shp.opacity * 100)}%</span>
+                                                        <span className="text-[11px] text-white w-8 text-right">{Math.round(shp.opacity * 100)}%</span>
                                                     </div>
                                                 </div>
 
                                                 {/* Rotation */}
                                                 <div className="space-y-2">
-                                                    <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Rotation</label>
+                                                    <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Rotation</label>
                                                     <div className="flex items-center gap-3">
                                                         <input type="range" min={-180} max={180} value={shp.rotation} onChange={e => updateShape(shp.id, { rotation: +e.target.value })}
                                                             className="flex-1" />
-                                                        <span className="text-[9px] text-white w-10 text-right">{shp.rotation}°</span>
+                                                        <span className="text-[11px] text-white w-10 text-right">{shp.rotation}°</span>
                                                     </div>
                                                 </div>
 
                                                 {/* Size */}
                                                 <div className="grid grid-cols-2 gap-3">
                                                     <div className="space-y-1">
-                                                        <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Width %</label>
+                                                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Width %</label>
                                                         <input type="number" min={2} max={100} value={Math.round(shp.width)}
                                                             onChange={e => updateShape(shp.id, { width: +e.target.value })}
                                                             className="w-full bg-neutral-900 border border-white/10 rounded-lg px-2 py-1.5 text-[10px] text-white" />
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Height %</label>
+                                                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Height %</label>
                                                         <input type="number" min={2} max={100} value={Math.round(shp.height)}
                                                             onChange={e => updateShape(shp.id, { height: +e.target.value })}
                                                             className="w-full bg-neutral-900 border border-white/10 rounded-lg px-2 py-1.5 text-[10px] text-white" />
@@ -3163,7 +3233,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                                 {/* Alignment */}
                                                 <div className="space-y-2">
-                                                    <label className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Align</label>
+                                                    <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Align</label>
                                                     <div className="grid grid-cols-3 gap-1">
                                                         <button onClick={() => alignElement(shp.id, 'shape', 'left')}   className="py-1.5 rounded bg-neutral-900 border border-white/5 hover:border-white/20 text-neutral-400 hover:text-white transition-all flex items-center justify-center"><AlignStartVertical size={12} /></button>
                                                         <button onClick={() => alignElement(shp.id, 'shape', 'centerH')} className="py-1.5 rounded bg-neutral-900 border border-white/5 hover:border-white/20 text-neutral-400 hover:text-white transition-all flex items-center justify-center"><AlignCenterVertical size={12} /></button>
@@ -3176,7 +3246,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                                                 {/* Delete */}
                                                 <button onClick={() => deleteShape(shp.id)}
-                                                    className="w-full py-2 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all text-[9px] font-black uppercase tracking-widest flex items-center justify-center gap-2">
+                                                    className="w-full py-2 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2">
                                                     <Trash2 size={12} /> Delete Shape
                                                 </button>
                                             </div>
@@ -3204,12 +3274,12 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                 return (
                                     <section className="space-y-4">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-[9px] font-black text-neutral-500 uppercase tracking-[0.2em]">Layer Stack</h3>
-                                            <span className="text-[7px] text-neutral-600 uppercase tracking-widest">drag to reorder</span>
+                                            <h3 className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.2em]">Layer Stack</h3>
+                                            <span className="text-[10px] text-neutral-600 uppercase tracking-widest">drag to reorder</span>
                                         </div>
                                         <div className="space-y-1">
                                             {allElements.length === 0 && (
-                                                <div className="py-8 text-center text-[8px] text-neutral-600 uppercase tracking-widest">No layers yet</div>
+                                                <div className="py-8 text-center text-[10px] text-neutral-600 uppercase tracking-widest">No layers yet</div>
                                             )}
                                             {allElements.map((el) => {
                                                 const isSelected = el.id === selectedId;
@@ -3257,10 +3327,10 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                         </div>
                                                         <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${colors.badge}`} />
                                                         <div className="flex-1 min-w-0">
-                                                            <span className={`text-[9px] font-black truncate block ${isSelected ? colors.text : 'text-neutral-300'}`}>
+                                                            <span className={`text-[11px] font-black truncate block ${isSelected ? colors.text : 'text-neutral-300'}`}>
                                                                 {el.label}
                                                             </span>
-                                                            <span className="text-[7px] text-neutral-600 uppercase tracking-widest">
+                                                            <span className="text-[10px] text-neutral-600 uppercase tracking-widest">
                                                                 {el.type}
                                                             </span>
                                                         </div>
@@ -3318,8 +3388,8 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                     </aside>
 
                     {/* MAIN: Preview Canvas */}
-                    <main ref={mainRef} className="flex-1 bg-[#fafafa] p-10 flex flex-col items-center justify-center relative overflow-hidden"
-                        onMouseDown={beginPan}
+                    <main ref={mainRef} className="touch-none flex-1 bg-[#fafafa] p-10 flex flex-col items-center justify-center relative overflow-hidden"
+                        onPointerDown={beginPan}
                         style={{ 
                             cursor: panning ? 'grabbing' : 'grab',
                             backgroundImage: 'radial-gradient(circle, #e2e8f0 1px, transparent 1px)', 
@@ -3348,9 +3418,9 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             return (
                                 <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-neutral-950/90 backdrop-blur border border-white/10 rounded-full px-3 py-1.5 shadow-xl z-[200]">
                                     <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: typeColors[type] }} />
-                                    <span className="text-[8px] font-black text-white uppercase tracking-widest">{typeLabels[type]}</span>
+                                    <span className="text-[10px] font-black text-white uppercase tracking-widest">{typeLabels[type]}</span>
                                     <div className="h-3 w-px bg-white/10 mx-1" />
-                                    <span className="text-[8px] font-black text-neutral-400 uppercase tracking-widest">Layer {pos}/{total}</span>
+                                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Layer {pos}/{total}</span>
                                     <div className="h-3 w-px bg-white/10 mx-1" />
 
                                     {/* Alignment */}
@@ -3401,9 +3471,9 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                         {/* Zoom/Pan info */}
                         <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-neutral-900 border border-white/5 px-6 py-2 rounded-full">
-                            <span className="text-[9px] font-black text-neutral-500 uppercase tracking-widest">Matrix Preview</span>
+                            <span className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Preview</span>
                             <div className="h-3 w-px bg-white/10" />
-                            <span className="text-[9px] font-black text-white uppercase tracking-widest">{template.layout.rows}x{template.layout.cols} Active Grid</span>
+                            <span className="text-[11px] font-black text-white uppercase tracking-widest">{template.layout.rows}x{template.layout.cols} Active Grid</span>
                         </div>
 
                         {/* Template Container */}
@@ -3435,7 +3505,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                 borderRadius: template.borderRadius,
                                 overflow: 'hidden'
                             }}
-                            onMouseDown={beginMarquee}
+                            onPointerDown={beginMarquee}
                         >
                             {/* Background overlay tint */}
                             {template.backgroundOverlay && (
@@ -3470,13 +3540,13 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 zIndex: item.zIndex,
                                                 opacity: slot.opacity ?? 1,
                                             }}
-                                            onMouseDown={(e) => beginElementPress(e, slot.id)}
+                                            onPointerDown={(e) => beginElementPress(e, slot.id)}
                                             onClick={(e) => e.stopPropagation()}
                                             onContextMenu={(e) => openContextMenu(e, slot.id, 'slot')}
                                         >
                                             <div className="flex flex-col items-center gap-2">
                                                 <ImageIcon size={24} className="text-white/20 group-hover:text-white/40 transition-colors" />
-                                                <span className="text-[7px] font-black text-white/30 uppercase tracking-[0.2em]">Photo {shotNumber(slot, template.slots.indexOf(slot))}</span>
+                                                <span className="text-[10px] font-black text-white/30 uppercase tracking-[0.2em]">Photo {shotNumber(slot, template.slots.indexOf(slot))}</span>
                                             </div>
                                             {slot.locked && (
                                                 <div className="absolute top-1 right-1 text-white/30"><Lock size={10} /></div>
@@ -3488,7 +3558,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     rotatable={selectedIds.length === 1 && !slot.locked}
                                                     rotation={slot.rotation || 0}
                                                     rotating={rotatingId === slot.id}
-                                                    onResizeStart={(e, type) => startResize(e, slot.id, type, slot.x, slot.y, slot.width, slot.height)}
+                                                    onResizeStart={(e, type) => startResize(e, slot.id, type)}
                                                     onRotateStart={(e) => beginRotate(e, slot.id)}
                                                 />
                                             )}
@@ -3512,7 +3582,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 zIndex: item.zIndex,
                                                 opacity: stk.opacity ?? 1,
                                             }}
-                                            onMouseDown={(e) => beginElementPress(e, stk.id)}
+                                            onPointerDown={(e) => beginElementPress(e, stk.id)}
                                             onClick={(e) => e.stopPropagation()}
                                             onContextMenu={(e) => openContextMenu(e, stk.id, 'sticker')}
                                         >
@@ -3535,7 +3605,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     rotatable={selectedIds.length === 1 && !stk.locked}
                                                     rotation={stk.rotation || 0}
                                                     rotating={rotatingId === stk.id}
-                                                    onResizeStart={(e, type) => startResize(e, stk.id, type, stk.x, stk.y, stk.width / (template.width / 100), 0)}
+                                                    onResizeStart={(e, type) => startResize(e, stk.id, type)}
                                                     onRotateStart={(e) => beginRotate(e, stk.id)}
                                                 />
                                             )}
@@ -3583,7 +3653,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     border: shp.strokeWidth ? `${shp.strokeWidth}px solid ${shp.strokeColor}` : 'none',
                                                 } : {}),
                                             }}
-                                            onMouseDown={(e) => beginElementPress(e, shp.id)}
+                                            onPointerDown={(e) => beginElementPress(e, shp.id)}
                                             onClick={(e) => e.stopPropagation()}
                                             onContextMenu={(e) => openContextMenu(e, shp.id, 'shape')}
                                         >
@@ -3596,7 +3666,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                     rotatable={selectedIds.length === 1 && !shp.locked}
                                                     rotation={shp.rotation || 0}
                                                     rotating={rotatingId === shp.id}
-                                                    onResizeStart={(e, type) => startResize(e, shp.id, type, shp.x, shp.y, shp.width, shp.height)}
+                                                    onResizeStart={(e, type) => startResize(e, shp.id, type)}
                                                     onRotateStart={(e) => beginRotate(e, shp.id)}
                                                 />
                                             )}
@@ -3613,7 +3683,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                         className={`absolute pointer-events-auto px-2 py-1 group ${txt.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} ${selectedIds.includes(txt.id) ? '' : 'hover:shadow-[0_0_0_1px_rgba(91,140,255,0.7)]'}`}
                                         data-el-id={txt.id}
                                         style={textElementStyle(txt, n => `${n}px`, item.zIndex)}
-                                        onMouseDown={(e) => beginElementPress(e, txt.id)}
+                                        onPointerDown={(e) => beginElementPress(e, txt.id)}
                                         onClick={(e) => e.stopPropagation()}
                                         onContextMenu={(e) => openContextMenu(e, txt.id, 'text')}
                                     >
@@ -3628,7 +3698,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                                 rotatable={selectedIds.length === 1 && !txt.locked}
                                                 rotation={txt.rotation || 0}
                                                 rotating={rotatingId === txt.id}
-                                                onResizeStart={(e, type) => startResize(e, txt.id, type, txt.x, txt.y, txt.fontSize, 0)}
+                                                onResizeStart={(e, type) => startResize(e, txt.id, type)}
                                                 onRotateStart={(e) => beginRotate(e, txt.id)}
                                             />
                                         )}
@@ -3664,7 +3734,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                         {selectedIds.length > 1 && (
                             <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-neutral-950/90 backdrop-blur border border-white/10 rounded-full px-3 py-1.5 shadow-xl z-[200]">
                                 <div className="w-1.5 h-1.5 rounded-full bg-[#5b8cff]" />
-                                <span className="text-[8px] font-black text-white uppercase tracking-widest">{selectedIds.length} selected</span>
+                                <span className="text-[10px] font-black text-white uppercase tracking-widest">{selectedIds.length} selected</span>
                                 <div className="h-3 w-px bg-white/10 mx-1" />
                                 <button onClick={duplicateSelected} className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-neutral-400 hover:text-white transition-all" title="Duplicate (Ctrl+D)"><Copy size={10} /></button>
                                 <button onClick={toggleLockSelected} className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-neutral-400 hover:text-white transition-all" title="Lock / unlock"><Lock size={10} /></button>
@@ -3675,16 +3745,16 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
 
                         {/* Shortcuts */}
                         <div className="absolute bottom-10 right-10 flex flex-col items-end gap-2">
-                            <div className="flex items-center gap-2 text-[8px] font-black text-neutral-500 uppercase tracking-[0.2em]">
+                            <div className="flex items-center gap-2 text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">
                                 <Move size={10} /> Drag to move · Shift-click or drag a box to multi-select
                             </div>
-                            <div className="flex items-center gap-2 text-[8px] font-black text-neutral-500 uppercase tracking-[0.2em]">
+                            <div className="flex items-center gap-2 text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">
                                 <RotateCw size={10} /> Drag outside a corner to rotate
                             </div>
-                            <div className="flex items-center gap-2 text-[8px] font-black text-neutral-500 uppercase tracking-[0.2em]">
+                            <div className="flex items-center gap-2 text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">
                                 <Copy size={10} /> Ctrl+C / X / V copy, cut and paste, even into another template
                             </div>
-                            <div className="flex items-center gap-2 text-[8px] font-black text-neutral-500 uppercase tracking-[0.2em]">
+                            <div className="flex items-center gap-2 text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">
                                 <Layers size={10} /> Right-click for options
                             </div>
                         </div>
@@ -3698,7 +3768,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                             >
                                 {/* Header */}
                                 <div className="px-4 py-2 border-b border-white/5">
-                                    <span className="text-[8px] font-black text-neutral-400 uppercase tracking-[0.25em]">
+                                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.25em]">
                                         {contextMenu.elementType === 'slot' ? 'Photo Slot' : contextMenu.elementType === 'text' ? 'Text Layer' : 'Sticker Asset'}
                                         {' '} -- {contextMenu.elementId}
                                     </span>
@@ -3712,7 +3782,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     >
                                         <Copy size={14} className="text-neutral-400 group-hover:text-blue-400" />
                                         <span className="text-[10px] font-bold text-neutral-300 group-hover:text-white">Duplicate</span>
-                                        <span className="ml-auto text-[8px] font-bold text-neutral-600">Ctrl+D</span>
+                                        <span className="ml-auto text-[10px] font-bold text-neutral-600">Ctrl+D</span>
                                     </button>
                                     <button
                                         onClick={() => resetElementPosition(contextMenu.elementId, contextMenu.elementType)}
@@ -3762,7 +3832,7 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
                                     >
                                         <Trash2 size={14} className="text-red-400 group-hover:text-red-300" />
                                         <span className="text-[10px] font-bold text-red-400 group-hover:text-red-300">Delete</span>
-                                        <span className="ml-auto text-[8px] font-bold text-neutral-600">Del</span>
+                                        <span className="ml-auto text-[10px] font-bold text-neutral-600">Del</span>
                                     </button>
                                 </div>
                             </div>

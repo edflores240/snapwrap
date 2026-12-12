@@ -118,7 +118,7 @@ const ConfirmModal = ({
     onConfirm, 
     title, 
     message, 
-    confirmText = "Decommission", 
+    confirmText = "Delete", 
     themeColor = "#171717" 
 }: { 
     isOpen: boolean, 
@@ -1355,7 +1355,7 @@ export default function EventDetailPage() {
                                                             onClick={() => { 
                                                                 setConfirmModal({
                                                                     isOpen: true,
-                                                                    title: 'Decommission Layout',
+                                                                    title: 'Delete template',
                                                                     message: `Are you sure you want to permanently remove "${tpl.name}"? This action cannot be reversed.`,
                                                                     onConfirm: async () => {
                                                                         const before = templates;
@@ -1422,14 +1422,18 @@ export default function EventDetailPage() {
                                     // The designer stays open until the save lands, so nothing is lost if it fails
                                     // Images go to storage so the event row stays small
                                     const { value: tpl } = await externalizeDataUrls(rawTpl, event.slug);
+                                    // Merge into the latest saved config, not the copy loaded when the page opened,
+                                    // so settings changed elsewhere (or in another tab) are not overwritten
+                                    const { data: fresh } = await supabase.from('events').select('config').eq('id', event.id).single();
+                                    const baseConfig = (fresh?.config ?? event.config ?? {}) as Record<string, any>;
+                                    const baseTemplates: TemplateConfig[] = Array.isArray(baseConfig.templates) ? baseConfig.templates : templates;
                                     let updated: TemplateConfig[];
-                                    const existingIndex = templates.findIndex(t => t.id === tpl.id);
-                                    if (existingIndex >= 0) {
-                                        updated = templates.map(t => t.id === tpl.id ? tpl : t);
+                                    if (baseTemplates.some(t => t.id === tpl.id)) {
+                                        updated = baseTemplates.map(t => t.id === tpl.id ? tpl : t);
                                     } else {
-                                        updated = [...templates, tpl];
+                                        updated = [...baseTemplates, tpl];
                                     }
-                                    const config = { ...(event.config || {}), templates: updated };
+                                    const config = { ...baseConfig, templates: updated };
                                     const { error } = await supabase.from('events').update({ config }).eq('id', event.id);
                                     if (error) {
                                         console.error('Saving the template failed:', error.message);

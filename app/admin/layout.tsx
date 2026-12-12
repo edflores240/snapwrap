@@ -19,6 +19,7 @@ import {
     ChevronRight,
     UserCircle,
     Settings as SettingsIcon,
+    CalendarCheck,
     Menu,
     X,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [profile, setProfile] = useState<Profile | null>(null);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [pendingReviewCount, setPendingReviewCount] = useState(0);
+    const [pendingBookingCount, setPendingBookingCount] = useState(0);
 
     const fetchProfile = async (userId: string) => {
         const { data } = await supabase
@@ -69,7 +71,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             .eq('profile_id', profileId)
             .eq('status', 'pending');
         setPendingReviewCount(count ?? 0);
+        // Bookings table may not be migrated yet: a failed count just shows no badge
+        const { count: bookingCount, error: bookingErr } = await supabase
+            .from('bookings')
+            .select('id', { count: 'exact', head: true })
+            .eq('profile_id', profileId)
+            .eq('status', 'pending');
+        setPendingBookingCount(bookingErr ? 0 : bookingCount ?? 0);
     };
+
+    // The bookings page announces changes so the sidebar badge stays current
+    useEffect(() => {
+        const h = () => { if (profile) fetchPendingCount(profile.id); };
+        window.addEventListener('sw-bookings-changed', h);
+        return () => window.removeEventListener('sw-bookings-changed', h);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [profile?.id]);
 
     const refreshProfile = async () => {
         if (user) {
@@ -173,6 +190,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const navItems = [
         { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
         { name: 'Events', href: '/admin/events', icon: Calendar },
+        { name: 'Bookings', href: '/admin/bookings', icon: CalendarCheck },
         { name: 'Profile', href: '/admin/profile', icon: UserCircle },
         { name: 'Settings', href: '/admin/settings', icon: SettingsIcon },
     ];
@@ -204,7 +222,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     {navItems.map((item) => {
                         const isActive = pathname.startsWith(item.href);
                         const Icon = item.icon;
-                        const badge = item.name === 'Profile' && pendingReviewCount > 0 ? pendingReviewCount : 0;
+                        const badge = item.name === 'Profile' ? pendingReviewCount : item.name === 'Bookings' ? pendingBookingCount : 0;
                         return (
                             <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} aria-current={isActive ? 'page' : undefined}>
                                 <div className={`relative flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-surface2)] text-[var(--sw-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>

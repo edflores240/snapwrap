@@ -13,6 +13,7 @@ import PortfolioSection from './sections/PortfolioSection';
 import TestimonialsSection from './sections/TestimonialsSection';
 import HowItWorksSection from './sections/HowItWorksSection';
 import ServicesSection from './sections/ServicesSection';
+import BookNowButton from './BookNowButton';
 import ContactSection from './sections/ContactSection';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -205,6 +206,8 @@ export default function ProfileView(props: ProfileViewProps) {
                     variant={contactVariant}
                 />
             )}
+
+            <BookNowButton username={username} accent={liveAccent} accentContrast={accentContrast} />
 
             <footer className="py-8 px-4 text-center border-t transition-colors duration-300" style={{ borderColor: liveT.border }}>
                 <p className="text-xs" style={{ color: liveT.muted }}>
