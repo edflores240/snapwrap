@@ -65,7 +65,12 @@ DROP POLICY IF EXISTS "Anyone can update events" ON public.events;
 -- Slugs are folder names in storage: plain lowercase words only, and never a shared folder
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_slug_format;
 ALTER TABLE public.events ADD CONSTRAINT events_slug_format
-  CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,119}$' AND slug NOT IN ('logos', 'stickers', 'assets', 'guest', 'thumbs', 'admin', 'api'));
+  CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,119}$' AND slug NOT IN ('logos', 'stickers', 'assets', 'guest', 'thumbs', 'admin', 'api'))
+  NOT VALID;
+-- NOT VALID: every new or edited event must follow the rule, but an old event with an odd slug can no longer
+-- stop this whole lock-down from applying. To find old ones:  SELECT id, slug FROM public.events
+--   WHERE NOT (slug ~ '^[a-z0-9][a-z0-9-]{0,119}$') OR slug IN ('logos','stickers','assets','guest','thumbs','admin','api');
+-- Rename or delete them, then run:  ALTER TABLE public.events VALIDATE CONSTRAINT events_slug_format;
 
 -- ── Photos ──────────────────────────────────────────────────────────────────
 -- Visitors see published booth photos only; guest photos are served through the guest_* functions,
@@ -223,6 +228,9 @@ END $function$
 ;
 
 -- ── Storage (booth-photos) ──────────────────────────────────────────────────
+-- Leftovers from the first version: the app only uses the booth-photos bucket, so nobody should be able to
+-- upload into the old "photos" bucket
+DROP POLICY IF EXISTS "Anyone can upload photos" ON storage.objects;
 DROP POLICY IF EXISTS "Guests delete their own files" ON storage.objects;
 DROP POLICY IF EXISTS "Allow public uploads" ON storage.objects;
 DROP POLICY IF EXISTS "Allow public reads" ON storage.objects;
