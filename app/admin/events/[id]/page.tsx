@@ -585,10 +585,10 @@ export default function EventDetailPage() {
                     <span className="text-[10px] font-black uppercase tracking-[0.2em]">Archive View</span>
                 </Link>
                 
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
-                    <div className="space-y-4">
-                        <div className="flex items-center gap-4">
-                            <h1 className={`text-5xl font-black tracking-tight text-[#2A2724] sw-heading`}>{event.name}</h1>
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 min-w-0">
+                    <div className="space-y-4 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
+                            <h1 className={`min-w-0 max-w-full [overflow-wrap:anywhere] text-3xl sm:text-5xl font-black tracking-tight text-[#2A2724] sw-heading`}>{event.name}</h1>
                             <div 
                                 className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.2em] transition-colors"
                                 style={{ 

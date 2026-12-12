@@ -91,7 +91,7 @@ export default function BookingsPage() {
     const settings = normalizeBookingSettings((profile as unknown as { booking_settings?: unknown }).booking_settings);
 
     return (
-        <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
+        <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-8 md:px-8">
             <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
@@ -124,8 +124,8 @@ export default function BookingsPage() {
             ) : loading ? (
                 <div className="flex justify-center py-20"><Loader2 className="animate-spin text-[var(--sw-muted)]" /></div>
             ) : (
-                <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-                    <div className="rounded-3xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-4 h-fit"
+                <div className="grid min-w-0 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+                    <div className="min-w-0 rounded-3xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-4 h-fit"
                         style={{ ['--bk-ink' as string]: 'var(--sw-ink)', ['--bk-muted' as string]: 'var(--sw-muted)', ['--bk-line' as string]: 'var(--sw-line2)', ['--bk-accent' as string]: 'var(--sw-primary)', ['--bk-accent-ink' as string]: 'var(--sw-primary-ink)', ['--bk-hover' as string]: 'var(--sw-surface2)' }}>
                         <MonthCalendar month={month} onMonthChange={setMonth} selected={dayFilter}
                             onSelect={(d) => setDayFilter((cur) => (cur === d ? null : d))} markers={markers} />
@@ -136,7 +136,7 @@ export default function BookingsPage() {
                         {dayFilter && <button className="mt-3 text-xs font-semibold underline" onClick={() => setDayFilter(null)}>Clear date filter ({formatShortDate(dayFilter)})</button>}
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <div className="flex gap-1 mb-4 overflow-x-auto" role="tablist">
                             {([['pending', `Pending${counts.pending ? ` (${counts.pending})` : ''}`], ['upcoming', `Upcoming${counts.upcoming ? ` (${counts.upcoming})` : ''}`], ['past', 'Past'], ['all', 'All']] as [Tab, string][]).map(([k, label]) => (
                                 <button key={k} role="tab" aria-selected={tab === k && !dayFilter} onClick={() => { setTab(k); setDayFilter(null); }}
@@ -154,7 +154,7 @@ export default function BookingsPage() {
                             <ul className="space-y-2.5">
                                 {filtered.map((r) => (
                                     <li key={r.id}>
-                                        <button onClick={() => setOpen(r)} className="w-full text-left rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-4 transition-colors hover:border-[var(--sw-line2)] active:scale-[0.995]">
+                                        <button onClick={() => setOpen(r)} className="w-full min-w-0 text-left rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-4 transition-colors hover:border-[var(--sw-line2)] active:scale-[0.995]">
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0">
                                                     <p className="font-semibold truncate">{r.client_name}</p>
@@ -194,7 +194,7 @@ function Detail({ row, onClose, onUpdate, onCreateEvent }: {
     const rowCls = 'flex items-start gap-3 text-sm';
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose}>
-            <aside role="dialog" aria-label="Booking details" className="h-full w-full max-w-md overflow-y-auto bg-[var(--sw-bg)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <aside role="dialog" aria-label="Booking details" className="h-full w-full min-w-0 max-w-md break-words overflow-y-auto bg-[var(--sw-bg)] p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-start justify-between mb-5">
                     <div><h2 className="text-xl font-semibold">{row.client_name}</h2><Pill s={row.status} /></div>
                     <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 hover:bg-[var(--sw-surface2)]"><X size={18} /></button>
@@ -211,7 +211,7 @@ function Detail({ row, onClose, onUpdate, onCreateEvent }: {
                 </div>
 
                 <div className="flex flex-wrap gap-2 mb-5">
-                    <a className={btnGhost} href={`mailto:${encodeURIComponent(row.client_email)}`}><Mail size={15} /> {row.client_email}</a>
+                    <a className={`${btnGhost} max-w-full min-w-0 [&>span]:truncate`} href={`mailto:${encodeURIComponent(row.client_email)}`}><Mail size={15} /> {row.client_email}</a>
                     {row.client_phone && <a className={btnGhost} href={`tel:${row.client_phone.replace(/[^0-9+]/g, '')}`}><Phone size={15} /> {row.client_phone}</a>}
                 </div>
 

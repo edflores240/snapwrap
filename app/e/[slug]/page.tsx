@@ -1170,13 +1170,13 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                 {/* ── STEP: Mirror (Preparation) ────────────────────────── */}
                 {step === 'mirror' && (
-                    <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 animate-slideUp">
-                        <div className="w-full max-w-2xl text-center mb-8">
+                    <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:px-3 short:py-2 animate-slideUp">
+                        <div className="w-full max-w-2xl text-center mb-8 short:hidden">
                             <h2 className="text-4xl font-black text-white uppercase tracking-tight mb-3">Calibration Phase</h2>
                             <p className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.3em]">Adjust your position and verify optical feed</p>
                         </div>
 
-                        <div className="relative w-full max-w-2xl aspect-video rounded-2xl overflow-hidden bg-black border-2 border-white/10 shadow-2xl">
+                        <div className="relative w-full max-w-2xl aspect-video short:w-auto short:h-[62dvh] short:max-w-full rounded-2xl overflow-hidden bg-black border-2 border-white/10 shadow-2xl">
                             <video
                                 ref={videoRef}
                                 autoPlay
@@ -1221,7 +1221,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             </div>
                         </div>
 
-                        <div className="mt-8 flex gap-4">
+                        <div className="mt-8 short:mt-2 flex gap-4">
                             <button
                                 onClick={() => { setStep('select-template'); stopCamera(); }}
                                 className="px-6 py-3 rounded-xl border border-white/20 text-gray-400 hover:text-white hover:bg-white/10 transition-all text-sm"
@@ -1246,9 +1246,9 @@ const handleFallbackDownload = (dataUrl: string) => {
                     const H = selectedTemplate.height;
 
                     return (
-                        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8">
+                        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:grid short:grid-cols-[auto_minmax(0,1fr)] short:auto-rows-min short:content-start short:justify-center short:gap-x-3 short:gap-y-2 short:p-2 short:h-dvh short:overflow-y-auto short:[&>*]:col-start-2">
                             {/* Header + progress bar */}
-                            <div className="w-full max-w-2xl mb-4">
+                            <div className="w-full max-w-2xl mb-4 short:hidden">
                                 <div className="flex items-center justify-between mb-2">
                                     <h2 className="text-[11px] font-black text-white uppercase tracking-[0.3em]">
                                         Sequence <span style={{ color: tc }}>{shotGroups(selectedTemplate.slots).findIndex(g => g.includes(currentSlotIndex)) + 1}</span> / {shotGroups(selectedTemplate.slots).length}
@@ -1276,12 +1276,12 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                             {/* Camera / Template viewport — capped at 70vh so action bar is always visible */}
                             <div
-                                className="relative overflow-hidden bg-black shadow-2xl mx-auto"
+                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start"
                                 style={{
                                     borderColor: captureSubState === 'preview' ? tc : (selectedTemplate.borderColor || 'rgba(255,255,255,0.1)'),
                                     boxShadow: captureSubState === 'preview' ? `0 0 40px ${tc}40` : undefined,
                                     aspectRatio: `${W} / ${H}`,
-                                    height: 'min(70vh, 800px)',
+                                    height: 'var(--cap-h)',
                                     width: 'auto',
                                     maxWidth: '100%',
                                     borderRadius: `${selectedTemplate.borderRadius}px`,
@@ -1511,7 +1511,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                         </div>
 
                         {/* ── Action Bar ──────────────────────────────────────────── */}
-                        <div className="mt-4 w-full max-w-3xl flex flex-col items-center gap-3">
+                        <div className="mt-4 w-full max-w-3xl flex flex-col items-center gap-3 short:mt-0 short:max-h-[calc(100dvh-16px)] short:overflow-y-auto">
 
                             {/* Live: ← Template | Snap button | gesture hint | camera switcher */}
                             {captureSubState === 'live' && (
@@ -1866,7 +1866,7 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                         {/* Actions + Gesture for confirm */}
                         <div className="flex flex-col items-center gap-3 mt-8">
-                            <div className="flex gap-4">
+                            <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
                                 <button
                                     onClick={handleRetake}
                                     className="px-6 py-3 rounded-xl border-2 border-white/20 text-white hover:bg-white/10 transition-all font-semibold flex items-center gap-2"

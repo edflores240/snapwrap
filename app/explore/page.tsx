@@ -69,8 +69,8 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
                 ) : (
                     <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {rows.map((r) => (
-                            <li key={r.username}>
-                                <Link href={`/u/${r.username}`} className="group flex h-full flex-col rounded-3xl border border-white/10 bg-white/[0.03] p-5 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-white/25">
+                            <li key={r.username} className="min-w-0">
+                                <Link href={`/u/${r.username}`} className="group flex h-full min-w-0 flex-col rounded-3xl border border-white/10 bg-white/[0.03] p-5 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-white/25">
                                     <div className="flex items-center gap-3">
                                         {r.logo_url
                                             // eslint-disable-next-line @next/next/no-img-element
@@ -82,7 +82,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
                                         </div>
                                     </div>
                                     {r.bio && <p className="mt-4 line-clamp-3 text-sm text-[#F4F2EC]/60">{r.bio}</p>}
-                                    <div className="mt-auto flex items-center justify-between pt-5 text-sm">
+                                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5 text-sm">
                                         {r.rating_count > 0 && r.rating_avg != null ? (
                                             <span className="flex items-center gap-2"><Stars value={r.rating_avg} /><span className="font-semibold">{r.rating_avg}</span><span className="text-[#F4F2EC]/45">({r.rating_count})</span></span>
                                         ) : <span className="text-[#F4F2EC]/40">No reviews yet</span>}

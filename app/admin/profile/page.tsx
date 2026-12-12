@@ -315,7 +315,7 @@ export default function ProfilePage() {
                 <div className="space-y-3">
                     {customLinks.map(link => (
                         <Card key={link.id} className="p-4 border-[#ECE8DF]">
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
                                 <select value={link.icon} onChange={e => updateLink(link.id, 'icon', e.target.value)}
                                     className="bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-2 py-2 text-[#2A2724] text-xs font-medium focus:outline-none focus:border-[#2A2724] transition-all">
                                     {ICON_OPTIONS.map(o => (
@@ -324,10 +324,10 @@ export default function ProfilePage() {
                                 </select>
                                 <input type="text" value={link.label} onChange={e => updateLink(link.id, 'label', e.target.value)}
                                     placeholder="Label (e.g. Instagram)"
-                                    className="w-32 bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] text-sm focus:outline-none focus:border-[#2A2724] transition-all" />
+                                    className="min-w-0 flex-1 sm:flex-none sm:w-32 bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] text-sm focus:outline-none focus:border-[#2A2724] transition-all" />
                                 <input type="url" value={link.url} onChange={e => updateLink(link.id, 'url', e.target.value)}
                                     placeholder="https://..."
-                                    className="flex-1 bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] text-sm focus:outline-none focus:border-[#2A2724] transition-all" />
+                                    className="min-w-0 w-full order-last sm:order-none sm:w-auto sm:flex-1 bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] text-sm focus:outline-none focus:border-[#2A2724] transition-all" />
                                 <button onClick={() => removeLink(link.id)}
                                     className="text-neutral-300 hover:text-red-500 transition-colors p-1.5 hover:bg-red-50 rounded-lg flex-shrink-0">
                                     <Trash2 size={14} />
@@ -410,7 +410,7 @@ export default function ProfilePage() {
                                     {service.features.map((feature, fi) => (
                                         <div key={fi} className="flex items-center gap-2">
                                             <input type="text" value={feature} onChange={e => updateFeature(service.id, fi, e.target.value)}
-                                                className="flex-1 bg-white border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] focus:outline-none focus:border-[#2A2724] transition-all text-sm"
+                                                className="min-w-0 flex-1 bg-white border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] focus:outline-none focus:border-[#2A2724] transition-all text-sm"
                                                 placeholder="Unlimited prints" />
                                             <button onClick={() => removeFeature(service.id, fi)} className="text-neutral-300 hover:text-red-400 transition-colors p-1">
                                                 <Trash2 size={12} />

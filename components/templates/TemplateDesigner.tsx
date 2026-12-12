@@ -2057,9 +2057,9 @@ function useResizable(
                 `}} />
 
                 {/* Header */}
-                <header className="shrink-0 bg-neutral-950 border-b border-white/5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-5 lg:px-10 py-2 lg:py-0 lg:h-20">
+                <header className="shrink-0 bg-neutral-950 border-b border-white/5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-5 lg:px-10 py-2 short:py-1 lg:py-0 lg:h-20">
                     <div className="flex items-center gap-3 lg:gap-6 min-w-0">
-                        <div className="hidden sm:flex flex-col">
+                        <div className="hidden sm:flex short:hidden flex-col">
                             <h1 className="text-base lg:text-xl font-black text-white uppercase tracking-tight">Template Designer</h1>
                             <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Design your photo layout</p>
                         </div>
@@ -2131,9 +2131,9 @@ function useResizable(
                     </div>
                 </header>
 
-                <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+                <div className="flex-1 flex flex-col lg:flex-row short:flex-row overflow-hidden min-h-0">
                     {/* Sidebar: beside the canvas on desktop, below it on phones and tablets */}
-                    <aside className="order-2 lg:order-none w-full lg:w-80 h-[44dvh] lg:h-auto shrink-0 bg-neutral-950 border-t lg:border-t-0 lg:border-r border-white/5 flex flex-col overflow-hidden">
+                    <aside className="order-2 lg:order-none short:order-none w-full lg:w-80 short:w-72 h-[44dvh] lg:h-auto short:h-auto shrink-0 bg-neutral-950 border-t lg:border-t-0 short:border-t-0 lg:border-r short:border-r border-white/5 flex flex-col overflow-hidden">
                         {/* Tab Bar */}
                         <div className="grid grid-cols-7 gap-1 p-3 bg-white/5 border-b border-white/5">
                             {tabs.map((t) => (
@@ -2141,14 +2141,14 @@ function useResizable(
                                     key={t.key}
                                     onClick={() => setActiveTab(t.key)}
                                     aria-label={t.label}
-                                    className={`flex flex-col items-center gap-1.5 py-3 rounded-lg transition-all ${
+                                    className={`flex flex-col items-center gap-1.5 py-3 short:py-1.5 rounded-lg transition-all ${
                                         activeTab === t.key 
                                         ? 'bg-white text-neutral-900 shadow-xl' 
                                         : 'text-neutral-500 hover:text-white'
                                     }`}
                                 >
                                     <t.icon size={14} />
-                                    <span className="hidden sm:inline text-[10px] font-black uppercase tracking-tighter">{t.label}</span>
+                                    <span className="hidden sm:inline short:hidden text-[10px] font-black uppercase tracking-tighter">{t.label}</span>
                                 </button>
                             ))}
                         </div>
