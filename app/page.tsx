@@ -1,389 +1,303 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Geist, Instrument_Serif } from 'next/font/google';
+import { ArrowUpRight, Camera, LayoutTemplate, Printer, QrCode, Globe, Images } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { Button } from '@/components/ui/Button';
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { Inter, Playfair_Display } from 'next/font/google';
-import { Camera, ArrowRight, Laptop, Sparkles, Smartphone, Download, Check, Shield, Layers, Users, Calendar, FileText, Zap, Globe, Palette, MessageSquare } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
 
-const inter = Inter({ subsets: ['latin'] });
-const playfair = Playfair_Display({ subsets: ['latin'] });
+const sans = Geist({ subsets: ['latin'], display: 'swap' });
+const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], display: 'swap' });
+
+const EASE = [0.23, 1, 0.32, 1] as const;
+
+/** Fades and lifts into place once when it scrolls into view */
+function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      className={className}
+      initial={reduce ? false : { opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }}
+      transition={{ duration: 0.55, ease: EASE, delay }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** A printed strip whose frames develop one after another; the last one fires with a flash */
+function PhotoStrip() {
+  const reduce = useReducedMotion();
+  const frames = [
+    { bg: 'linear-gradient(160deg,#3b2f5c,#c2577a)', head: '#f2c9b0', body: '#1d1a2b' },
+    { bg: 'linear-gradient(160deg,#16424a,#53b6a0)', head: '#e6b896', body: '#0f2a2e' },
+    { bg: 'linear-gradient(160deg,#5c3a14,#f0b545)', head: '#f0c7a4', body: '#2b1b08' },
+  ];
+  return (
+    <div className="relative" style={{ transform: 'rotate(-3deg)' }}>
+      <div className="w-[190px] sm:w-[220px] rounded-[10px] bg-[#F4F2EC] p-3 pb-14 shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)]">
+        <div className="space-y-3">
+          {frames.map((f, i) => (
+            <motion.div
+              key={i}
+              className="relative aspect-[4/3] overflow-hidden rounded-[4px]"
+              style={{ background: f.bg }}
+              initial={reduce ? false : { opacity: 0, y: 10, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.7, ease: EASE, delay: 0.5 + i * 0.55 }}
+            >
+              <div className="absolute left-1/2 top-[30%] h-[26%] w-[20%] -translate-x-1/2 rounded-full" style={{ background: f.head }} />
+              <div className="absolute left-1/2 top-[58%] h-[60%] w-[56%] -translate-x-1/2 rounded-t-[999px]" style={{ background: f.body }} />
+              {i === frames.length - 1 && !reduce && (
+                <motion.div
+                  className="absolute inset-0 bg-white"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 0.95, 0] }}
+                  transition={{ duration: 0.5, delay: 0.5 + i * 0.55 }}
+                />
+              )}
+            </motion.div>
+          ))}
+        </div>
+        <div className="absolute bottom-4 left-0 right-0 text-center text-[10px] font-semibold uppercase tracking-[0.25em] text-[#0B0B0C]/55">
+          SnapWrap
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TICKER = ['Fisheye lens', 'Modern filters', 'Burst mode', 'Offline uploads', 'QR delivery', '4×6 and 6×4', 'A4 and Letter', 'Live slideshow', 'Guest camera', 'Print templates', 'One-tap printing'];
+
+const FEATURES = [
+  {
+    icon: Camera,
+    title: 'The booth',
+    text: 'Tap, countdown, snap. Fisheye, filters and burst mode on a kiosk that keeps shooting if the wifi drops and uploads when it is back.',
+    span: 'lg:col-span-2',
+  },
+  {
+    icon: QrCode,
+    title: 'Instant delivery',
+    text: 'Every photo gets a QR code. Guests scan, download, done.',
+    span: '',
+  },
+  {
+    icon: LayoutTemplate,
+    title: 'Template editor',
+    text: 'Drag slots, stickers and text onto the canvas. Set backgrounds, fit and position. Print on 4×6, 6×4, A4 or your own size.',
+    span: '',
+  },
+  {
+    icon: Printer,
+    title: 'One-tap printing',
+    text: 'Print the second a session ends, or preview first. Two strips to a sheet, and a copy limit per guest to save paper.',
+    span: '',
+  },
+  {
+    icon: Globe,
+    title: 'Your business page',
+    text: 'One link for clients: services, portfolio, FAQ and a way to get in touch, in your colors.',
+    span: '',
+  },
+  {
+    icon: Images,
+    title: 'Guest camera and live gallery',
+    text: 'Guests shoot on their own phones into a shared album. You approve what goes on the live slideshow.',
+    span: 'sm:col-span-2 lg:col-span-3',
+  },
+];
+
+const STEPS = [
+  { n: '01', title: 'Design the print', text: 'Build your template and pick the paper. It is the same layout on the booth screen and on the printout.' },
+  { n: '02', title: 'Run the night', text: 'Open the booth link on any tablet or laptop. Guests tap, pose and take their strip home.' },
+  { n: '03', title: 'Send them home with it', text: 'QR downloads, printed strips and a live gallery, all from the same session.' },
+];
 
 export default function Home() {
   const router = useRouter();
-  
-  const containerRef = useRef<HTMLDivElement>(null);
-  const heroRef = useRef<HTMLDivElement>(null);
-  
-  const { scrollY } = useScroll();
-
-  // Parallax translation transforms
-  const heroY = useTransform(scrollY, [0, 800], [0, 200]);
-  const heroOpacity = useTransform(scrollY, [0, 500], [1, 0]);
-  const backgroundY = useTransform(scrollY, [0, 1000], [0, 100]);
-  
-  const floatY1 = useTransform(scrollY, [0, 1000], [0, -150]);
-  const floatY2 = useTransform(scrollY, [0, 1000], [0, -80]);
 
   useEffect(() => {
     const checkUser = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        router.push('/admin/dashboard');
-      }
+      if (session) router.push('/admin/dashboard');
     };
     checkUser();
   }, [router]);
 
+  const press = 'transition-transform duration-150 ease-out active:scale-[0.97]';
+  const hoverOnly = '[@media(hover:hover)]:hover';
+
   return (
-    <main 
-      ref={containerRef} 
-      className={`min-h-screen bg-[#FAF8F5] ${inter.className} text-[#2A2724] selection:bg-[#8CA382] selection:text-white relative overflow-x-hidden`}
-    >
-      {/* Background paper texture & subtle warm grid (Parallax Shifted) */}
-      <motion.div 
-        style={{ y: backgroundY }}
-        className="absolute inset-0 bg-[radial-gradient(#e3dfd5_1.5px,transparent_1.5px)] [background-size:32px_32px] opacity-40 pointer-events-none -z-10" 
-      />
-
-      {/* Navigation */}
-      <nav className="sticky top-0 z-50 bg-[#FAF8F5]/85 backdrop-blur-md border-b border-[#ECE8DF]/80 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex justify-between items-center w-full">
-          <Link href="/" className="flex items-center gap-2 group">
-            <Logo size={32} priority className="transition-transform group-hover:rotate-6" />
-            <span className={`text-2xl font-black tracking-tight ${playfair.className}`}>
-              SnapWrap
-            </span>
+    <main className={`${sans.className} min-h-dvh overflow-x-clip bg-[#0B0B0C] text-[#F4F2EC] selection:bg-[#D4FF3A] selection:text-[#0B0B0C]`}>
+      {/* Nav */}
+      <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#0B0B0C]/80 backdrop-blur-md">
+        <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="SnapWrap home">
+            <Logo size={30} priority />
+            <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
           </Link>
-          <div className="flex items-center gap-6">
-            <Link href="/admin/login">
-              <button className="text-sm font-semibold hover:text-[#8CA382] transition-colors">
-                Sign In
-              </button>
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors ${hoverOnly}:text-white`}>
+              Sign in
             </Link>
-            <Link href="/admin/login">
-              <Button className="bg-[#2A2724] hover:bg-[#3D3935] text-white rounded-full px-6 py-2 text-sm font-bold shadow-sm">
-                Open Dashboard
-              </Button>
+            <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>
+              Get started
             </Link>
           </div>
-        </div>
-      </nav>
+        </nav>
+      </header>
 
-      {/* Hero Section */}
-      <section ref={heroRef} className="relative max-w-7xl mx-auto px-6 pt-32 pb-24 text-center flex flex-col items-center">
-        
-        <motion.div style={{ y: heroY, opacity: heroOpacity }} className="max-w-4xl mx-auto z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 mb-8 rounded-full bg-[#EBF0E9] border border-[#D5E0D0] text-xs font-bold uppercase tracking-wider text-[#5A7350] shadow-sm">
-            <Sparkles size={12} /> The All-in-One Photo Booth Platform
-          </div>
-
-          <h1 className={`text-5xl md:text-7xl lg:text-8xl font-black mb-8 leading-[0.95] tracking-tight ${playfair.className}`}>
-            Run your photo booth business on autopilot.
-          </h1>
-
-          <p className="text-lg md:text-xl text-neutral-500 mb-12 max-w-2xl mx-auto leading-relaxed font-light">
-            From booking your first client to delivering the final print. SnapWrap gives you a beautiful public storefront, AI-powered design tools, and a bulletproof offline-first desktop app to run your events flawlessly.
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-            <Link href="/admin/login">
-              <Button size="lg" className="px-10 py-6 text-base rounded-full bg-[#2A2724] text-white hover:bg-[#3D3935] transition-all font-bold shadow-lg hover:shadow-xl flex items-center gap-2">
-                Start Building Free <ArrowRight size={18} />
-              </Button>
+      {/* Hero */}
+      <section className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 sm:pt-24 lg:grid-cols-[1.25fr_1fr] lg:pb-28">
+        <div className="pointer-events-none absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-[#D4FF3A]/[0.07] blur-[120px]" />
+        <div className="relative">
+          <motion.p
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: EASE }}
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 px-3.5 py-1.5 text-xs text-[#F4F2EC]/70"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D4FF3A]" /> Photo booth software
+          </motion.p>
+          <motion.h1
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE, delay: 0.05 }}
+            className="text-[44px] font-semibold leading-[0.98] tracking-[-0.035em] sm:text-7xl lg:text-[88px]"
+          >
+            Photo booths,
+            <br />
+            <span className={`${serif.className} font-normal italic text-[#D4FF3A]`}>run properly.</span>
+          </motion.h1>
+          <motion.p
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE, delay: 0.15 }}
+            className="mt-7 max-w-xl text-lg leading-relaxed text-[#F4F2EC]/65"
+          >
+            Run the booth, design the prints and send every guest home with their photos, all from one place. Built by someone who runs a photo booth business.
+          </motion.p>
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, ease: EASE, delay: 0.25 }}
+            className="mt-10 flex flex-wrap items-center gap-3"
+          >
+            <Link href="/signup" className={`group inline-flex items-center gap-2 rounded-full bg-[#D4FF3A] px-7 py-4 text-[15px] font-semibold text-[#0B0B0C] ${press}`}>
+              Create an account
+              <ArrowUpRight size={18} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-hover:translate-x-0.5" />
             </Link>
-            <p className="text-xs text-neutral-400 mt-4 sm:mt-0 sm:ml-4">No credit card required.</p>
-          </div>
-        </motion.div>
-      </section>
+            <Link href="/admin/login" className={`rounded-full border border-white/15 px-7 py-4 text-[15px] font-medium text-[#F4F2EC]/85 transition-colors ${hoverOnly}:border-white/35 ${press}`}>
+              Sign in
+            </Link>
+          </motion.div>
+        </div>
 
-      {/* Feature Pillar 1: The Business Suite */}
-      <section className="bg-white py-24 border-t border-[#ECE8DF] relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row items-center gap-16">
-          <div className="w-full lg:w-1/2 space-y-6">
-            <div className="inline-block px-3 py-1 rounded-full bg-[#F5F0E6] border border-[#E6DCC8] text-xs font-bold text-[#8B6E3F] uppercase tracking-wider">
-              1. Get Booked
-            </div>
-            <h2 className={`text-4xl md:text-5xl font-black tracking-tight leading-[1.05] ${playfair.className}`}>
-              Your brand, front and center.
-            </h2>
-            <p className="text-neutral-500 leading-relaxed text-base font-light">
-              Stop using generic booking links and fragmented tools. SnapWrap gives you a stunning, customizable public profile that acts as your storefront. Clients can view your packages, check your availability, and book you directly.
-            </p>
-            <div className="space-y-4 pt-4">
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#F5F0E6] p-1.5 rounded-md"><Globe size={16} className="text-[#8B6E3F]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Custom Public Profiles</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Choose from beautiful themes and customize colors to match your brand perfectly.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#F5F0E6] p-1.5 rounded-md"><FileText size={16} className="text-[#8B6E3F]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Invoicing & Contracts</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Automatically generate professional quotes, collect digital signatures, and get paid faster.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#F5F0E6] p-1.5 rounded-md"><Users size={16} className="text-[#8B6E3F]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Client CRM</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Keep track of every client, their event history, and contact details in one central database.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full lg:w-1/2">
-            <div className="bg-[#FAF8F5] p-6 rounded-3xl border border-[#ECE8DF] shadow-lg">
-              <div className="aspect-[4/3] rounded-xl bg-white border border-[#ECE8DF] overflow-hidden flex flex-col">
-                {/* Mockup header */}
-                <div className="h-10 border-b border-[#ECE8DF] bg-[#FAF8F5] flex items-center px-4 gap-2">
-                  <div className="flex gap-1.5">
-                    <div className="w-3 h-3 rounded-full bg-red-400" />
-                    <div className="w-3 h-3 rounded-full bg-yellow-400" />
-                    <div className="w-3 h-3 rounded-full bg-green-400" />
-                  </div>
-                  <div className="ml-4 bg-white border border-[#ECE8DF] rounded text-[10px] text-neutral-400 px-3 py-1 font-mono">snapwrap.com/u/your-brand</div>
-                </div>
-                {/* Mockup content */}
-                <div className="flex-1 p-8 flex flex-col items-center justify-center text-center bg-[#1A1A1A] text-white">
-                    <h3 className={`text-3xl mb-2 font-serif`}>Luxe Photo Booths</h3>
-                    <p className="text-sm text-neutral-400 mb-6">Premium experiences for modern events.</p>
-                    <button className="px-6 py-2 bg-white text-black text-sm font-bold rounded-full">Book Now</button>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="relative mx-auto flex items-center justify-center py-6 lg:justify-self-end">
+          <PhotoStrip />
+          <motion.div
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.6, ease: EASE, delay: 2.2 }}
+            className="absolute -left-2 bottom-24 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#161618]/95 px-3.5 py-2.5 shadow-xl backdrop-blur sm:-left-10"
+          >
+            <Printer size={16} className="text-[#D4FF3A]" />
+            <span className="text-xs leading-tight"><span className="block font-semibold">Printing</span><span className="text-[#F4F2EC]/55">2 strips · 6×4</span></span>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.6, ease: EASE, delay: 2.45 }}
+            className="absolute -right-1 top-6 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#161618]/95 px-3.5 py-2.5 shadow-xl backdrop-blur sm:-right-8"
+          >
+            <QrCode size={16} className="text-[#D4FF3A]" />
+            <span className="text-xs leading-tight"><span className="block font-semibold">Scan to download</span><span className="text-[#F4F2EC]/55">Ready now</span></span>
+          </motion.div>
         </div>
       </section>
 
-      {/* Feature Pillar 2: AI Design */}
-      <section className="bg-[#FAF8F5] py-24 border-t border-[#ECE8DF] relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row-reverse items-center gap-16">
-          <div className="w-full lg:w-1/2 space-y-6">
-            <div className="inline-block px-3 py-1 rounded-full bg-[#EAE8F5] border border-[#D5D0E6] text-xs font-bold text-[#5B4F96] uppercase tracking-wider">
-              2. Design Faster
-            </div>
-            <h2 className={`text-4xl md:text-5xl font-black tracking-tight leading-[1.05] ${playfair.className}`}>
-              AI-powered print templates in seconds.
-            </h2>
-            <p className="text-neutral-500 leading-relaxed text-base font-light">
-              Stop spending unbillable hours tweaking layouts in Photoshop. SnapWrap's revolutionary AI Print Designer lets you describe what you want, and generates production-ready, high-resolution transparent overlays instantly.
-            </p>
-            <div className="space-y-4 pt-4">
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#EAE8F5] p-1.5 rounded-md"><Sparkles size={16} className="text-[#5B4F96]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Prompt-to-Layout</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Type "modern 2x6 strip for a black-tie wedding, gold accents" and get a perfect template.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#EAE8F5] p-1.5 rounded-md"><Palette size={16} className="text-[#5B4F96]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Print Studio Builder</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Manually adjust photo slots, add text, and fine-tune your grid layout with our drag-and-drop editor.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full lg:w-1/2 relative">
-             <motion.div style={{ y: floatY1 }} className="bg-white p-6 rounded-3xl border border-[#ECE8DF] shadow-xl relative z-10">
-               <div className="space-y-3 mb-6">
-                 <div className="text-xs font-bold text-neutral-500 uppercase">AI Prompt</div>
-                 <div className="p-4 bg-[#FAF8F5] border border-[#ECE8DF] rounded-xl text-sm font-mono text-neutral-700">
-                   "Elegant 4x6 landscape photo layout, minimal floral borders, classic serif typography"
-                 </div>
-                 <div className="flex gap-2">
-                   <div className="h-2 flex-1 bg-[#ECE8DF] rounded-full overflow-hidden">
-                     <div className="h-full bg-[#5B4F96] w-3/4 rounded-full" />
-                   </div>
-                   <span className="text-[10px] font-bold text-[#5B4F96]">Generating...</span>
-                 </div>
-               </div>
-               
-               {/* Abstract Layout visualization */}
-               <div className="aspect-[4/3] bg-[#FAF8F5] border-2 border-dashed border-[#ECE8DF] rounded-xl p-4 flex gap-4">
-                  <div className="w-1/2 h-full bg-[#EAE8F5] border border-[#D5D0E6] rounded flex items-center justify-center opacity-70">
-                    <Camera size={24} className="text-[#5B4F96]" />
-                  </div>
-                  <div className="w-1/2 h-full bg-[#EAE8F5] border border-[#D5D0E6] rounded flex items-center justify-center opacity-70">
-                    <Camera size={24} className="text-[#5B4F96]" />
-                  </div>
-               </div>
-             </motion.div>
-          </div>
+      {/* Ticker */}
+      <div className="overflow-hidden border-y border-white/[0.07] py-5" aria-hidden="true">
+        <div className="sw-marquee flex w-max gap-10 whitespace-nowrap text-sm uppercase tracking-[0.2em] text-[#F4F2EC]/40">
+          {[...TICKER, ...TICKER].map((t, i) => (
+            <span key={i} className="flex items-center gap-10">{t}<span className="h-1 w-1 rounded-full bg-[#D4FF3A]/70" /></span>
+          ))}
         </div>
-      </section>
+      </div>
 
-      {/* Feature Pillar 3: Distributed QR Capture */}
-      <section className="bg-white py-24 border-t border-[#ECE8DF] relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row items-center gap-16">
-          <div className="w-full lg:w-1/2 space-y-6">
-            <div className="inline-block px-3 py-1 rounded-full bg-[#EBF0E9] border border-[#D5E0D0] text-xs font-bold text-[#5A7350] uppercase tracking-wider">
-              3. Event Execution
-            </div>
-            <h2 className={`text-4xl md:text-5xl font-black tracking-tight leading-[1.05] ${playfair.className}`}>
-              Kill the line. Distributed QR guest sessions.
-            </h2>
-            <p className="text-neutral-500 leading-relaxed text-base font-light">
-              Traditional booths force guests to wait in long lines just to tap an iPad. SnapWrap changes the game. Guests simply scan a QR code at their table to open a private session on their own phone.
-            </p>
-            <div className="space-y-4 pt-4">
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#EBF0E9] p-1.5 rounded-md"><Smartphone size={16} className="text-[#5A7350]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">No App Downloads</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Guests use their native mobile browser to capture photos or remotely trigger your DSLR camera.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#EBF0E9] p-1.5 rounded-md"><Layers size={16} className="text-[#5A7350]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">Live Public Galleries</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Photos instantly sync to a beautiful, branded public gallery where everyone can view and download memories.</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="mt-1 bg-[#EBF0E9] p-1.5 rounded-md"><MessageSquare size={16} className="text-[#5A7350]" /></div>
-                <div>
-                  <h4 className="font-bold text-neutral-800">SMS & Email Delivery</h4>
-                  <p className="text-sm text-neutral-500 leading-relaxed">Automatically queue and send gallery links to guests via text and email in the background.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full lg:w-1/2 flex justify-center">
-            <motion.div style={{ y: floatY2 }} className="w-[300px] bg-[#FAF8F5] border-[12px] border-[#2A2724] rounded-[3rem] shadow-2xl overflow-hidden flex flex-col">
-              <div className="h-6 bg-[#2A2724] w-full flex justify-center items-end pb-1">
-                 <div className="w-20 h-4 bg-black rounded-full" />
-              </div>
-              <div className="flex-1 bg-white p-6 flex flex-col justify-center items-center text-center">
-                <div className="w-40 h-40 bg-white border border-[#ECE8DF] shadow-sm rounded-2xl p-2 mb-6">
-                   {/* Fake QR Code Grid */}
-                   <div className="w-full h-full bg-[#FAF8F5] flex flex-wrap gap-1 p-2">
-                     {Array.from({length: 16}).map((_, i) => (
-                       <div key={i} className="w-[22%] h-[22%] bg-[#2A2724] rounded-sm opacity-80" />
-                     ))}
-                   </div>
-                </div>
-                <h3 className={`text-xl font-black mb-2 ${playfair.className}`}>Scan to Start</h3>
-                <p className="text-xs text-neutral-500 mb-6">Take up to 3 photos in this session. Your photos will appear in the main gallery.</p>
-                <button className="w-full py-3 bg-[#8CA382] text-white font-bold rounded-xl text-sm">Open Camera</button>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature Pillar 4: The Desktop App */}
-      <section className="bg-[#FAF8F5] py-28 border-t border-[#ECE8DF]">
-        <div className="max-w-5xl mx-auto px-6 text-center mb-16">
-           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-[#2A2724] bg-[#2A2724] text-white text-[10px] font-black uppercase tracking-wider mb-6">
-             <Shield size={12} /> Enterprise Reliability
-           </div>
-           <h2 className={`text-4xl md:text-5xl font-black tracking-tight leading-[1.05] ${playfair.className} mb-6`}>
-             A bulletproof desktop app for event day.
-           </h2>
-           <p className="text-neutral-500 leading-relaxed text-lg font-light max-w-2xl mx-auto">
-             Web apps fail when venue Wi-Fi drops. We are building a native macOS and Windows application designed for 100% offline reliability. It's the ultimate execution engine for professional operators.
-           </p>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="bg-white p-8 rounded-3xl border border-[#ECE8DF] shadow-sm hover:shadow-md transition-shadow">
-             <div className="w-12 h-12 bg-[#FAF8F5] rounded-xl flex items-center justify-center mb-6">
-               <Zap size={24} className="text-[#2A2724]" />
-             </div>
-             <h3 className="text-xl font-bold mb-3">Offline-First Caching</h3>
-             <p className="text-sm text-neutral-500 leading-relaxed">
-               Photos and metadata are written instantly to your local hard drive and a local SQLite database. If the internet drops, you don't lose a single photo.
-             </p>
-          </div>
-          <div className="bg-white p-8 rounded-3xl border border-[#ECE8DF] shadow-sm hover:shadow-md transition-shadow">
-             <div className="w-12 h-12 bg-[#FAF8F5] rounded-xl flex items-center justify-center mb-6">
-               <Download size={24} className="text-[#2A2724]" />
-             </div>
-             <h3 className="text-xl font-bold mb-3">Direct OS Printing</h3>
-             <p className="text-sm text-neutral-500 leading-relaxed">
-               Bypass clunky browser print dialogs. The desktop app talks directly to your DNP/Citizen dye-sublimation printer drivers or watches hot-folders for instant printing.
-             </p>
-          </div>
-          <div className="bg-white p-8 rounded-3xl border border-[#ECE8DF] shadow-sm hover:shadow-md transition-shadow">
-             <div className="w-12 h-12 bg-[#FAF8F5] rounded-xl flex items-center justify-center mb-6">
-               <Globe size={24} className="text-[#2A2724]" />
-             </div>
-             <h3 className="text-xl font-bold mb-3">Local LAN Server</h3>
-             <p className="text-sm text-neutral-500 leading-relaxed">
-               In a cellular deadzone? The desktop app spins up a local web server. Connect a travel router, and guests can use the QR system completely offline.
-             </p>
-          </div>
-        </div>
-
-        <div className="mt-16 text-center">
-           <button className="px-8 py-4 bg-[#2A2724] text-white font-bold rounded-full shadow-lg hover:bg-[#3D3935] transition-colors inline-flex items-center gap-2">
-             <Laptop size={18} /> Join the Desktop Beta Waitlist
-           </button>
-        </div>
-      </section>
-
-      {/* Feature Grid (Scale & Integrations) */}
-      <section className="bg-white py-24 border-t border-[#ECE8DF]">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12">
-            <div>
-              <h4 className="text-sm font-bold text-neutral-900 mb-2">White-Label Branding</h4>
-              <p className="text-sm text-neutral-500 leading-relaxed">Fully remove SnapWrap branding and use your own custom domains for galleries and storefronts.</p>
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-neutral-900 mb-2">Template Marketplace</h4>
-              <p className="text-sm text-neutral-500 leading-relaxed">Buy, sell, and share custom print layouts with other operators in the global community.</p>
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-neutral-900 mb-2">Zapier Integrations</h4>
-              <p className="text-sm text-neutral-500 leading-relaxed">Connect your booking pipeline directly to external workflows, Google Sheets, or advanced CRMs.</p>
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-neutral-900 mb-2">Detailed Analytics</h4>
-              <p className="text-sm text-neutral-500 leading-relaxed">Track session counts, total photos taken, download rates, and social shares for every event.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Developer Footer */}
-      <footer className="py-20 bg-[#FAF8F5] border-t border-[#ECE8DF] relative z-10">
-        <div className="max-w-4xl mx-auto px-6 text-center">
-          <h2 className={`text-3xl mb-4 ${playfair.className} font-black tracking-tight text-[#2A2724]`}>
-            Developed by Jay Flores
+      {/* Features */}
+      <section className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+        <Reveal>
+          <h2 className="max-w-2xl text-4xl font-semibold leading-[1.02] tracking-[-0.03em] sm:text-6xl">
+            Everything a booth night needs, <span className={`${serif.className} font-normal italic text-[#F4F2EC]/55`}>in one place.</span>
           </h2>
+        </Reveal>
+        <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((f, i) => (
+            <Reveal key={f.title} delay={(i % 3) * 0.06} className={f.span}>
+              <div className={`group h-full rounded-3xl border border-white/[0.08] bg-[#121214] p-7 transition-colors duration-200 ${hoverOnly}:border-white/20`}>
+                <div className="mb-10 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#D4FF3A]/10 text-[#D4FF3A]">
+                  <f.icon size={20} strokeWidth={1.75} />
+                </div>
+                <h3 className="text-xl font-semibold tracking-tight">{f.title}</h3>
+                <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-[#F4F2EC]/60">{f.text}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </section>
 
-          <p className="text-neutral-500 mb-8 max-w-md mx-auto leading-relaxed text-sm">
-            Interested in modernizing your photo booth operations? Let's build the future of events together.
-          </p>
-
-          <div className="flex flex-wrap justify-center gap-4 text-xs font-bold text-neutral-600">
-            <a href="mailto:edflores240@gmail.com" className="flex items-center gap-2 hover:text-[#8CA382] transition-colors bg-white px-5 py-3 rounded-full border border-[#ECE8DF] shadow-sm">
-              <span>✉️</span> edflores240@gmail.com
-            </a>
-            <a href="tel:09480285798" className="flex items-center gap-2 hover:text-[#8CA382] transition-colors bg-white px-5 py-3 rounded-full border border-[#ECE8DF] shadow-sm">
-              <span>📱</span> 09480285798
-            </a>
-            <a href="https://instagram.com/eddyjayflores" target="_blank" className="flex items-center gap-2 hover:text-[#8CA382] transition-colors bg-white px-5 py-3 rounded-full border border-[#ECE8DF] shadow-sm">
-              <span>📸</span> @eddyjayflores
-            </a>
+      {/* How it runs */}
+      <section className="border-t border-white/[0.07]">
+        <div className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+          <Reveal>
+            <p className="text-sm uppercase tracking-[0.2em] text-[#D4FF3A]">How a night runs</p>
+          </Reveal>
+          <div className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+            {STEPS.map((s, i) => (
+              <Reveal key={s.n} delay={i * 0.08}>
+                <div className="border-t border-white/15 pt-6">
+                  <span className={`${serif.className} text-5xl italic text-[#D4FF3A]`}>{s.n}</span>
+                  <h3 className="mt-5 text-2xl font-semibold tracking-tight">{s.title}</h3>
+                  <p className="mt-3 text-[15px] leading-relaxed text-[#F4F2EC]/60">{s.text}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
+        </div>
+      </section>
 
-          <div className="mt-16 pt-8 border-t border-[#ECE8DF] text-[10px] text-neutral-400 font-bold uppercase tracking-[0.2em]">
-            © {new Date().getFullYear()} SnapWrap • All Rights Reserved
+      {/* Closing call */}
+      <section className="px-5 pb-24">
+        <Reveal>
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[#D4FF3A] px-7 py-16 text-[#0B0B0C] sm:px-14 sm:py-24">
+            <h2 className="max-w-3xl text-5xl font-semibold leading-[0.98] tracking-[-0.035em] sm:text-7xl">
+              Your next event, <span className={`${serif.className} font-normal italic`}>sorted.</span>
+            </h2>
+            <p className="mt-6 max-w-lg text-lg leading-relaxed text-[#0B0B0C]/70">Make an account, build a template and open the booth on a tablet. That is the whole setup.</p>
+            <Link href="/signup" className={`mt-10 inline-flex items-center gap-2 rounded-full bg-[#0B0B0C] px-8 py-4 text-[15px] font-semibold text-[#F4F2EC] ${press}`}>
+              Create an account <ArrowUpRight size={18} />
+            </Link>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-white/[0.07]">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 py-10 sm:flex-row sm:items-center">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="SnapWrap home">
+            <Logo size={26} />
+            <span className="text-[15px] font-semibold tracking-tight">SnapWrap</span>
+          </Link>
+          <div className="flex items-center gap-6 text-sm text-[#F4F2EC]/55">
+            <Link href="/admin/login" className={`transition-colors ${hoverOnly}:text-white`}>Sign in</Link>
+            <Link href="/signup" className={`transition-colors ${hoverOnly}:text-white`}>Create an account</Link>
           </div>
         </div>
       </footer>
