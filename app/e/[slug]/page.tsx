@@ -20,7 +20,7 @@ import { backgroundImageCss, drawSticker, drawTemplateBackground, overlayStyle, 
 
 import FisheyeView from '@/components/booth/FisheyeView';
 import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
-import { usePhonePairing } from '@/lib/phone-pair';
+import { usePhonePairing, type PhoneCmd, type BoothPhase } from '@/lib/phone-pair';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
     FlipHorizontal, Video, ZoomIn, ZoomOut,
@@ -344,7 +344,8 @@ export default function PublicBoothPage() {
         setIsMirrored(false);
         if (videoRef.current) { videoRef.current.srcObject = remote; videoRef.current.play().catch(() => { }); }
     };
-    const phonePairing = usePhonePairing(adoptRemoteStream);
+    const phoneCmdRef = useRef<(c: PhoneCmd) => void>(() => { });
+    const phonePairing = usePhonePairing(adoptRemoteStream, (c) => phoneCmdRef.current(c));
 
     // Several slots can share one shot number and each shows the live camera: give every one of them the stream
     useEffect(() => {
@@ -582,6 +583,27 @@ export default function PublicBoothPage() {
         return () => clearTimeout(t);
     }, [step, captureSubState, currentSlotIndex, snapWithCountdown]);
     useEffect(() => { if (step !== 'capture') burstRef.current = false; }, [step]);
+
+    // ── Paired phone as remote: it sees what the booth is doing and can press the buttons ──
+    // The booth stays in charge: a command only counts in the phase it belongs to, so double taps do nothing.
+    phoneCmdRef.current = (c) => {
+        if (c === 'start' && step === 'mirror') handleMirrorReady();
+        else if (c === 'shutter' && step === 'capture' && captureSubState === 'live') handleSnapSlot();
+        else if (c === 'retake' && step === 'capture' && captureSubState === 'preview') handleRetakeSlot();
+        else if (c === 'keep' && step === 'capture' && captureSubState === 'preview') handleKeepSlot();
+    };
+    const phonePhase: BoothPhase = step === 'mirror' ? 'ready'
+        : step === 'capture' ? captureSubState
+        : step === 'review' ? 'done'
+        : 'pick-template';
+    const phoneGroups = selectedTemplate ? shotGroups(selectedTemplate.slots) : [];
+    const phoneShot = Math.max(1, phoneGroups.findIndex(g => g.includes(currentSlotIndex)) + 1);
+    const phoneAspect = selectedTemplate ? slotAspect(selectedTemplate, currentSlotIndex) : 1.5;
+    const sendPhoneUi = phonePairing.sendUi;
+    useEffect(() => {
+        sendPhoneUi({ type: 'ui', phase: phonePhase, count: countdown, shot: phoneShot, total: phoneGroups.length || 1, aspect: phoneAspect, zoom, mirrored: isMirrored });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phonePhase, countdown, phoneShot, phoneGroups.length, phoneAspect, zoom, isMirrored, sendPhoneUi]);
 
     /** Full retake from the review screen — goes back to slot 0. */
     const handleRetake = async () => {

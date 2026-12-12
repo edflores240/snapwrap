@@ -35,7 +35,7 @@ export default function PhoneCameraPanel({ pairing }: Props) {
                             <h2 className="text-lg font-semibold">Use your phone as the camera</h2>
                             <button onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-1.5 hover:bg-white/10"><X size={18} /></button>
                         </div>
-                        {pairing.url && !connected && <div className="mx-auto inline-block rounded-2xl bg-white p-4"><QRCode value={pairing.url} size={200} /></div>}
+                        {pairing.url && !connected && <div data-pair-url={pairing.url} className="mx-auto inline-block rounded-2xl bg-white p-4"><QRCode value={pairing.url} size={200} /></div>}
                         {!connected && <p className="mt-4 text-sm text-white/70">Scan with your phone camera and allow camera access. Keep the booth page open.</p>}
                         <p role="status" className={`mt-3 text-sm ${connected ? 'text-[#D4FF3A]' : pairing.state === 'failed' ? 'text-red-400' : 'text-white/60'}`}>{TEXT[pairing.state]}</p>
                         <div className="mt-5 flex gap-2">

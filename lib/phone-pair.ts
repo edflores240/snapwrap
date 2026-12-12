@@ -18,6 +18,29 @@ const peerId = () => b64url(crypto.getRandomValues(new Uint8Array(8)));
 export type PairState = 'idle' | 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'failed';
 
 interface Handle { close: () => void }
+
+/** What the booth tells the phone, on every change */
+export type BoothPhase = 'pick-template' | 'ready' | 'live' | 'countdown' | 'preview' | 'done';
+export interface BoothUi { type: 'ui'; phase: BoothPhase; count: number | null; shot: number; total: number; aspect: number; zoom: number; mirrored: boolean }
+/** What the phone asks the booth to do. The booth stays in charge and ignores commands that do not fit its phase. */
+export type PhoneCmd = 'shutter' | 'start' | 'retake' | 'keep';
+const PHASES: BoothPhase[] = ['pick-template', 'ready', 'live', 'countdown', 'preview', 'done'];
+const CMDS: PhoneCmd[] = ['shutter', 'start', 'retake', 'keep'];
+const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+
+function parseUi(raw: unknown): BoothUi | null {
+    try {
+        const m = typeof raw === 'string' ? JSON.parse(raw) : null;
+        if (!m || m.type !== 'ui' || !PHASES.includes(m.phase)) return null;
+        return { type: 'ui', phase: m.phase, count: m.count == null ? null : num(m.count, 0, 99, 0), shot: num(m.shot, 0, 99, 1), total: num(m.total, 0, 99, 1), aspect: num(m.aspect, 0.2, 5, 1.5), zoom: num(m.zoom, 1, 5, 1), mirrored: m.mirrored === true };
+    } catch { return null; }
+}
+function parseCmd(raw: unknown): PhoneCmd | null {
+    try {
+        const m = typeof raw === 'string' ? JSON.parse(raw) : null;
+        return m && CMDS.includes(m.cmd) ? m.cmd : null;
+    } catch { return null; }
+}
 type Msg = { from: string; to?: string; data?: any };
 
 function open(secret: string, me: string, onSignal: (ev: string, m: Msg) => void, onSubscribed: () => void) {
@@ -31,12 +54,14 @@ function open(secret: string, me: string, onSignal: (ev: string, m: Msg) => void
 }
 
 /** Booth side: receives the phone's video. */
-export function hostPairing(secret: string, onStream: (s: MediaStream | null) => void, onState: (s: PairState) => void): Handle {
+export function hostPairing(secret: string, onStream: (s: MediaStream | null) => void, onState: (s: PairState) => void, onCommand?: (c: PhoneCmd) => void): Handle & { sendUi: (u: BoothUi) => void } {
     const me = peerId();
     let pc: RTCPeerConnection | null = null;
     let phone: string | null = null; // the one phone we talk to
     let closed = false;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    let dc: RTCDataChannel | null = null;
+    let lastUi: string | null = null;
     const pending: RTCIceCandidateInit[] = [];
     const clearGrace = () => { if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; } };
 
@@ -54,6 +79,11 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
         if (ev === 'offer') {
             pc?.close();
             const conn = (pc = new RTCPeerConnection(ICE));
+            conn.ondatachannel = (e) => {
+                dc = e.channel;
+                dc.onopen = () => { if (lastUi) dc?.send(lastUi); };
+                dc.onmessage = (ev) => { const c = parseCmd(ev.data); if (c) onCommand?.(c); };
+            };
             conn.ontrack = (e) => { clearGrace(); onStream(e.streams[0] ?? new MediaStream([e.track])); onState('connected'); };
             conn.onicecandidate = (e) => { if (e.candidate) send('ice', phone!, e.candidate.toJSON()); };
             conn.onconnectionstatechange = () => {
@@ -82,6 +112,10 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
 
     onState('waiting');
     return {
+        sendUi: (u: BoothUi) => {
+            lastUi = JSON.stringify(u);
+            if (dc?.readyState === 'open') dc.send(lastUi);
+        },
         close: () => {
             closed = true; clearGrace();
             send('bye', phone ?? undefined);
@@ -94,11 +128,12 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
 }
 
 /** Phone side: sends its camera to the booth. */
-export function joinPairing(secret: string, getStream: () => MediaStream, onState: (s: PairState) => void): Handle {
+export function joinPairing(secret: string, getStream: () => MediaStream, onState: (s: PairState) => void, onUi?: (u: BoothUi) => void): Handle & { sendCmd: (c: PhoneCmd) => void; replaceVideoTrack: (t: MediaStreamTrack) => Promise<void> } {
     const me = peerId();
     let pc: RTCPeerConnection | null = null;
     let booth: string | null = null; // first booth that answers
     let closed = false;
+    let dc: RTCDataChannel | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     const pending: RTCIceCandidateInit[] = [];
     const clearRetry = () => { if (retry) { clearTimeout(retry); retry = null; } };
@@ -111,6 +146,9 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
         const stream = getStream();
         const conn = (pc = new RTCPeerConnection(ICE));
         stream.getTracks().forEach((t) => conn.addTrack(t, stream));
+        // Control channel: created before the offer so the booth receives it with the connection
+        const chan = (dc = conn.createDataChannel('ctl'));
+        chan.onmessage = (ev) => { const u = parseUi(ev.data); if (u) onUi?.(u); };
         conn.onicecandidate = (e) => { if (e.candidate) sendFn('ice', booth!, e.candidate.toJSON()); };
         conn.onconnectionstatechange = () => {
             if (pc !== conn || closed) return;
@@ -153,6 +191,12 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
     const onVisible = () => { if (document.visibilityState === 'visible' && !closed && pc?.connectionState !== 'connected') hello(); };
     document.addEventListener('visibilitychange', onVisible);
     return {
+        sendCmd: (c: PhoneCmd) => { if (dc?.readyState === 'open') dc.send(JSON.stringify({ cmd: c })); },
+        // Switch camera without renegotiating
+        replaceVideoTrack: async (t: MediaStreamTrack) => {
+            const sender = pc?.getSenders().find((x) => x.track?.kind === 'video');
+            await sender?.replaceTrack(t);
+        },
         close: () => {
             closed = true; clearRetry();
             document.removeEventListener('visibilitychange', onVisible);
@@ -164,22 +208,27 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
 }
 
 /** Booth page hook: the connection lives with the page, so it survives the dialog closing and step changes. */
-export function usePhonePairing(onStream: (s: MediaStream | null) => void) {
+export function usePhonePairing(onStream: (s: MediaStream | null) => void, onCommand?: (c: PhoneCmd) => void) {
     const [secret, setSecret] = useState<string | null>(null);
     const [state, setState] = useState<PairState>('idle');
-    const handle = useRef<Handle | null>(null);
+    const handle = useRef<(Handle & { sendUi: (u: BoothUi) => void }) | null>(null);
     const cb = useRef(onStream);
     cb.current = onStream;
+    const cmd = useRef(onCommand);
+    cmd.current = onCommand;
+    const lastUi = useRef<BoothUi | null>(null);
 
     const stop = useCallback(() => { handle.current?.close(); handle.current = null; setSecret(null); setState('idle'); }, []);
     const start = useCallback(() => {
         if (handle.current) return;
         const s = newPairSecret();
         setSecret(s);
-        handle.current = hostPairing(s, (st) => cb.current(st), setState);
+        handle.current = hostPairing(s, (st) => cb.current(st), setState, (c) => cmd.current?.(c));
+        if (lastUi.current) handle.current.sendUi(lastUi.current);
     }, []);
     useEffect(() => () => { handle.current?.close(); handle.current = null; }, []);
 
     const url = secret && typeof window !== 'undefined' ? `${window.location.origin}/pair#${secret}` : '';
-    return { state, url, start, stop, active: !!secret };
+    const sendUi = useCallback((u: BoothUi) => { lastUi.current = u; handle.current?.sendUi(u); }, []);
+    return { state, url, start, stop, sendUi, active: !!secret };
 }
