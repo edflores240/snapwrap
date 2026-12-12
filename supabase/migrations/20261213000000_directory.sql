@@ -17,7 +17,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         FROM unnest(string_to_array(lower(btrim(left(coalesce(p_query, ''), 80))), ' ')) AS w
         WHERE w <> ''
     ), base AS (
-        SELECT p.username, p.business_name, CASE WHEN p.logo_url ~ '^https://' THEN p.logo_url END, p.location, left(p.bio, 160) AS bio, p.accent_color,
+        SELECT p.username, p.business_name, CASE WHEN p.logo_url ~ '^https://' THEN p.logo_url END AS logo_url, p.location, left(p.bio, 160) AS bio, p.accent_color,
                coalesce(p.booking_settings->>'enabled', 'false') = 'true' AS booking_enabled,
                CASE WHEN jsonb_typeof(p.testimonials) = 'array' THEN p.testimonials ELSE '[]'::jsonb END AS t
         FROM public.profiles p, q
