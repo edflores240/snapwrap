@@ -604,9 +604,11 @@ export default function PublicBoothPage() {
     const [remoteReady, setRemoteReady] = useState(true);
     useEffect(() => {
         if (!liveStream || liveStream !== remoteRef.current) { setRemoteReady(true); return; }
+        const since = Date.now();
         const t = setInterval(() => {
             const v = videoRef.current;
-            setRemoteReady(!!v && Math.min(v.videoWidth, v.videoHeight) >= 480);
+            // Sharp enough, or give up waiting after 8s (weak network or small camera): a lower-quality photo beats no photo
+            setRemoteReady(!!v && (Math.min(v.videoWidth, v.videoHeight) >= 480 || Date.now() - since > 8000));
         }, 500);
         return () => clearInterval(t);
     }, [liveStream]);
@@ -1482,6 +1484,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                             aspectRatio: slotAspect(selectedTemplate, currentSlotIndex),
                                             width: `min(85vw, calc(min(70vh, 800px) * ${slotAspect(selectedTemplate, currentSlotIndex)}))`,
                                             height: 'auto',
+                                            flexShrink: 0, // a flex column must not squash the frame's height
                                         }}>
                                         <video
                                             ref={(el) => {
@@ -1548,7 +1551,7 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                             {/* Live: ← Template | Snap button | gesture hint | camera switcher */}
                             {captureSubState === 'live' && (
-                                <div className="w-full flex items-center gap-3">
+                                <div className="w-full flex flex-wrap items-center gap-3">
                                     <button
                                         onClick={() => { setStep('select-template'); stopCamera(); }}
                                         className="px-4 py-2.5 rounded-xl border border-white/15 text-gray-500 hover:text-white hover:bg-white/10 transition-all text-sm shrink-0"
@@ -1558,7 +1561,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                     <button
                                         id="snap-button"
                                         onClick={handleSnapSlot}
-                                        className="relative flex-1 flex items-center justify-center gap-2.5 py-3 rounded-2xl font-semibold text-white transition-all hover:scale-[1.02] active:scale-95 overflow-hidden"
+                                        className="relative flex-1 short:min-w-[9rem] flex items-center justify-center gap-2.5 py-3 rounded-2xl font-semibold text-white transition-all hover:scale-[1.02] active:scale-95 overflow-hidden"
                                         style={{ background: themeGradient, boxShadow: themeShadow }}
                                     >
                                         <span className="relative text-[10px] font-black uppercase tracking-widest">
