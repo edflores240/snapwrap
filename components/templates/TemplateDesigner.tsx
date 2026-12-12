@@ -1419,8 +1419,9 @@ function useResizable(containerRef: React.RefObject<HTMLDivElement | null>, onRe
         if (type === 'slot') {
             const src = template.slots.find(s => s.id === id);
             if (!src) return;
-            const newId = `s${template.slots.length + 1}`;
-            const dup = { ...src, id: newId, x: Math.min(src.x + 5, 90), y: Math.min(src.y + 5, 90), zIndex: getNextZIndex() };
+            // Next free id (counting would reuse an id after a delete) and its own shot
+            const newId = `s${template.slots.reduce((m, sl) => Math.max(m, parseInt(sl.id.replace(/\D/g, ''), 10) || 0), 0) + 1}`;
+            const dup = { ...src, id: newId, photo: undefined, x: Math.min(src.x + 5, 90), y: Math.min(src.y + 5, 90), zIndex: getNextZIndex() };
             setTemplate(prev => { const next = { ...prev, slots: [...prev.slots, dup] }; pushToHistory(next); return next; });
             setSelectedSlotId(newId);
         } else if (type === 'text') {

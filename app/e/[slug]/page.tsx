@@ -385,9 +385,10 @@ export default function PublicBoothPage() {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         // Filters are applied by hand: canvas `ctx.filter` is missing or ignored on Safari/iPad, which left saved photos unfiltered
         if (activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
-        if (fisheyeEnabled) applyFisheyeToCanvas(canvas);
+        // Only when the live preview is really showing the lens, so the photo always matches what the guest saw
+        if (fisheyeEnabled && fisheyeLive) applyFisheyeToCanvas(canvas);
         return canvas.toDataURL('image/jpeg', 0.95);
-    }, [selectedTemplate, currentSlotIndex, isMirrored, zoom, selectedFilter, fisheyeEnabled]);
+    }, [selectedTemplate, currentSlotIndex, isMirrored, zoom, selectedFilter, fisheyeEnabled, fisheyeLive]);
 
     // ── Step Handlers ──────────────────────────────────────────────────
 
@@ -1294,8 +1295,9 @@ const handleFallbackDownload = (dataUrl: string) => {
                                                     height: `${slot.height}%`,
                                                     transform: `rotate(${slot.rotation || 0}deg)`,
                                                     zIndex: item.zIndex,
-                                                    borderRadius: slot.clipShape === 'circle' ? '50%' : `${selectedTemplate.borderRadius / 4}px`,
-                                                    border: selectedTemplate.borderWidth > 0 ? `${selectedTemplate.borderWidth / 2}px solid ${selectedTemplate.borderColor}` : 'none',
+                                                    // Same corners and border as the saved photo, scaled with the preview (template pixels -> container width)
+                                                    borderRadius: slot.clipShape === 'circle' ? '50%' : `calc(${slot.borderRadius ?? selectedTemplate.borderRadius ?? 0} / ${W} * 100cqw)`,
+                                                    border: selectedTemplate.borderWidth > 0 ? `calc(${selectedTemplate.borderWidth} / ${W} * 100cqw) solid ${selectedTemplate.borderColor}` : 'none',
                                                     outline: isCurrent && captureSubState === 'preview'
                                                         ? `3px solid ${tc}`
                                                         : isCurrent ? `2px solid ${tc}80` : 'none',
