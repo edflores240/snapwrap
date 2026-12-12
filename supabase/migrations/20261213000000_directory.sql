@@ -17,14 +17,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         FROM unnest(string_to_array(lower(btrim(left(coalesce(p_query, ''), 80))), ' ')) AS w
         WHERE w <> ''
     ), base AS (
-        SELECT p.username, p.business_name, p.logo_url, p.location, left(p.bio, 160) AS bio, p.accent_color,
+        SELECT p.username, p.business_name, CASE WHEN p.logo_url ~ '^https://' THEN p.logo_url END, p.location, left(p.bio, 160) AS bio, p.accent_color,
                coalesce(p.booking_settings->>'enabled', 'false') = 'true' AS booking_enabled,
                CASE WHEN jsonb_typeof(p.testimonials) = 'array' THEN p.testimonials ELSE '[]'::jsonb END AS t
         FROM public.profiles p, q
         WHERE p.directory_listed
           AND NOT EXISTS (
               SELECT 1 FROM unnest(q.pats) AS pat
-              WHERE NOT (lower(coalesce(p.business_name, '') || ' ' || coalesce(p.location, '') || ' ' || coalesce(p.bio, '') || ' ' || p.username) LIKE pat)
+              WHERE NOT (lower(left(coalesce(p.business_name, ''), 120) || ' ' || left(coalesce(p.location, ''), 120) || ' ' || left(coalesce(p.bio, ''), 500) || ' ' || p.username) LIKE pat)
           )
     )
     SELECT b.username, b.business_name, b.logo_url, b.location, b.bio, b.accent_color,
@@ -35,7 +35,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         FROM jsonb_array_elements(b.t) e
         WHERE (e->>'rating') ~ '^[1-5]$'
     ) r
-    ORDER BY (r.cnt > 0) DESC, r.avg_rating DESC NULLS LAST, r.cnt DESC, b.business_name
+    -- Not ranked by rating: ratings are testimonials the owner publishes on their own page, so they can be edited
+    ORDER BY b.business_name, b.username
     LIMIT least(greatest(coalesce(p_limit, 24), 1), 48) OFFSET greatest(coalesce(p_offset, 0), 0)
 $$;
 

@@ -20,6 +20,7 @@ import { backgroundImageCss, drawSticker, drawTemplateBackground, overlayStyle, 
 
 import FisheyeView from '@/components/booth/FisheyeView';
 import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
+import { usePhonePairing } from '@/lib/phone-pair';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
     FlipHorizontal, Video, ZoomIn, ZoomOut,
@@ -265,6 +266,13 @@ export default function PublicBoothPage() {
     const startCamera = async () => {
         stopCamera(); // Ensure previous stream stops
         const gen = ++cameraGenRef.current;
+        // A paired phone is the camera until it disconnects
+        if (remoteRef.current) {
+            streamRef.current = remoteRef.current;
+            setLiveStream(remoteRef.current);
+            if (videoRef.current) { videoRef.current.srcObject = remoteRef.current; videoRef.current.play().catch(() => { }); }
+            return;
+        }
         try {
 
             const constraints: MediaStreamConstraints = {
@@ -314,21 +322,29 @@ export default function PublicBoothPage() {
 
     const stopCamera = () => {
         cameraGenRef.current++;
-        streamRef.current?.getTracks().forEach(t => t.stop());
+        // The phone's stream belongs to the pairing: stopping its tracks here would kill it for good
+        if (streamRef.current && streamRef.current !== remoteRef.current) streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
         setLiveStream(null);
     };
 
     // A paired phone supplies the camera (null = it left: go back to the booth camera)
+    const remoteRef = useRef<MediaStream | null>(null);
     const adoptRemoteStream = (remote: MediaStream | null) => {
-        if (!remote) { startCamera(); return; }
+        if (!remote) {
+            remoteRef.current = null;
+            if (step === 'mirror' || step === 'capture') startCamera();
+            return;
+        }
         cameraGenRef.current++;
-        streamRef.current?.getTracks().forEach(t => t.stop());
+        if (streamRef.current && streamRef.current !== remoteRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+        remoteRef.current = remote;
         streamRef.current = remote;
         setLiveStream(remote);
         setIsMirrored(false);
         if (videoRef.current) { videoRef.current.srcObject = remote; videoRef.current.play().catch(() => { }); }
     };
+    const phonePairing = usePhonePairing(adoptRemoteStream);
 
     // Several slots can share one shot number and each shows the live camera: give every one of them the stream
     useEffect(() => {
@@ -1201,7 +1217,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                         <Video size={18} className="group-hover:scale-110 transition-transform" />
                                     )}
                                 </button>
-                                <PhoneCameraPanel onStream={adoptRemoteStream} />
+                                <PhoneCameraPanel pairing={phonePairing} />
                             </div>
                         </div>
 

@@ -55,6 +55,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
                     <button className="h-12 rounded-full bg-[#D4FF3A] px-6 text-sm font-semibold text-[#0B0B0C] transition-transform active:scale-95">Search</button>
                 </form>
 
+                <p className="mt-3 text-xs text-[#F4F2EC]/40">Star ratings come from testimonials each business shows on its own page.</p>
                 <p className="mt-8 text-sm text-[#F4F2EC]/50" aria-live="polite">
                     {rows.length === 0 ? '' : `${rows.length} ${rows.length === 1 ? 'business' : 'businesses'}${query ? ` matching “${query}”` : ''}`}
                 </p>

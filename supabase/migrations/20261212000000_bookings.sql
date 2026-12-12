@@ -177,7 +177,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
         'event_type', b.event_type, 'guest_count', b.guest_count, 'location', b.location,
         'client_name', b.client_name, 'message', b.message, 'created_at', b.created_at,
         'business_name', coalesce(p.business_name, p.username), 'username', p.username,
-        'can_cancel', b.status IN ('pending', 'confirmed') AND b.event_date >= current_date
+        'can_cancel', (b.status = 'pending' AND b.event_date >= current_date) OR (b.status = 'confirmed' AND b.event_date > current_date)
     )
     FROM public.bookings b JOIN public.profiles p ON p.id = b.profile_id
     WHERE b.public_token = p_token

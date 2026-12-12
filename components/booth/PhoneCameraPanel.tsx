@@ -1,39 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import QRCode from 'react-qr-code';
 import { Smartphone, X } from 'lucide-react';
-import { hostPairing, newPairCode, type PairState } from '@/lib/phone-pair';
+import type { PairState } from '@/lib/phone-pair';
 
 const TEXT: Record<PairState, string> = {
+    idle: '',
     waiting: 'Waiting for your phone…',
     connecting: 'Connecting…',
-    connected: 'Phone connected. The booth now uses your phone camera.',
-    disconnected: 'Phone disconnected. Using the booth camera.',
-    failed: 'Could not connect. Make sure both devices are online, then try again.',
+    connected: 'Phone connected. The booth uses your phone camera.',
+    reconnecting: 'Connection dropped. Reconnecting…',
+    failed: 'Lost the phone. Using the booth camera. Scan again to reconnect.',
 };
 
-/** Pair a phone and use its camera (with live viewfinder) in place of the booth camera. */
-export default function PhoneCameraPanel({ onStream }: { onStream: (s: MediaStream | null) => void }) {
+interface Props { pairing: { state: PairState; url: string; active: boolean; start: () => void; stop: () => void } }
+
+/** Button + dialog. The connection itself lives in the booth page (usePhonePairing), so closing the dialog keeps the phone paired. */
+export default function PhoneCameraPanel({ pairing }: Props) {
     const [open, setOpen] = useState(false);
-    const [code, setCode] = useState('');
-    const [state, setState] = useState<PairState>('waiting');
-
-    useEffect(() => {
-        if (!open) return;
-        const c = newPairCode();
-        setCode(c);
-        const h = hostPairing(c, onStream, setState);
-        return () => { h.close(); };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
-
-    const url = typeof window !== 'undefined' && code ? `${window.location.origin}/pair/${code}` : '';
+    const show = () => { pairing.start(); setOpen(true); };
+    const connected = pairing.state === 'connected';
 
     return (
         <>
-            <button onClick={() => setOpen(true)} title="Use phone as camera" aria-label="Use phone as camera"
-                className="bg-black/50 backdrop-blur-md border border-white/20 rounded-full p-3 text-white hover:bg-black/70 transition-all flex items-center justify-center">
+            <button onClick={show} title="Use phone as camera" aria-label="Use phone as camera"
+                className={`backdrop-blur-md border rounded-full p-3 text-white transition-all flex items-center justify-center ${connected ? 'bg-[#D4FF3A]/30 border-[#D4FF3A]' : 'bg-black/50 border-white/20 hover:bg-black/70'}`}>
                 <Smartphone size={18} />
             </button>
             {open && (
@@ -43,10 +35,13 @@ export default function PhoneCameraPanel({ onStream }: { onStream: (s: MediaStre
                             <h2 className="text-lg font-semibold">Use your phone as the camera</h2>
                             <button onClick={() => setOpen(false)} aria-label="Close" className="rounded-lg p-1.5 hover:bg-white/10"><X size={18} /></button>
                         </div>
-                        {url && <div className="mx-auto inline-block rounded-2xl bg-white p-4"><QRCode value={url} size={200} /></div>}
-                        <p className="mt-4 text-sm text-white/70">Scan with your phone camera, allow camera access, then walk around while the booth shows what you see.</p>
-                        <p className="mt-2 font-mono text-xl tracking-[0.3em]">{code}</p>
-                        <p role="status" className={`mt-3 text-sm ${state === 'connected' ? 'text-[#D4FF3A]' : state === 'failed' ? 'text-red-400' : 'text-white/60'}`}>{TEXT[state]}</p>
+                        {pairing.url && !connected && <div className="mx-auto inline-block rounded-2xl bg-white p-4"><QRCode value={pairing.url} size={200} /></div>}
+                        {!connected && <p className="mt-4 text-sm text-white/70">Scan with your phone camera and allow camera access. Keep the booth page open.</p>}
+                        <p role="status" className={`mt-3 text-sm ${connected ? 'text-[#D4FF3A]' : pairing.state === 'failed' ? 'text-red-400' : 'text-white/60'}`}>{TEXT[pairing.state]}</p>
+                        <div className="mt-5 flex gap-2">
+                            <button onClick={() => setOpen(false)} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-medium hover:bg-white/15">{connected ? 'Done' : 'Close'}</button>
+                            <button onClick={() => { pairing.stop(); setOpen(false); }} className="flex-1 rounded-xl border border-white/20 py-2.5 text-sm font-medium hover:bg-white/10">Disconnect</button>
+                        </div>
                     </div>
                 </div>
             )}

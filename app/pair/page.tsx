@@ -1,31 +1,36 @@
 'use client';
 
-import { use, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, Loader2, RefreshCw, Smartphone } from 'lucide-react';
-import { isPairCode, joinPairing, type PairState } from '@/lib/phone-pair';
+import { isPairSecret, joinPairing, type PairState } from '@/lib/phone-pair';
 
 const LABEL: Record<PairState, string> = {
+    idle: '',
     waiting: 'Waiting for the booth…',
     connecting: 'Connecting…',
     connected: 'Live on the booth screen',
-    disconnected: 'Disconnected',
+    reconnecting: 'Reconnecting…',
     failed: 'Connection failed. Check that both devices are online.',
 };
 
-export default function PairPhonePage({ params }: { params: Promise<{ code: string }> }) {
-    const { code: raw } = use(params);
-    const code = raw.toUpperCase();
-    const valid = isPairCode(code);
+export default function PairPhonePage() {
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
-    const handleRef = useRef<{ close: () => void } | null>(null);
+    const [secret, setSecret] = useState<string | null | undefined>(undefined);
     const [facing, setFacing] = useState<'environment' | 'user'>('environment');
     const [state, setState] = useState<PairState | 'starting' | 'denied'>('starting');
 
+    // The secret is in the URL fragment, which is never sent to any server
     useEffect(() => {
-        if (!valid) return;
+        const h = window.location.hash.replace(/^#/, '');
+        setSecret(isPairSecret(h) ? h : null);
+    }, []);
+
+    useEffect(() => {
+        if (!secret) return;
         let cancelled = false;
         let wake: WakeLockSentinel | null = null;
+        let handle: { close: () => void } | null = null;
         (async () => {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
@@ -34,7 +39,7 @@ export default function PairPhonePage({ params }: { params: Promise<{ code: stri
                 if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
                 streamRef.current = stream;
                 if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
-                handleRef.current = joinPairing(code, stream, (s) => !cancelled && setState(s));
+                handle = joinPairing(secret, () => streamRef.current!, (s) => !cancelled && setState(s));
                 try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
             } catch {
                 if (!cancelled) setState('denied');
@@ -42,15 +47,15 @@ export default function PairPhonePage({ params }: { params: Promise<{ code: stri
         })();
         return () => {
             cancelled = true;
-            handleRef.current?.close();
-            handleRef.current = null;
+            handle?.close();
             streamRef.current?.getTracks().forEach((t) => t.stop());
             streamRef.current = null;
             wake?.release().catch(() => { });
         };
-    }, [code, valid, facing]);
+    }, [secret, facing]);
 
-    if (!valid) {
+    if (secret === undefined) return <div className="min-h-dvh bg-black" />;
+    if (secret === null) {
         return <div className="flex min-h-dvh items-center justify-center bg-black p-6 text-center text-white"><p>This pairing link is not valid. Scan the QR code on the booth again.</p></div>;
     }
 
@@ -58,7 +63,7 @@ export default function PairPhonePage({ params }: { params: Promise<{ code: stri
         <div className="relative flex min-h-dvh flex-col bg-black text-white">
             <video ref={videoRef} playsInline muted className="absolute inset-0 h-full w-full object-cover" />
             <div className="relative z-10 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent p-4">
-                <span className="flex items-center gap-2 text-sm font-medium"><Smartphone className="h-4 w-4" /> Phone camera · {code}</span>
+                <span className="flex items-center gap-2 text-sm font-medium"><Smartphone className="h-4 w-4" /> Phone camera</span>
                 <button onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))} aria-label="Switch camera"
                     className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 backdrop-blur active:scale-95"><RefreshCw className="h-5 w-5" /></button>
             </div>
