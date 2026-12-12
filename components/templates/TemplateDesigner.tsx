@@ -756,6 +756,21 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     const [panning, setPanning] = useState(false);
     const mainRef = useRef<HTMLElement>(null);
     const zoomRef = useRef(1);
+    // Scale the canvas so the whole template is visible in the work area (never above 100%)
+    const fitToScreen = useCallback(() => {
+        const box = mainRef.current?.getBoundingClientRect();
+        if (!box) return;
+        const t = templateRef.current;
+        const pad = window.innerWidth < 1024 ? 24 : 120;
+        const z = Math.min(1, (box.width - pad) / t.width, (box.height - pad) / t.height);
+        setWorkspaceZoom(Math.max(0.2, Math.round(z * 100) / 100));
+        setWorkspacePan({ x: 0, y: 0 });
+    }, []);
+    // Fit when the editor opens and whenever the canvas size changes
+    useEffect(() => {
+        const id = requestAnimationFrame(fitToScreen);
+        return () => cancelAnimationFrame(id);
+    }, [fitToScreen, template.width, template.height]);
     zoomRef.current = workspaceZoom;
     const panRef = useRef({ x: 0, y: 0 });
     panRef.current = workspacePan;
@@ -850,8 +865,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             }
             if (isCtrl && e.key === '0') {
                 e.preventDefault();
-                setWorkspaceZoom(1);
-                setWorkspacePan({ x: 0, y: 0 });
+                fitToScreen();
             }
             // Undo/redo live in the shortcut handler below (handling them here too undid two steps)
         };
@@ -2043,27 +2057,27 @@ function useResizable(
                 `}} />
 
                 {/* Header */}
-                <header className="h-20 shrink-0 bg-neutral-950 border-b border-white/5 flex items-center justify-between px-10">
-                    <div className="flex items-center gap-6">
-                        <div className="flex flex-col">
-                            <h1 className="text-xl font-black text-white uppercase tracking-tight">Template Designer</h1>
+                <header className="shrink-0 bg-neutral-950 border-b border-white/5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-5 lg:px-10 py-2 lg:py-0 lg:h-20">
+                    <div className="flex items-center gap-3 lg:gap-6 min-w-0">
+                        <div className="hidden sm:flex flex-col">
+                            <h1 className="text-base lg:text-xl font-black text-white uppercase tracking-tight">Template Designer</h1>
                             <p className="text-[10px] font-black text-neutral-500 uppercase tracking-widest">Design your photo layout</p>
                         </div>
-                        <div className="h-8 w-px bg-white/10" />
-                        <div className="flex items-center gap-4">
-                            <label className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Template name</label>
+                        <div className="hidden lg:block h-8 w-px bg-white/10" />
+                        <div className="flex items-center gap-4 min-w-0">
+                            <label className="hidden lg:block text-[11px] font-black text-neutral-500 uppercase tracking-widest">Template name</label>
                             <input
                                 type="text"
                                 value={template.name}
                                 onChange={(e) => update({ name: e.target.value })}
-                                className="bg-neutral-900 border border-white/5 rounded-full px-5 py-2 text-xs font-black text-white focus:outline-none focus:border-blue-500/50 transition-all w-64"
+                                className="bg-neutral-900 border border-white/5 rounded-full px-5 py-2 text-xs font-black text-white focus:outline-none focus:border-blue-500/50 transition-all w-40 sm:w-52 lg:w-64 min-w-0"
                                 placeholder="e.g. Wedding strip"
                             />
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-4 bg-neutral-900 border border-white/5 rounded-full px-4 py-1.5 mr-4">
+                    <div className="flex items-center gap-2 lg:gap-3">
+                        <div className="hidden sm:flex items-center gap-3 lg:gap-4 bg-neutral-900 border border-white/5 rounded-full px-4 py-1.5 lg:mr-4">
                             <button onClick={() => setWorkspaceZoom(prev => Math.max(0.2, prev - 0.1))} className="text-neutral-500 hover:text-white transition-colors">
                                 <ZoomOut size={16} />
                             </button>
@@ -2074,10 +2088,10 @@ function useResizable(
                                 <ZoomIn size={16} />
                             </button>
                             <div className="w-px h-3 bg-white/10 mx-1" />
-                            <button onClick={() => { setWorkspaceZoom(1); setWorkspacePan({ x: 0, y: 0 }); }} className="text-[10px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Reset</button>
+                            <button onClick={fitToScreen} title="Fit the whole design in view (Ctrl+0)" className="text-[10px] font-black text-neutral-500 hover:text-white uppercase tracking-widest">Fit</button>
                         </div>
 
-                        <div className="flex items-center gap-1 bg-neutral-900 border border-white/5 rounded-full p-1 mr-4">
+                        <div className="flex items-center gap-1 bg-neutral-900 border border-white/5 rounded-full p-1 lg:mr-4">
                             <button 
                                 onClick={undo} 
                                 disabled={!canUndo}
@@ -2096,36 +2110,37 @@ function useResizable(
                             </button>
                         </div>
 
-                        <button onClick={requestClose} className="px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-neutral-400 hover:text-white transition-all">Cancel</button>
+                        <button onClick={requestClose} className="px-3 lg:px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest text-neutral-400 hover:text-white transition-all">Cancel</button>
                         <button 
                             onClick={handleSaveClick}
                             disabled={isSaving}
-                            className="px-8 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 text-white bg-blue-600 hover:scale-105 active:scale-95 disabled:opacity-50"
+                            className="px-4 lg:px-8 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 text-white bg-blue-600 hover:scale-105 active:scale-95 disabled:opacity-50"
                         >
                             {isSaving ? (
                                 <span className="flex items-center gap-2">
                                     <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                    Snapshotting...
+                                    Saving…
                                 </span>
                             ) : (
                                 <>
                                     <Save size={14} /> 
-                                    Commit Design
+                                    Save
                                 </>
                             )}
                         </button>
                     </div>
                 </header>
 
-                <div className="flex-1 flex overflow-hidden">
-                    {/* Sidebar */}
-                    <aside className="w-80 bg-neutral-950 border-r border-white/5 flex flex-col overflow-hidden">
+                <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
+                    {/* Sidebar: beside the canvas on desktop, below it on phones and tablets */}
+                    <aside className="order-2 lg:order-none w-full lg:w-80 h-[44dvh] lg:h-auto shrink-0 bg-neutral-950 border-t lg:border-t-0 lg:border-r border-white/5 flex flex-col overflow-hidden">
                         {/* Tab Bar */}
                         <div className="grid grid-cols-7 gap-1 p-3 bg-white/5 border-b border-white/5">
                             {tabs.map((t) => (
                                 <button
                                     key={t.key}
                                     onClick={() => setActiveTab(t.key)}
+                                    aria-label={t.label}
                                     className={`flex flex-col items-center gap-1.5 py-3 rounded-lg transition-all ${
                                         activeTab === t.key 
                                         ? 'bg-white text-neutral-900 shadow-xl' 
@@ -2133,7 +2148,7 @@ function useResizable(
                                     }`}
                                 >
                                     <t.icon size={14} />
-                                    <span className="text-[10px] font-black uppercase tracking-tighter">{t.label}</span>
+                                    <span className="hidden sm:inline text-[10px] font-black uppercase tracking-tighter">{t.label}</span>
                                 </button>
                             ))}
                         </div>
@@ -3419,7 +3434,7 @@ function useResizable(
                     </aside>
 
                     {/* MAIN: Preview Canvas */}
-                    <main ref={mainRef} className="touch-none flex-1 bg-[#fafafa] p-10 flex flex-col items-center justify-center relative overflow-hidden"
+                    <main ref={mainRef} className="order-1 lg:order-none min-h-0 touch-none flex-1 bg-[#fafafa] p-3 sm:p-6 lg:p-10 flex flex-col items-center justify-center relative overflow-hidden"
                         onPointerDown={beginPan}
                         style={{ 
                             cursor: panning ? 'grabbing' : 'grab',
@@ -3501,7 +3516,7 @@ function useResizable(
                         })()}
 
                         {/* Zoom/Pan info */}
-                        <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-neutral-900 border border-white/5 px-6 py-2 rounded-full">
+                        <div className="hidden lg:flex absolute top-6 left-1/2 -translate-x-1/2 items-center gap-4 bg-neutral-900 border border-white/5 px-6 py-2 rounded-full">
                             <span className="text-[11px] font-black text-neutral-500 uppercase tracking-widest">Preview</span>
                             <div className="h-3 w-px bg-white/10" />
                             <span className="text-[11px] font-black text-white uppercase tracking-widest">{template.layout.rows}x{template.layout.cols} Active Grid</span>
@@ -3775,7 +3790,7 @@ function useResizable(
                         )}
 
                         {/* Shortcuts */}
-                        <div className="absolute bottom-10 right-10 flex flex-col items-end gap-2">
+                        <div className="hidden lg:flex absolute bottom-10 right-10 flex-col items-end gap-2">
                             <div className="flex items-center gap-2 text-[10px] font-black text-neutral-500 uppercase tracking-[0.2em]">
                                 <Move size={10} /> Drag to move · Shift-click or drag a box to multi-select
                             </div>

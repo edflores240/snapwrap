@@ -145,14 +145,14 @@ export default function NewEventPage() {
                             Event URL Slug
                         </label>
                         <div className="flex items-center">
-                            <span className="bg-[#FAF8F5] border border-[#ECE8DF] border-r-0 rounded-l-xl px-4 py-3 text-neutral-400 font-mono text-sm">
+                            <span className="shrink-0 bg-[#FAF8F5] border border-[#ECE8DF] border-r-0 rounded-l-xl px-3 sm:px-4 py-3 text-neutral-400 font-mono text-sm">
                                 snapwrap.com/e/
                             </span>
                             <input
                                 type="text"
                                 value={formData.slug}
                                 onChange={(e) => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 120) })}
-                                className="flex-1 bg-white border border-[#ECE8DF] rounded-r-xl px-4 py-3 text-[#2A2724] focus:outline-none focus:border-[#2A2724] transition-all font-mono"
+                                className="flex-1 min-w-0 bg-white border border-[#ECE8DF] rounded-r-xl px-4 py-3 text-[#2A2724] focus:outline-none focus:border-[#2A2724] transition-all font-mono"
                                 placeholder="jay-wedding"
                                 required
                             />

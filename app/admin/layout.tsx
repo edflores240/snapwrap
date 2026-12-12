@@ -209,7 +209,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </Link>
                 {/* Close button, mobile only */}
                 <button
-                    className="md:hidden p-2 rounded-lg text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
+                    className="lg:hidden p-2 rounded-lg text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
                     onClick={() => setSidebarOpen(false)}
                     aria-label="Close menu"
                 >
@@ -270,7 +270,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Mobile overlay */}
                 {sidebarOpen && (
                     <div
-                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 md:hidden"
+                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 lg:hidden"
                         onClick={() => setSidebarOpen(false)}
                     />
                 )}
@@ -281,15 +281,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     fixed inset-y-0 left-0 z-50 overflow-hidden
                     transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]
                     ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-                    md:translate-x-0
+                    lg:translate-x-0
                 `}>
                     <SidebarContent />
                 </aside>
 
                 {/* Main */}
-                <div className="flex-1 md:ml-64 min-h-dvh flex flex-col min-w-0">
+                <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
                     {/* Mobile top bar */}
-                    <div className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-[var(--sw-bg)]/85 backdrop-blur-md border-b border-[var(--sw-line)]">
+                    <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-[var(--sw-bg)]/85 backdrop-blur-md border-b border-[var(--sw-line)]">
                         <Link href="/admin/dashboard" className="flex items-center gap-2">
                             <Logo size={28} />
                             <span className="font-semibold tracking-tight text-sm">SnapWrap</span>
@@ -306,7 +306,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <main className="flex-1">
                         {pathname.includes('/appearance')
                             ? children
-                            : <div className="max-w-6xl mx-auto p-5 md:p-12">{children}</div>
+                            : <div className="max-w-6xl mx-auto p-5 md:p-8 lg:p-12">{children}</div>
                         }
                     </main>
                 </div>

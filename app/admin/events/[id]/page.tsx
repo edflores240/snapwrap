@@ -665,12 +665,12 @@ export default function EventDetailPage() {
             )}
 
             {/* Sub-Navigation: Minimal Underline Style */}
-            <nav className="flex gap-10 border-b border-[#ECE8DF]">
+            <nav className="flex gap-6 sm:gap-10 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-[#ECE8DF] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Event sections">
                 {(tabs as any).map((tab: any) => (
                     <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`pb-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all relative ${
+                        className={`shrink-0 pb-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all relative ${
                             activeTab === tab.id ? 'text-[#2A2724]' : 'text-neutral-300 hover:text-[#2A2724]/60'
                         }`}
                     >
@@ -695,9 +695,9 @@ export default function EventDetailPage() {
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -10 }}
-                            className="grid grid-cols-1 md:grid-cols-3 gap-8"
+                            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-8"
                         >
-                            <Card className="p-10 border-[#ECE8DF] bg-white shadow-sm hover:shadow-md transition-shadow">
+                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm hover:shadow-md transition-shadow">
                                 <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Total Captures</h3>
                                 <div className="text-6xl font-black text-[#2A2724] mb-2 tabular-nums">{photoCount ?? '—'}</div>
                                 <div className="flex items-center gap-2 text-[10px] font-bold uppercase" style={{ color: boothSettings.themeColor }}>
@@ -705,17 +705,17 @@ export default function EventDetailPage() {
                                 </div>
                             </Card>
                             
-                            <Card className="p-10 border-[#ECE8DF] bg-white shadow-sm">
+                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm">
                                 <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Visual Configs</h3>
                                 <div className="text-6xl font-black text-[#2A2724] mb-2 tabular-nums">{templates.length}</div>
                                 <p className="text-[10px] font-bold text-neutral-400 uppercase">Registered Layouts</p>
                             </Card>
  
-                            <Card className="p-10 border-[#ECE8DF] bg-white shadow-sm">
+                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm">
                                 <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Sync Status</h3>
                                 <div className="flex items-center gap-4">
                                     <div className={`w-4 h-4 rounded-full ${event.is_active ? 'bg-[#2A2724] animate-pulse' : 'bg-neutral-200'}`} />
-                                    <span className="text-4xl font-black text-[#2A2724] uppercase tracking-tight">
+                                    <span className="text-3xl sm:text-4xl font-black text-[#2A2724] uppercase tracking-tight">
                                         {event.is_active ? 'Online' : 'Offline'}
                                     </span>
                                 </div>
