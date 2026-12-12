@@ -19,6 +19,7 @@ import { useTemplateFonts } from '@/lib/fonts';
 import { backgroundImageCss, drawSticker, drawTemplateBackground, overlayStyle, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
 
 import FisheyeView from '@/components/booth/FisheyeView';
+import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
     FlipHorizontal, Video, ZoomIn, ZoomOut,
@@ -316,6 +317,17 @@ export default function PublicBoothPage() {
         streamRef.current?.getTracks().forEach(t => t.stop());
         streamRef.current = null;
         setLiveStream(null);
+    };
+
+    // A paired phone supplies the camera (null = it left: go back to the booth camera)
+    const adoptRemoteStream = (remote: MediaStream | null) => {
+        if (!remote) { startCamera(); return; }
+        cameraGenRef.current++;
+        streamRef.current?.getTracks().forEach(t => t.stop());
+        streamRef.current = remote;
+        setLiveStream(remote);
+        setIsMirrored(false);
+        if (videoRef.current) { videoRef.current.srcObject = remote; videoRef.current.play().catch(() => { }); }
     };
 
     // Several slots can share one shot number and each shows the live camera: give every one of them the stream
@@ -1177,7 +1189,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             )}
 
                             {/* Mirror Toggle Button */}
-                            <div className="absolute top-4 left-4 z-20">
+                            <div className="absolute top-4 left-4 z-20 flex gap-2">
                                 <button
                                     onClick={() => setIsMirrored(!isMirrored)}
                                     className="bg-black/50 backdrop-blur-md border border-white/20 rounded-full p-3 text-white hover:bg-black/70 transition-all flex items-center justify-center group"
@@ -1189,6 +1201,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                                         <Video size={18} className="group-hover:scale-110 transition-transform" />
                                     )}
                                 </button>
+                                <PhoneCameraPanel onStream={adoptRemoteStream} />
                             </div>
                         </div>
 
