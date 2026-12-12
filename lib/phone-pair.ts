@@ -21,7 +21,7 @@ interface Handle { close: () => void }
 
 /** What the booth tells the phone, on every change */
 export type BoothPhase = 'pick-template' | 'ready' | 'live' | 'countdown' | 'preview' | 'done';
-export interface BoothUi { type: 'ui'; phase: BoothPhase; count: number | null; shot: number; total: number; aspect: number; zoom: number; mirrored: boolean }
+export interface BoothUi { type: 'ui'; phase: BoothPhase; count: number | null; shot: number; total: number; aspect: number; zoom: number; mirrored: boolean; ready: boolean }
 /** What the phone asks the booth to do. The booth stays in charge and ignores commands that do not fit its phase. */
 export type PhoneCmd = 'shutter' | 'start' | 'retake' | 'keep';
 const PHASES: BoothPhase[] = ['pick-template', 'ready', 'live', 'countdown', 'preview', 'done'];
@@ -32,7 +32,7 @@ function parseUi(raw: unknown): BoothUi | null {
     try {
         const m = typeof raw === 'string' ? JSON.parse(raw) : null;
         if (!m || m.type !== 'ui' || !PHASES.includes(m.phase)) return null;
-        return { type: 'ui', phase: m.phase, count: m.count == null ? null : num(m.count, 0, 99, 0), shot: num(m.shot, 0, 99, 1), total: num(m.total, 0, 99, 1), aspect: num(m.aspect, 0.2, 5, 1.5), zoom: num(m.zoom, 1, 5, 1), mirrored: m.mirrored === true };
+        return { type: 'ui', phase: m.phase, count: m.count == null ? null : num(m.count, 0, 99, 0), shot: num(m.shot, 0, 99, 1), total: num(m.total, 0, 99, 1), aspect: num(m.aspect, 0.2, 5, 1.5), zoom: num(m.zoom, 1, 5, 1), mirrored: m.mirrored === true, ready: m.ready !== false };
     } catch { return null; }
 }
 function parseCmd(raw: unknown): PhoneCmd | null {
@@ -70,6 +70,7 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
         if (ev === 'hello') {
             // Already live with another phone: ignore. If that one is gone (camera switch, reload) let the new one in.
             if (phone && phone !== m.from && pc?.connectionState === 'connected') return;
+            if (phone === m.from) { clearGrace(); }
             phone = m.from;
             onState('connecting');
             send('ready', phone);
@@ -129,7 +130,9 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
 
 /** Phone side: sends its camera to the booth. */
 export function joinPairing(secret: string, getStream: () => MediaStream, onState: (s: PairState) => void, onUi?: (u: BoothUi) => void): Handle & { sendCmd: (c: PhoneCmd) => void; replaceVideoTrack: (t: MediaStreamTrack) => Promise<void> } {
-    const me = peerId();
+    // Same id after a reload, so the booth recognises this phone instead of treating it as a second one
+    let me: string;
+    try { const k = `sw-pair-peer-${secret}`; me = sessionStorage.getItem(k) || peerId(); sessionStorage.setItem(k, me); } catch { me = peerId(); }
     let pc: RTCPeerConnection | null = null;
     let booth: string | null = null; // first booth that answers
     let closed = false;
@@ -145,7 +148,17 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
         pc?.close();
         const stream = getStream();
         const conn = (pc = new RTCPeerConnection(ICE));
-        stream.getTracks().forEach((t) => conn.addTrack(t, stream));
+        stream.getTracks().forEach((t) => {
+            const sender = conn.addTrack(t, stream);
+            if (t.kind === 'video') {
+                // Photos are cropped from this video: keep resolution high instead of letting WebRTC trade it away
+                const p = sender.getParameters();
+                p.encodings = p.encodings?.length ? p.encodings : [{}];
+                p.encodings[0].maxBitrate = 8_000_000;
+                (p as any).degradationPreference = 'maintain-resolution';
+                sender.setParameters(p).catch(() => { });
+            }
+        });
         // Control channel: created before the offer so the booth receives it with the connection
         const chan = (dc = conn.createDataChannel('ctl'));
         chan.onmessage = (ev) => { const u = parseUi(ev.data); if (u) onUi?.(u); };
@@ -188,6 +201,10 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
 
     onState('waiting');
     // Phones background tabs and lock screens: when we come back, say hello again
+    // A reload or a lost message must not leave the phone stuck: keep saying hello until the booth answers
+    const helloTimer = setInterval(() => { if (!closed && pc?.connectionState !== 'connected' && pc?.connectionState !== 'connecting') hello(); }, 2500);
+    const onHide = () => { send('bye', booth ?? undefined); };
+    window.addEventListener('pagehide', onHide);
     const onVisible = () => { if (document.visibilityState === 'visible' && !closed && pc?.connectionState !== 'connected') hello(); };
     document.addEventListener('visibilitychange', onVisible);
     return {
@@ -200,6 +217,8 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
         close: () => {
             closed = true; clearRetry();
             document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('pagehide', onHide);
+            clearInterval(helloTimer);
             send('bye', booth ?? undefined);
             pc?.close();
             supabase.removeChannel(ch);

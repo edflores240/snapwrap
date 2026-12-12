@@ -588,22 +588,32 @@ export default function PublicBoothPage() {
     // The booth stays in charge: a command only counts in the phase it belongs to, so double taps do nothing.
     phoneCmdRef.current = (c) => {
         if (c === 'start' && step === 'mirror') handleMirrorReady();
-        else if (c === 'shutter' && step === 'capture' && captureSubState === 'live') handleSnapSlot();
+        else if (c === 'shutter' && step === 'capture' && captureSubState === 'live' && remoteReady) handleSnapSlot();
         else if (c === 'retake' && step === 'capture' && captureSubState === 'preview') handleRetakeSlot();
         else if (c === 'keep' && step === 'capture' && captureSubState === 'preview') handleKeepSlot();
     };
     const phonePhase: BoothPhase = step === 'mirror' ? 'ready'
         : step === 'capture' ? captureSubState
-        : step === 'review' ? 'done'
+        : (step === 'review' || step === 'qr' || step === 'done') ? 'done'
         : 'pick-template';
     const phoneGroups = selectedTemplate ? shotGroups(selectedTemplate.slots) : [];
     const phoneShot = Math.max(1, phoneGroups.findIndex(g => g.includes(currentSlotIndex)) + 1);
     const phoneAspect = selectedTemplate ? slotAspect(selectedTemplate, currentSlotIndex) : 1.5;
     const sendPhoneUi = phonePairing.sendUi;
+    // A phone stream starts small and sharpens over the first seconds: only allow the shutter once it is big enough
+    const [remoteReady, setRemoteReady] = useState(true);
     useEffect(() => {
-        sendPhoneUi({ type: 'ui', phase: phonePhase, count: countdown, shot: phoneShot, total: phoneGroups.length || 1, aspect: phoneAspect, zoom, mirrored: isMirrored });
+        if (!liveStream || liveStream !== remoteRef.current) { setRemoteReady(true); return; }
+        const t = setInterval(() => {
+            const v = videoRef.current;
+            setRemoteReady(!!v && Math.min(v.videoWidth, v.videoHeight) >= 480);
+        }, 500);
+        return () => clearInterval(t);
+    }, [liveStream]);
+    useEffect(() => {
+        sendPhoneUi({ type: 'ui', phase: phonePhase, count: countdown, shot: phoneShot, total: phoneGroups.length || 1, aspect: phoneAspect, zoom, mirrored: isMirrored, ready: remoteReady });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [phonePhase, countdown, phoneShot, phoneGroups.length, phoneAspect, zoom, isMirrored, sendPhoneUi]);
+    }, [phonePhase, countdown, phoneShot, phoneGroups.length, phoneAspect, zoom, isMirrored, remoteReady, sendPhoneUi]);
 
     /** Full retake from the review screen — goes back to slot 0. */
     const handleRetake = async () => {
@@ -1268,7 +1278,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                     const H = selectedTemplate.height;
 
                     return (
-                        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:grid short:grid-cols-[auto_minmax(0,1fr)] short:auto-rows-min short:content-start short:justify-center short:gap-x-3 short:gap-y-2 short:p-2 short:h-dvh short:overflow-y-auto short:[&>*]:col-start-2">
+                        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:grid short:grid-cols-[auto_minmax(12rem,1fr)] short:auto-rows-min short:content-start short:justify-center short:gap-x-3 short:gap-y-2 short:p-2 short:h-dvh short:overflow-y-auto short:[&>*]:col-start-2">
                             {/* Header + progress bar */}
                             <div className="w-full max-w-2xl mb-4 short:hidden">
                                 <div className="flex items-center justify-between mb-2">
@@ -1298,7 +1308,7 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                             {/* Camera / Template viewport — capped at 70vh so action bar is always visible */}
                             <div
-                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start short:w-[calc(var(--cap-h)*var(--cap-r))]! short:max-w-[62vw]"
+                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start short:w-[calc(var(--cap-h)*var(--cap-r))]! short:max-w-[56vw]"
                                 style={{
                                     borderColor: captureSubState === 'preview' ? tc : (selectedTemplate.borderColor || 'rgba(255,255,255,0.1)'),
                                     boxShadow: captureSubState === 'preview' ? `0 0 40px ${tc}40` : undefined,

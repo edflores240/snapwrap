@@ -19,6 +19,13 @@ export default function PairPhonePage() {
     const [state, setState] = useState<PairState | 'starting' | 'denied'>('starting');
     const [ui, setUi] = useState<BoothUi | null>(null);
     const [flipping, setFlipping] = useState(false);
+    const [upright, setUpright] = useState(true);
+    useEffect(() => {
+        const f = () => setUpright(window.innerHeight > window.innerWidth);
+        f();
+        window.addEventListener('resize', f);
+        return () => window.removeEventListener('resize', f);
+    }, []);
 
     // The secret is in the URL fragment, which is never sent to any server
     useEffect(() => {
@@ -83,8 +90,10 @@ export default function PairPhonePage() {
     const aspect = ui?.aspect ?? 3 / 4;
     const front = facingRef.current === 'user';
     const mirrored = ui ? ui.mirrored : front;
-    const wideOnUpright = aspect > 1.15 && typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    const wideOnUpright = aspect > 1.15 && upright;
     const live = phase === 'live';
+    const linked = state === 'connected';
+    const warming = linked && ui?.ready === false;
 
     return (
         <div className="fixed inset-0 flex flex-col bg-black text-white select-none" style={{ touchAction: 'manipulation' }}>
@@ -109,11 +118,12 @@ export default function PairPhonePage() {
                     {phase === 'countdown' && ui?.count != null && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/30"><span className="text-8xl font-black tabular-nums drop-shadow-lg">{ui.count}</span></div>
                     )}
-                    {(phase === 'pick-template' || phase === 'done' || state === 'denied') && (
+                    {(phase === 'pick-template' || phase === 'done' || state === 'denied' || (!linked && ui !== null && state !== 'starting')) && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-6 text-center text-sm">
                             {state === 'denied'
                                 ? <span className="flex items-center gap-2"><CameraOff className="h-4 w-4" /> Allow camera access in your browser settings, then reload.</span>
                                 : phase === 'done' ? <span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#D4FF3A]" /> Done. See your photos on the booth.</span>
+                                : !linked && ui !== null ? <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> {PILL[state as PairState]}… hold on</span>
                                 : state === 'connected' ? 'Pick a template on the booth screen.' : <span className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> {state === 'starting' ? 'Starting camera…' : PILL[state as PairState]}…</span>}
                         </div>
                     )}
@@ -128,7 +138,7 @@ export default function PairPhonePage() {
                         <button onClick={() => cmd('start')} className="h-14 min-w-48 rounded-full bg-white px-8 text-base font-semibold text-black active:scale-95">Start</button>
                     )}
                     {(phase === 'live' || phase === 'countdown') && (
-                        <button onClick={() => cmd('shutter')} disabled={phase !== 'live'} aria-label="Take photo"
+                        <button onClick={() => cmd('shutter')} disabled={phase !== 'live' || !linked || warming} aria-label="Take photo"
                             className="flex h-[78px] w-[78px] items-center justify-center rounded-full border-4 border-white p-1 transition-transform active:scale-90 disabled:opacity-40">
                             <span className="h-full w-full rounded-full bg-white" />
                         </button>
@@ -139,6 +149,7 @@ export default function PairPhonePage() {
                             <button onClick={() => cmd('keep')} className="h-14 flex-1 rounded-full bg-white text-base font-semibold text-black active:scale-95">Use photo</button>
                         </div>
                     )}
+                    {warming && live && <p className="absolute -mt-24 text-xs text-white/60">Sharpening the picture…</p>}
                     {phase === 'pick-template' && <p className="text-sm text-white/50">Waiting for the booth…</p>}
                 </div>
                 {phase === 'preview' && <p className="mt-1 text-center text-xs text-white/50">Check the photo on the booth screen.</p>}
