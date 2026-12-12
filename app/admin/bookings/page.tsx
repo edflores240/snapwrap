@@ -210,8 +210,8 @@ function Detail({ row, onClose, onUpdate, onCreateEvent }: {
                 </div>
 
                 <div className="flex flex-wrap gap-2 mb-5">
-                    <a className={btnGhost} href={`mailto:${row.client_email}`}><Mail size={15} /> {row.client_email}</a>
-                    {row.client_phone && <a className={btnGhost} href={`tel:${row.client_phone}`}><Phone size={15} /> {row.client_phone}</a>}
+                    <a className={btnGhost} href={`mailto:${encodeURIComponent(row.client_email)}`}><Mail size={15} /> {row.client_email}</a>
+                    {row.client_phone && <a className={btnGhost} href={`tel:${row.client_phone.replace(/[^0-9+]/g, '')}`}><Phone size={15} /> {row.client_phone}</a>}
                 </div>
 
                 <div className="flex flex-wrap gap-2 mb-5">

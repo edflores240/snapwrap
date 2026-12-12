@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.bookings (
     guest_count   integer     CHECK (guest_count IS NULL OR guest_count BETWEEN 1 AND 100000),
     location      text        CHECK (location IS NULL OR length(location) <= 200),
     client_name   text        NOT NULL CHECK (length(client_name) BETWEEN 1 AND 80),
-    client_email  text        NOT NULL CHECK (length(client_email) <= 200 AND client_email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+    client_email  text        NOT NULL CHECK (length(client_email) <= 200 AND client_email ~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'),
     client_phone  text        CHECK (client_phone IS NULL OR length(client_phone) <= 40),
     message       text        CHECK (message IS NULL OR length(message) <= 1500),
     owner_notes   text        CHECK (owner_notes IS NULL OR length(owner_notes) <= 2000),
@@ -122,8 +122,16 @@ BEGIN
     IF coalesce(p_website, '') <> '' THEN RAISE EXCEPTION 'rejected' USING ERRCODE = 'P0001'; END IF;
     SELECT id INTO v_id FROM public.profiles WHERE username = lower(coalesce(p_username, ''));
     IF v_id IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE = 'P0001'; END IF;
+    -- One submission at a time per business: capacity and rate checks below must not race
+    PERFORM pg_advisory_xact_lock(hashtext('booking:' || v_id::text));
     v_cfg := public.booking_cfg(v_id);
     IF NOT (v_cfg->>'enabled')::boolean THEN RAISE EXCEPTION 'bookings_closed' USING ERRCODE = 'P0001'; END IF;
+
+    -- Per-business flood limits (made-up emails would otherwise get past the per-email limit)
+    IF (SELECT count(*) FROM public.bookings WHERE profile_id = v_id AND source = 'public' AND created_at > now() - interval '1 hour') >= 15
+       OR (SELECT count(*) FROM public.bookings WHERE profile_id = v_id AND status = 'pending') >= 100 THEN
+        RAISE EXCEPTION 'too_many_requests' USING ERRCODE = 'P0001';
+    END IF;
 
     IF p_event_date IS NULL
        OR p_event_date < current_date + (v_cfg->>'minNoticeDays')::int
@@ -133,7 +141,7 @@ BEGIN
     IF public.booking_day_blocked(v_id, p_event_date, v_cfg) THEN RAISE EXCEPTION 'date_unavailable' USING ERRCODE = 'P0001'; END IF;
 
     IF length(btrim(coalesce(p_name, ''))) NOT BETWEEN 1 AND 80 THEN RAISE EXCEPTION 'invalid_name' USING ERRCODE = 'P0001'; END IF;
-    IF length(v_email) > 200 OR v_email !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RAISE EXCEPTION 'invalid_email' USING ERRCODE = 'P0001'; END IF;
+    IF length(v_email) > 200 OR v_email !~* '^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' THEN RAISE EXCEPTION 'invalid_email' USING ERRCODE = 'P0001'; END IF;
     IF (v_cfg->>'requirePhone')::boolean AND length(btrim(coalesce(p_phone, ''))) < 6 THEN RAISE EXCEPTION 'phone_required' USING ERRCODE = 'P0001'; END IF;
     IF length(coalesce(p_phone, '')) > 40 OR length(coalesce(p_message, '')) > 1500 OR length(coalesce(p_location, '')) > 200
        OR length(coalesce(p_event_type, '')) > 60 OR length(coalesce(p_service_title, '')) > 120 OR length(coalesce(p_service_id, '')) > 80 THEN
@@ -180,7 +188,8 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS 
 DECLARE v_status text;
 BEGIN
     UPDATE public.bookings SET status = 'cancelled'
-     WHERE public_token = p_token AND status IN ('pending', 'confirmed') AND event_date >= current_date
+     WHERE public_token = p_token AND event_date >= current_date
+       AND (status = 'pending' OR (status = 'confirmed' AND event_date > current_date))
     RETURNING status INTO v_status;
     RETURN v_status;   -- null when nothing could be cancelled
 END $$;
