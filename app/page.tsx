@@ -143,6 +143,9 @@ export default function Home() {
             <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
           </Link>
           <div className="flex items-center gap-1.5 sm:gap-3">
+            <Link href="/explore" className={`hidden rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors sm:block ${hoverOnly}:text-white`}>
+              Find a booth
+            </Link>
             <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors ${hoverOnly}:text-white`}>
               Sign in
             </Link>

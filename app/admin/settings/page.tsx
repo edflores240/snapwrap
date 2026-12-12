@@ -46,7 +46,17 @@ function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange
 
 export default function SettingsPage() {
     const router = useRouter();
-    const { user, profile } = useAdmin();
+    const { user, profile, refreshProfile } = useAdmin();
+    const [listed, setListed] = useState<boolean | null>(null);
+    const [listMsg, setListMsg] = useState<string | null>(null);
+    useEffect(() => { if (profile) setListed(!!(profile as unknown as { directory_listed?: boolean }).directory_listed); }, [profile]);
+    async function toggleListed(v: boolean) {
+        if (!profile) return;
+        setListed(v); setListMsg(null);
+        const { error } = await supabase.from('profiles').update({ directory_listed: v }).eq('id', profile.id);
+        if (error) { setListed(!v); setListMsg('Could not update the listing. The directory may not be set up yet.'); return; }
+        await refreshProfile();
+    }
 
     // Email
     const [newEmail, setNewEmail] = useState('');
@@ -166,6 +176,14 @@ export default function SettingsPage() {
 
             <Section title="Appearance" description="Choose how SnapWrap looks on this device.">
                 <ThemeToggle />
+            </Section>
+
+            <Section title="Public directory" description="Let people find your business when they search for photo booths in your area.">
+                <Toggle checked={!!listed} onChange={toggleListed} label="List my business on SnapWrap Explore"
+                    hint="Shows your name, location, bio, logo and star rating on the public search page. You can turn this off any time." />
+                {!profile?.location && <p className="mt-2 text-xs text-[var(--sw-muted)]">Add your city under Profile so searchers can find you.</p>}
+                {listed && <Link href="/explore" target="_blank" className="mt-3 inline-block text-sm font-semibold underline">View the directory</Link>}
+                {listMsg && <Message kind="error">{listMsg}</Message>}
             </Section>
 
             <Section title="Account" description="Sign-in details for this account.">
