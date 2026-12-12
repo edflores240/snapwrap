@@ -1276,14 +1276,15 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                             {/* Camera / Template viewport — capped at 70vh so action bar is always visible */}
                             <div
-                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start"
+                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start short:w-[calc(var(--cap-h)*var(--cap-r))]! short:max-w-[62vw]"
                                 style={{
                                     borderColor: captureSubState === 'preview' ? tc : (selectedTemplate.borderColor || 'rgba(255,255,255,0.1)'),
                                     boxShadow: captureSubState === 'preview' ? `0 0 40px ${tc}40` : undefined,
                                     aspectRatio: `${W} / ${H}`,
-                                    height: 'var(--cap-h)',
-                                    width: 'auto',
-                                    maxWidth: '100%',
+                                    // Width is the limit, height follows from the ratio: clamping one without the other would stretch the template
+                                    ['--cap-r' as string]: W / H,
+                                    width: 'min(100%, calc(var(--cap-h) * var(--cap-r)))',
+                                    height: 'auto',
                                     borderRadius: `${selectedTemplate.borderRadius}px`,
                                     borderWidth: `${selectedTemplate.borderWidth || 0}px`,
                                     borderStyle: 'solid',
@@ -1447,8 +1448,8 @@ const handleFallbackDownload = (dataUrl: string) => {
                                     <div className="relative z-10 border-8 border-white/20 rounded-[40px] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)]"
                                         style={{ 
                                             aspectRatio: slotAspect(selectedTemplate, currentSlotIndex),
-                                            height: 'min(70vh, 800px)',
-                                            maxWidth: '85vw',
+                                            width: `min(85vw, calc(min(70vh, 800px) * ${slotAspect(selectedTemplate, currentSlotIndex)}))`,
+                                            height: 'auto',
                                         }}>
                                         <video
                                             ref={(el) => {

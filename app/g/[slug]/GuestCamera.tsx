@@ -293,11 +293,11 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
             )}
 
             {/* Viewfinder / review */}
-            <div className="flex-1 min-h-0 flex items-center justify-center px-2 pb-4">
+            <div className="flex-1 min-h-0 flex items-center justify-center px-2 pb-4 [container-type:size]">
                 <div
                     ref={frameRef}
                     className="relative overflow-hidden rounded-2xl bg-neutral-900"
-                    style={{ aspectRatio: ratio, height: '100%', maxWidth: '100%' }}
+                    style={{ aspectRatio: ratio, width: `min(100cqw, calc(100cqh * ${ratio}))`, height: 'auto' }}
                 >
                     {/* With WebGL the video only feeds the canvas; without it the video itself is shown */}
                     <video
