@@ -597,6 +597,33 @@ function kindOf(id: string): ElementKind {
     return id.startsWith('stk_') ? 'sticker' : id.startsWith('txt_') ? 'text' : id.startsWith('shp_') ? 'shape' : 'slot';
 }
 
+/**
+ * How far an element reaches from its (x, y) in percent of the canvas: left/right/up/down.
+ * Slots and shapes are anchored top-left; stickers and text are centred on (x, y). Text width is estimated.
+ */
+function extentOf(t: TemplateConfig, id: string): { l: number; r: number; u: number; d: number } {
+    const kind = kindOf(id);
+    if (kind === 'sticker') {
+        const st = (t.stickers || []).find(x => x.id === id);
+        if (st) {
+            const w = (st.width / t.width) * 100;
+            const h = st.height > 0 ? (st.height / t.height) * 100 : w * (t.width / t.height);
+            return { l: w / 2, r: w / 2, u: h / 2, d: h / 2 };
+        }
+    } else if (kind === 'text') {
+        const tx = t.textElements.find(x => x.id === id);
+        if (tx) {
+            const w = Math.min(100, ((tx.text.length || 1) * tx.fontSize * 0.55 / t.width) * 100);
+            const h = (tx.fontSize * 1.3 / t.height) * 100;
+            return { l: w / 2, r: w / 2, u: h / 2, d: h / 2 };
+        }
+    } else {
+        const el = (kind === 'shape' ? (t.shapes || []) : t.slots).find(x => x.id === id);
+        if (el) return { l: 0, r: el.width, u: 0, d: el.height };
+    }
+    return { l: 0, r: 0, u: 0, d: 0 };
+}
+
 const TAB_FOR_KIND: Record<ElementKind, DesignTab> = { slot: 'layout', text: 'text', sticker: 'stickers', shape: 'shapes' };
 
 // ─── Component ──────────────────────────────────────────────────────────────
@@ -1179,10 +1206,12 @@ function useResizable(
         e.preventDefault();
 
         const origin = new Map(movable.map(el => [el.id, { x: el.x, y: el.y }]));
-        const minX = Math.min(...movable.map(el => el.x));
-        const maxX = Math.max(...movable.map(el => el.x));
-        const minY = Math.min(...movable.map(el => el.y));
-        const maxY = Math.max(...movable.map(el => el.y));
+        // Keep the whole group on the canvas, using each element's size and not only its anchor point
+        const ext = movable.map(el => ({ el, e: extentOf(templateRef.current, el.id) }));
+        const minX = Math.min(...ext.map(({ el, e }) => el.x - e.l));
+        const maxX = Math.max(...ext.map(({ el, e }) => el.x + e.r));
+        const minY = Math.min(...ext.map(({ el, e }) => el.y - e.u));
+        const maxY = Math.max(...ext.map(({ el, e }) => el.y + e.d));
         const startX = e.clientX;
         const startY = e.clientY;
         let moved = false;
@@ -1663,20 +1692,19 @@ function useResizable(
                     else if (op === 'bottom') updates.y = 100 - s.height;
                     return { ...s, ...updates };
                 })};
-            } else if (type === 'text') {
-                next = { ...next, textElements: next.textElements.map(t => {
-                    if (t.id !== id) return t;
-                    if (op === 'centerH') return { ...t, x: 50 };
-                    if (op === 'centerV') return { ...t, y: 50 };
-                    return t;
-                })};
-            } else if (type === 'sticker') {
-                next = { ...next, stickers: (next.stickers || []).map(s => {
-                    if (s.id !== id) return s;
-                    if (op === 'centerH') return { ...s, x: 50 };
-                    if (op === 'centerV') return { ...s, y: 50 };
-                    return s;
-                })};
+            } else if (type === 'text' || type === 'sticker') {
+                const e = extentOf(prev, id);
+                const move = <T extends { id: string; x: number; y: number }>(el: T): T => {
+                    if (el.id !== id) return el;
+                    if (op === 'centerH') return { ...el, x: 50 };
+                    if (op === 'centerV') return { ...el, y: 50 };
+                    if (op === 'left') return { ...el, x: e.l };
+                    if (op === 'right') return { ...el, x: 100 - e.r };
+                    if (op === 'top') return { ...el, y: e.u };
+                    if (op === 'bottom') return { ...el, y: 100 - e.d };
+                    return el;
+                };
+                next = type === 'text' ? { ...next, textElements: next.textElements.map(move) } : { ...next, stickers: (next.stickers || []).map(move) };
             } else {
                 next = { ...next, shapes: (next.shapes || []).map(s => {
                     if (s.id !== id) return s;
@@ -1769,9 +1797,12 @@ function useResizable(
                 const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
                 const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
                 const ids = new Set(selectedIdsRef.current.filter(id => !findElement(id)?.locked));
-                const move = <T extends { id: string; x: number; y: number }>(el: T): T =>
-                    ids.has(el.id) ? { ...el, x: Math.max(0, Math.min(100, el.x + dx)), y: Math.max(0, Math.min(100, el.y + dy)) } : el;
                 setTemplate(prev => {
+                    const move = <T extends { id: string; x: number; y: number }>(el: T): T => {
+                        if (!ids.has(el.id)) return el;
+                        const e = extentOf(prev, el.id);
+                        return { ...el, x: Math.max(e.l, Math.min(100 - e.r, el.x + dx)), y: Math.max(e.u, Math.min(100 - e.d, el.y + dy)) };
+                    };
                     const next = {
                         ...prev,
                         slots: prev.slots.map(move),

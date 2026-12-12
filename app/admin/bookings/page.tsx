@@ -48,6 +48,7 @@ export default function BookingsPage() {
         setLoading(false);
     }, [profile]);
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the owner's bookings on mount
     useEffect(() => { load(); }, [load]);
 
     const notify = () => window.dispatchEvent(new Event('sw-bookings-changed'));
