@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SnapWrap - Premium Photo Booth",
-  description: "Capture your moments with SnapWrap.",
+  title: "SnapWrap - Photo booth software",
+  description: "Photo booth software: a public business page, a print template editor, a live camera booth, and QR guest sessions with a live gallery.",
 };
 
 export default function RootLayout({
@@ -23,7 +23,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

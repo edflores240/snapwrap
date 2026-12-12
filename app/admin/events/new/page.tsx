@@ -1,12 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { Playfair_Display } from 'next/font/google';
 
-const playfair = Playfair_Display({ subsets: ['latin'] });
 
 
 /** Event links double as storage folder names, so they're plain lowercase words and never a shared folder */
@@ -25,6 +23,20 @@ export default function NewEventPage() {
         date: '',
         description: ''
     });
+
+    // Start from the defaults saved in Settings
+    const [defaults, setDefaults] = useState<Record<string, any> | null>(null);
+    useEffect(() => {
+        (async () => {
+            const { supabase } = await import('@/lib/supabase');
+            const { data: { user } } = await supabase.auth.getUser();
+            const d = user?.user_metadata?.event_defaults;
+            if (d) {
+                setDefaults(d);
+                if (d.visibility === 'private' || d.visibility === 'public') setVisibility(d.visibility);
+            }
+        })();
+    }, []);
 
     const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const name = e.target.value;
@@ -49,7 +61,11 @@ export default function NewEventPage() {
                 date: formData.date,
                 description: formData.description,
                 is_active: true,
-                config: {},
+                config: defaults ? { boothSettings: {
+                    countdownSeconds: defaults.countdownSeconds, printMode: defaults.printMode, burstMode: defaults.burstMode,
+                    skipReview: defaults.skipReview, autoPrint: defaults.autoPrint, idleResetSeconds: defaults.idleResetSeconds,
+                    maxPrintsPerSession: defaults.maxPrintsPerSession,
+                } } : {},
                 user_id: user.id,
             };
             let { error } = await supabase.from('events').insert([{ ...row, visibility }]);
@@ -75,7 +91,7 @@ export default function NewEventPage() {
     return (
         <div className="max-w-2xl mx-auto">
             <div className="mb-6">
-                <h1 className={`text-3xl font-black text-[#2A2724] mb-2 ${playfair.className}`}>Create New Event</h1>
+                <h1 className={`text-3xl font-black text-[#2A2724] mb-2 sw-heading`}>Create New Event</h1>
                 <p className="text-neutral-500 font-medium">Set up a new photo booth session</p>
             </div>
 

@@ -425,7 +425,7 @@ export default function AppearanceEditorPage() {
                             {HERO_BG_PRESETS.map(bg => (
                                 <button key={bg.id} onClick={() => setSectionStyles(p => ({ ...p, hero_bg: bg.id === 'none' ? undefined : bg.id }))}
                                     className={`relative rounded-xl overflow-hidden border-2 transition-all ${heroBg === bg.id || (bg.id === 'none' && !sectionStyles.hero_bg) ? 'border-neutral-900 scale-[0.97]' : 'border-transparent hover:border-neutral-300'}`}>
-                                    <div className={`h-10 w-full ${bg.preview}`} />
+                                    <div className={`sw-keep h-10 w-full ${bg.preview}`} />
                                     <p className="text-[9px] font-bold text-neutral-500 text-center py-1">{bg.label}</p>
                                     {(heroBg === bg.id || (bg.id === 'none' && !sectionStyles.hero_bg)) && (
                                         <div className="absolute top-1 right-1 w-4 h-4 bg-neutral-900 rounded-full flex items-center justify-center">

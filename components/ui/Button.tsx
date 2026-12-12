@@ -14,12 +14,13 @@ export const Button: React.FC<ButtonProps> = ({
     disabled,
     ...props
 }) => {
-    const baseStyles = 'font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+    const baseStyles = 'font-medium rounded-xl transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed';
 
+    // Colors come from the admin theme tokens (light and dark); outside the admin they fall back to plain ink on white
     const variants = {
-        primary: 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 shadow-md hover:shadow-lg focus:ring-indigo-500',
-        secondary: 'bg-white border-2 border-gray-200 text-gray-900 hover:bg-gray-50 hover:border-gray-300 shadow-sm hover:shadow focus:ring-gray-300',
-        ghost: 'bg-transparent text-gray-700 hover:bg-gray-100 border border-transparent hover:border-gray-200 focus:ring-gray-300'
+        primary: 'bg-[var(--sw-primary,#0B0B0C)] text-[var(--sw-primary-ink,#ffffff)] hover:opacity-90 shadow-sm focus:ring-[var(--sw-ink,#0B0B0C)]',
+        secondary: 'bg-[var(--sw-surface,#ffffff)] border border-[var(--sw-line2,#cfcec5)] text-[var(--sw-ink,#0B0B0C)] hover:bg-[var(--sw-surface2,#eeeee8)] shadow-sm focus:ring-[var(--sw-ink,#0B0B0C)]',
+        ghost: 'bg-transparent text-[var(--sw-ink,#0B0B0C)] hover:bg-[var(--sw-surface2,#eeeee8)] border border-transparent hover:border-[var(--sw-line,#e3e2db)] focus:ring-[var(--sw-ink,#0B0B0C)]'
     };
 
     const sizes = {

@@ -15,9 +15,7 @@ import { InstagramIcon, FacebookIcon, TwitterIcon, YoutubeIcon, LinkedinIcon, Ti
 import Link from 'next/link';
 import type { ServicePackage, Testimonial, CustomLink, CustomLinkIcon } from '@/lib/auth';
 import { getCroppedBlob } from '@/lib/image-utils';
-import { Playfair_Display } from 'next/font/google';
 
-const playfair = Playfair_Display({ subsets: ['latin'] });
 
 // ── Icon options for custom links ─────────────────────────────────────────────
 
@@ -226,7 +224,7 @@ export default function ProfilePage() {
             {/* Header */}
             <div className="flex items-end justify-between">
                 <div>
-                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 ${playfair.className}`}>Profile</h1>
+                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 sw-heading`}>Profile</h1>
                     <p className="text-neutral-500 font-medium">Your public business page at{' '}
                         <Link href={`/u/${profile.username}`} target="_blank" className="text-[#2A2724] font-bold hover:underline inline-flex items-center gap-1">
                             /u/{profile.username} <ExternalLink size={12} />

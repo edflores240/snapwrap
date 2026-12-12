@@ -8,9 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { motion } from 'framer-motion';
 import { Calendar, Trash2, Eye, Lock } from 'lucide-react';
 import { deleteEventCompletely } from '@/lib/event-cleanup';
-import { Playfair_Display } from 'next/font/google';
 
-const playfair = Playfair_Display({ subsets: ['latin'] });
 
 interface Event {
     id: string;
@@ -96,7 +94,7 @@ export default function EventsPage() {
         <div className="space-y-8">
             <div className="flex justify-between items-center">
                 <div>
-                    <h1 className={`text-4xl font-black text-[#2A2724] mb-2 ${playfair.className}`}>
+                    <h1 className={`text-4xl font-black text-[#2A2724] mb-2 sw-heading`}>
                         Events
                     </h1>
                     <p className="text-neutral-500 font-medium">Manage your photo booth sessions and galleries</p>
@@ -227,7 +225,7 @@ export default function EventsPage() {
                                             </div>
 
                                             <div className="mb-auto space-y-6">
-                                                <h3 className={`text-2xl font-black text-[#2A2724] leading-tight ${playfair.className}`}>
+                                                <h3 className={`text-2xl font-black text-[#2A2724] leading-tight sw-heading`}>
                                                     {event.name}
                                                 </h3>
 

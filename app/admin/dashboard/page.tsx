@@ -16,9 +16,7 @@ import {
     Plus, 
     Palette 
 } from 'lucide-react';
-import { Playfair_Display } from 'next/font/google';
 
-const playfair = Playfair_Display({ subsets: ['latin'] });
 
 export default function AdminDashboard() {
     const { profile } = useAdmin();
@@ -82,14 +80,14 @@ export default function AdminDashboard() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 ${playfair.className}`}>
+                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 sw-heading`}>
                         {profile?.business_name ? `Welcome, ${profile.business_name}` : 'Overview'}
                     </h1>
                     <p className="text-neutral-500 font-medium">Monitoring your photo booth ecosystem.</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <Link href="/booth">
-                        <Button variant="ghost" className="rounded-full px-6 font-semibold border-[#ECE8DF] text-[#2A2724] hover:bg-[#ECE8DF]/40">
+                        <Button variant="ghost" className="rounded-full px-6 font-semibold border-[#ECE8DF] text-[#2A2724] hover:bg-[#ECE8DF]/40 inline-flex items-center whitespace-nowrap">
                             Launch Booth <ArrowUpRight size={16} className="ml-2" />
                         </Button>
                     </Link>
@@ -107,7 +105,7 @@ export default function AdminDashboard() {
                                     <Icon size={24} />
                                 </div>
                             </div>
-                            <h3 className={`text-4xl font-black tracking-tight mb-2 text-[#2A2724] ${playfair.className}`}>{stat.value}</h3>
+                            <h3 className={`text-4xl font-black tracking-tight mb-2 text-[#2A2724] sw-heading`}>{stat.value}</h3>
                             <p className="text-xs font-black text-neutral-400 uppercase tracking-widest">{stat.label}</p>
                         </Card>
                     );
@@ -118,7 +116,7 @@ export default function AdminDashboard() {
                 {/* Recent Activity */}
                 <div className="lg:col-span-2 space-y-6">
                     <div className="flex items-center justify-between">
-                        <h3 className={`text-xl font-black tracking-tight text-[#2A2724] ${playfair.className}`}>Recent Activity</h3>
+                        <h3 className={`text-xl font-black tracking-tight text-[#2A2724] sw-heading`}>Recent Activity</h3>
                         <Link href="/admin/events" className="text-xs font-black text-neutral-400 hover:text-[#2A2724] transition-colors uppercase tracking-widest">
                             View All
                         </Link>
@@ -163,7 +161,7 @@ export default function AdminDashboard() {
 
                 {/* Quick Actions */}
                 <div className="space-y-6">
-                    <h3 className={`text-xl font-black tracking-tight text-[#2A2724] ${playfair.className}`}>Quick Actions</h3>
+                    <h3 className={`text-xl font-black tracking-tight text-[#2A2724] sw-heading`}>Quick Actions</h3>
                     <div className="space-y-4">
                         <Link href="/admin/events/new">
                             <div className="p-6 rounded-3xl bg-[#2A2724] text-white hover:bg-[#3D3935] transition-all cursor-pointer flex items-center gap-5 group shadow-sm border border-[#2A2724]">
@@ -172,7 +170,7 @@ export default function AdminDashboard() {
                                 </div>
                                 <div>
                                     <div className="font-bold tracking-tight">Create Event</div>
-                                    <div className="text-xs text-neutral-400 font-medium">Launch a new experience</div>
+                                    <div className="text-xs font-medium opacity-70">Launch a new experience</div>
                                 </div>
                             </div>
                         </Link>

@@ -9,9 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Playfair_Display } from 'next/font/google';
 
-const playfair = Playfair_Display({ subsets: ['latin'] });
 import { 
     ChevronLeft, 
     Calendar, 
@@ -590,7 +588,7 @@ export default function EventDetailPage() {
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
                     <div className="space-y-4">
                         <div className="flex items-center gap-4">
-                            <h1 className={`text-5xl font-black tracking-tight text-[#2A2724] ${playfair.className}`}>{event.name}</h1>
+                            <h1 className={`text-5xl font-black tracking-tight text-[#2A2724] sw-heading`}>{event.name}</h1>
                             <div 
                                 className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.2em] transition-colors"
                                 style={{ 
@@ -876,7 +874,7 @@ export default function EventDetailPage() {
                         >
                             <Card className="p-12 border-[#ECE8DF] bg-white space-y-12 shadow-sm">
                                 <div className="space-y-2">
-                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight ${playfair.className}`}>Public Terminal Config</h3>
+                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight sw-heading`}>Public Terminal Config</h3>
                                     <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Adjust the public booth behavior and aesthetic</p>
                                 </div>
  
@@ -1036,7 +1034,7 @@ export default function EventDetailPage() {
                         >
                             <Card className="p-8 md:p-10 border-[#ECE8DF] bg-white space-y-10 shadow-sm">
                                 <div className="space-y-2">
-                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight ${playfair.className}`}>Gallery Aesthetic Protocol</h3>
+                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight sw-heading`}>Gallery Aesthetic Protocol</h3>
                                     <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Customize the official guest-facing archive</p>
                                 </div>
  
@@ -1416,6 +1414,7 @@ export default function EventDetailPage() {
                                     Close Designer
                                 </button>
                             </div>
+                            <div className="sw-keep contents">
                             <TemplateDesigner 
                                 initialTemplate={editingTemplate}
                                 onClose={() => setShowEditor(false)}
@@ -1442,6 +1441,7 @@ export default function EventDetailPage() {
                                     setShowEditor(false);
                                 }}
                             />
+                            </div>
                         </div>
                     </motion.div>
                 )}
@@ -1564,7 +1564,7 @@ export default function EventDetailPage() {
                     </motion.div>
                 )}
                 {showPrintDesigner && (
-                    <PrintDesigner 
+                    <div className="sw-keep contents"><PrintDesigner 
                         selectedPhotos={singlePrint ? [singlePrint] : boothPhotos.filter(p => selectedPhotos.includes(p.id)).map(p => ({
                             id: p.id,
                             url: p.image_url
@@ -1584,7 +1584,7 @@ export default function EventDetailPage() {
                         }))}
                         onClose={() => { setShowPrintDesigner(false); setSinglePrint(null); }}
                         themeColor={boothSettings.themeColor}
-                    />
+                    /></div>
                 )}
             </AnimatePresence>
 

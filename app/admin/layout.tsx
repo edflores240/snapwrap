@@ -6,17 +6,19 @@ import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/lib/auth';
-import { Inter, Playfair_Display } from 'next/font/google';
+import { Instrument_Serif } from 'next/font/google';
 import Logo from '@/components/ui/Logo';
+import ThemeToggle from '@/components/ui/ThemeToggle';
+import { ThemeScript, useSwTheme } from '@/lib/sw-theme';
 
-const inter = Inter({ subsets: ['latin'] });
-const playfair = Playfair_Display({ subsets: ['latin'] });
+const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-sw-serif', display: 'swap' });
 import {
     LayoutDashboard,
     Calendar,
     LogOut,
     ChevronRight,
     UserCircle,
+    Settings as SettingsIcon,
     Menu,
     X,
 } from 'lucide-react';
@@ -44,6 +46,7 @@ export function useAdmin() {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
+    useSwTheme(); // keeps the saved light/dark choice applied on every admin page
     const [loading, setLoading] = useState(true);
     const [user, setUser] = useState<User | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
@@ -106,7 +109,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const p = pathname || '';
         // Redirected to the login page: show it (the loader was kept up while the redirect happened)
         if (!user && p.includes('/login')) setLoading(false);
-        if (user && !profile && !p.includes('/login') && !p.includes('/onboarding')) checkUser();
+        if (user && !profile && !p.includes('/login') && !p.includes('/onboarding') && !p.includes('/reset-password')) checkUser();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pathname]);
 
@@ -114,7 +117,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const path = pathRef.current || '';
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
-            if (!path.includes('/login')) {
+            if (!path.includes('/login') && !path.includes('/reset-password')) {
                 // Keep showing the loader until the redirect lands, so the admin never flashes
                 router.push('/admin/login');
                 return;
@@ -127,7 +130,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         checkedUserRef.current = session.user.id;
 
         // Skip profile check on login/onboarding pages
-        if (path.includes('/login') || path.includes('/onboarding')) {
+        if (path.includes('/login') || path.includes('/onboarding') || path.includes('/reset-password')) {
             setLoading(false);
             return;
         }
@@ -149,12 +152,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         router.push('/admin/login');
     };
 
+    const shell = (inner: React.ReactNode) => (
+        <div className={`sw-app ${serif.variable} min-h-dvh`}>
+            <ThemeScript />
+            {inner}
+        </div>
+    );
+
     if (loading) {
-        return (
-            <div className={`min-h-screen flex items-center justify-center bg-[#FAF8F5] ${inter.className}`}>
+        return shell(
+            <div className="min-h-dvh flex items-center justify-center">
                 <div className="flex flex-col items-center gap-4">
                     <Logo size={48} className="animate-pulse" />
-                    <div className={`text-[#2A2724] text-sm font-black tracking-widest uppercase ${playfair.className}`}>SnapWrap</div>
+                    <div className="text-xs font-medium tracking-[0.25em] uppercase text-[var(--sw-muted)]">SnapWrap</div>
                 </div>
             </div>
         );
@@ -164,52 +174,50 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
         { name: 'Events', href: '/admin/events', icon: Calendar },
         { name: 'Profile', href: '/admin/profile', icon: UserCircle },
+        { name: 'Settings', href: '/admin/settings', icon: SettingsIcon },
     ];
 
-    if (pathname.includes('/login')) {
-        return <div className={`min-h-screen bg-[#FAF8F5] ${inter.className}`}>{children}</div>;
+    // Sign-in and password-reset pages draw their own full-screen layout
+    if (pathname.includes('/login') || pathname.includes('/reset-password')) {
+        return shell(<div className="min-h-dvh">{children}</div>);
     }
 
     const SidebarContent = () => (
         <>
-            <div className="p-6 flex items-center justify-between border-b border-[#ECE8DF]">
-                <Link href="/admin/dashboard" className="flex items-center gap-2 group" onClick={() => setSidebarOpen(false)}>
-                    <Logo size={32} className="transition-transform group-hover:scale-105" />
-                    <h1 className={`text-xl font-black tracking-tight ${playfair.className}`}>SnapWrap</h1>
+            <div className="h-16 px-5 flex items-center justify-between border-b border-[var(--sw-line)]">
+                <Link href="/admin/dashboard" className="flex items-center gap-2.5 group" onClick={() => setSidebarOpen(false)}>
+                    <Logo size={30} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-105" />
+                    <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
                 </Link>
-                {/* Close button — mobile only */}
+                {/* Close button, mobile only */}
                 <button
-                    className="md:hidden p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 hover:bg-neutral-50 transition-all"
+                    className="md:hidden p-2 rounded-lg text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
                     onClick={() => setSidebarOpen(false)}
+                    aria-label="Close menu"
                 >
                     <X size={18} />
                 </button>
             </div>
 
-            <div className="px-4 py-2 flex-1 overflow-y-auto">
-                <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-[0.2em] mb-3 ml-4">
-                    Main Menu
-                </div>
-                <nav className="space-y-1">
+            <div className="px-3 py-5 flex-1 overflow-y-auto">
+                <nav className="space-y-1" aria-label="Main">
                     {navItems.map((item) => {
                         const isActive = pathname.startsWith(item.href);
                         const Icon = item.icon;
                         const badge = item.name === 'Profile' && pendingReviewCount > 0 ? pendingReviewCount : 0;
                         return (
-                            <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)}>
-                                <div className={`flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group ${isActive ? 'bg-[#2A2724] text-white shadow-sm border border-[#2A2724]' : 'text-neutral-500 hover:bg-[#ECE8DF]/40 hover:text-[#2A2724]'}`}>
+                            <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} aria-current={isActive ? 'page' : undefined}>
+                                <div className={`relative flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-surface2)] text-[var(--sw-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>
+                                    {isActive && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-[var(--sw-primary)]" />}
                                     <div className="flex items-center gap-3">
-                                        <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
-                                        <span className="text-sm font-semibold tracking-tight">{item.name}</span>
+                                        <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} />
+                                        <span className="text-sm font-medium tracking-tight">{item.name}</span>
                                     </div>
-                                    <div className="flex items-center gap-1.5">
-                                        {badge > 0 && (
-                                            <span className={`flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-black ${isActive ? 'bg-white text-[#2A2724]' : 'bg-[#2A2724] text-white'}`}>
-                                                {badge}
-                                            </span>
-                                        )}
-                                        {isActive && <ChevronRight size={14} className="opacity-50" />}
-                                    </div>
+                                    {badge > 0 && (
+                                        <span className="flex items-center justify-center min-w-5 h-5 px-1 rounded-full text-[10px] font-bold bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]">
+                                            {badge}
+                                        </span>
+                                    )}
                                 </div>
                             </Link>
                         );
@@ -217,58 +225,61 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </nav>
             </div>
 
-            {/* User */}
-            <div className="p-4 space-y-2 border-t border-[#ECE8DF]">
+            {/* Theme and user */}
+            <div className="p-4 space-y-3 border-t border-[var(--sw-line)]">
+                <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs text-[var(--sw-muted)]">Theme</span>
+                    <ThemeToggle compact />
+                </div>
                 {profile && (
-                    <div className="px-4 py-1">
-                        <p className="text-[10px] font-bold text-neutral-400 truncate">{profile.business_name || profile.username}</p>
-                    </div>
+                    <p className="px-1 text-xs font-medium text-[var(--sw-muted)] truncate">{profile.business_name || profile.username}</p>
                 )}
                 <button
                     onClick={handleLogout}
-                    className="flex items-center gap-3 px-4 py-3 w-full text-left rounded-xl text-neutral-400 hover:bg-red-50 hover:text-red-600 transition-all duration-200"
+                    className="flex items-center gap-3 px-3.5 py-2.5 w-full text-left rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-500"
                 >
-                    <LogOut size={18} />
-                    <span className="text-sm font-semibold tracking-tight">Sign Out</span>
+                    <LogOut size={18} strokeWidth={1.75} />
+                    <span className="text-sm font-medium tracking-tight">Sign out</span>
                 </button>
             </div>
         </>
     );
 
-    return (
+    return shell(
         <AdminContext.Provider value={{ user, profile, refreshProfile, pendingReviewCount }}>
-            <div className={`min-h-screen flex bg-[#FAF8F5] text-[#2A2724] antialiased ${inter.className}`}>
+            <div className="min-h-dvh flex antialiased">
 
-                {/* ── Mobile overlay ── */}
+                {/* Mobile overlay */}
                 {sidebarOpen && (
                     <div
-                        className="fixed inset-0 bg-[#2A2724]/20 backdrop-blur-sm z-40 md:hidden"
+                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 md:hidden"
                         onClick={() => setSidebarOpen(false)}
                     />
                 )}
 
-                {/* ── Sidebar — desktop fixed, mobile slide-in ── */}
+                {/* Sidebar: fixed on desktop, slides in on mobile */}
                 <aside className={`
-                    w-64 bg-white border-r border-[#ECE8DF] flex flex-col
+                    w-64 bg-[var(--sw-surface)] border-r border-[var(--sw-line)] flex flex-col
                     fixed inset-y-0 left-0 z-50 overflow-hidden
-                    transition-transform duration-300 ease-in-out
+                    transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]
                     ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
                     md:translate-x-0
                 `}>
                     <SidebarContent />
                 </aside>
 
-                {/* ── Main ── */}
-                <div className="flex-1 md:ml-64 min-h-screen flex flex-col">
+                {/* Main */}
+                <div className="flex-1 md:ml-64 min-h-dvh flex flex-col min-w-0">
                     {/* Mobile top bar */}
-                    <div className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#FAF8F5]/90 backdrop-blur-md border-b border-[#ECE8DF]">
+                    <div className="md:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-[var(--sw-bg)]/85 backdrop-blur-md border-b border-[var(--sw-line)]">
                         <Link href="/admin/dashboard" className="flex items-center gap-2">
                             <Logo size={28} />
-                            <span className={`font-black tracking-tight text-sm ${playfair.className}`}>SnapWrap</span>
+                            <span className="font-semibold tracking-tight text-sm">SnapWrap</span>
                         </Link>
                         <button
                             onClick={() => setSidebarOpen(true)}
-                            className="p-2 rounded-xl text-neutral-500 hover:bg-neutral-100 transition-all"
+                            className="p-2 rounded-xl text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
+                            aria-label="Open menu"
                         >
                             <Menu size={20} />
                         </button>
