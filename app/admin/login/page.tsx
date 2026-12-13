@@ -19,7 +19,7 @@ export default function AdminLoginPage() {
     useEffect(() => {
         const checkUser = async () => {
             const { data: { session } } = await supabase.auth.getSession();
-            if (session) router.push('/admin/dashboard');
+            if (session) router.replace('/admin/dashboard');
         };
         checkUser();
     }, [router]);

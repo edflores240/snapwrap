@@ -18,7 +18,7 @@ export default function SignupPage() {
     useEffect(() => {
         const check = async () => {
             const { data: { session } } = await supabase.auth.getSession();
-            if (session) router.push('/admin/dashboard');
+            if (session) router.replace('/admin/dashboard');
         };
         check();
     }, [router]);

@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Geist, Instrument_Serif } from 'next/font/google';
 import { ArrowUpRight, Camera, LayoutTemplate, Printer, QrCode, Globe, Images } from 'lucide-react';
@@ -120,15 +119,20 @@ const STEPS = [
 ];
 
 export default function Home() {
-  const router = useRouter();
+  const [loggedIn, setLoggedIn] = useState(false);
 
+  // No redirect here: a signed-in visitor can still read the landing page.
+  // We only swap the nav buttons for a Dashboard link.
   useEffect(() => {
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) router.push('/admin/dashboard');
-    };
-    checkUser();
-  }, [router]);
+    let alive = true;
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (alive) setLoggedIn(!!session);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (alive) setLoggedIn(!!session);
+    });
+    return () => { alive = false; sub.subscription.unsubscribe(); };
+  }, []);
 
   const press = 'transition-transform duration-150 ease-out active:scale-[0.97]';
   const hoverOnly = '[@media(hover:hover)]:hover';
@@ -146,12 +150,20 @@ export default function Home() {
             <Link href="/explore" className={`hidden rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors sm:block ${hoverOnly}:text-white`}>
               Find a booth
             </Link>
-            <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors ${hoverOnly}:text-white`}>
-              Sign in
-            </Link>
-            <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>
-              Get started
-            </Link>
+            {loggedIn ? (
+              <Link href="/admin/dashboard" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 transition-colors ${hoverOnly}:text-white`}>
+                  Sign in
+                </Link>
+                <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>
+                  Get started
+                </Link>
+              </>
+            )}
           </div>
         </nav>
       </header>
