@@ -33,7 +33,7 @@ export default function ProfileView({ data, appearance }: { data: PageData; appe
                         return;
                     }
                     const el = document.getElementById(m.focus);
-                    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'smooth' });
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 });
             }
         };

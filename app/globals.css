@@ -60,6 +60,12 @@
 }
 
 /* Base Styles - Default to Light Mode */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   background-color: var(--color-background-light);
   color: var(--color-text-dark);
@@ -221,7 +227,7 @@ html[data-sw-theme="dark"] .sw-app .text-green-600:not(.sw-keep, .sw-keep *), ht
 html[data-sw-theme="dark"] .sw-app .bg-amber-50:not(.sw-keep, .sw-keep *) { background-color: rgba(245,158,11,0.14); }
 html[data-sw-theme="dark"] .sw-app .text-amber-700:not(.sw-keep, .sw-keep *), html[data-sw-theme="dark"] .sw-app .text-amber-600:not(.sw-keep, .sw-keep *) { color: #fcd34d; }
 html[data-sw-theme="dark"] .sw-app .hover\:bg-red-50:hover:not(.sw-keep, .sw-keep *) { background-color: rgba(239,68,68,0.18); }
-@media (prefers-reduced-motion: reduce) { .sw-app * { scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { html, .sw-app * { scroll-behavior: auto !important; } }
 
 
 

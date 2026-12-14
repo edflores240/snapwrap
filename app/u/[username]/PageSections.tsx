@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowUpRight } from 'lucide-react';
 import { externalHref, resolveCustomLinkHref, type CustomLink, type ServicePackage, type Testimonial } from '@/lib/auth';
 import type { Layouts, SectionId } from '@/lib/themes';
 import s from './profile.module.css';
@@ -100,6 +101,15 @@ function Hero({ data, layouts, bookingOpen }: SectionProps) {
     );
 }
 
+const EVENT_DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+function formatEventDate(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (!match) return '';
+    const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return Number.isNaN(d.getTime()) ? '' : EVENT_DATE_FMT.format(d);
+}
+
 function Gallery({ data, layouts }: SectionProps) {
     const items = data.portfolio.filter((p) => p.thumbnail);
     if (items.length === 0) return null;
@@ -109,12 +119,23 @@ function Gallery({ data, layouts }: SectionProps) {
             <div className={s.wrap}>
                 <div className={s.head}><h2>Recent events</h2></div>
                 <div className={layout}>
-                    {items.map((item) => (
-                        <Link key={item.id} href={`/e/${item.slug}/gallery`} className={s.tile}>
-                            <Image src={item.thumbnail!} alt={item.name} fill sizes="(max-width: 560px) 50vw, 33vw" />
-                            <span className={s.caption}>{item.name}</span>
-                        </Link>
-                    ))}
+                    {items.map((item) => {
+                        const dateLabel = item.date ? formatEventDate(item.date) : '';
+                        return (
+                            <Link key={item.id} href={`/e/${item.slug}/gallery`} className={s.tile}>
+                                <div className={s.tileMedia}>
+                                    <Image src={item.thumbnail!} alt={item.name} fill sizes="(max-width: 560px) 50vw, 33vw" />
+                                </div>
+                                <div className={s.tileBody}>
+                                    <div className={s.tileInfo}>
+                                        <span className={s.tileTitle}>{item.name}</span>
+                                        {dateLabel && <span className={s.tileDate}>{dateLabel}</span>}
+                                    </div>
+                                    <span className={s.tileGo} aria-hidden="true"><ArrowUpRight size={15} /></span>
+                                </div>
+                            </Link>
+                        );
+                    })}
                 </div>
             </div>
         </section>
