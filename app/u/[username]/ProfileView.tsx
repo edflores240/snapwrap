@@ -14,6 +14,7 @@ import TestimonialsSection from './sections/TestimonialsSection';
 import HowItWorksSection from './sections/HowItWorksSection';
 import ServicesSection from './sections/ServicesSection';
 import BookNowButton from './BookNowButton';
+import { messageLinks } from '@/lib/message-links';
 import ContactSection from './sections/ContactSection';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -207,9 +208,9 @@ export default function ProfileView(props: ProfileViewProps) {
                 />
             )}
 
-            <BookNowButton username={username} accent={liveAccent} accentContrast={accentContrast} />
+            <BookNowButton username={username} accent={liveAccent} accentContrast={accentContrast} messages={messageLinks(liveCustomLinks)} />
 
-            <footer className="py-8 px-4 text-center border-t transition-colors duration-300" style={{ borderColor: liveT.border }}>
+            <footer className="pt-8 pb-32 sm:pb-8 px-4 text-center border-t transition-colors duration-300" style={{ borderColor: liveT.border }}>
                 <p className="text-xs" style={{ color: liveT.muted }}>
                     Powered by <Link href="/" className="font-bold hover:underline" style={{ color: liveT.text }}>SnapWrap</Link> · Photo Booth Platform
                 </p>

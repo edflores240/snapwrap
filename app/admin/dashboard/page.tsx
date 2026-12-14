@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '../layout';
@@ -84,13 +83,6 @@ export default function AdminDashboard() {
                         {profile?.business_name ? `Welcome, ${profile.business_name}` : 'Overview'}
                     </h1>
                     <p className="text-neutral-500 font-medium">Monitoring your photo booth ecosystem.</p>
-                </div>
-                <div className="flex items-center gap-3">
-                    <Link href="/booth">
-                        <Button variant="ghost" className="rounded-full px-6 font-semibold border-[#ECE8DF] text-[#2A2724] hover:bg-[#ECE8DF]/40 inline-flex items-center whitespace-nowrap">
-                            Launch Booth <ArrowUpRight size={16} className="ml-2" />
-                        </Button>
-                    </Link>
                 </div>
             </div>
 

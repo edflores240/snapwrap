@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import type { ServicePackage } from '@/lib/auth';
 import type { ThemeColors } from '@/lib/color-utils';
 import MonthCalendar from '@/components/booking/MonthCalendar';
+import MessageButtons from '@/components/booking/MessageButtons';
+import type { MessageLinks } from '@/lib/message-links';
 import {
     addDays, bookingErrorMessage, formatLongDate, normalizeBookingSettings, parseYmd, ymd,
     type BookingSettings,
@@ -22,13 +24,14 @@ interface Props {
     t: ThemeColors;
     services: ServicePackage[];
     initialServiceId: string | null;
+    messages: MessageLinks;
 }
 
 type Step = 'service' | 'date' | 'details' | 'done';
 
 const EVENT_TYPES = ['Wedding', 'Birthday', 'Corporate', 'Graduation', 'Party', 'Other'];
 
-export default function BookingFlow({ username, name, logoUrl, accent, accentContrast, t, services, initialServiceId }: Props) {
+export default function BookingFlow({ username, name, logoUrl, accent, accentContrast, t, services, initialServiceId, messages }: Props) {
     const [cfg, setCfg] = useState<BookingSettings | null>(null);
     const [cfgState, setCfgState] = useState<'loading' | 'ready' | 'closed'>('loading');
     const [unavailable, setUnavailable] = useState<Set<string>>(new Set());
@@ -334,6 +337,13 @@ export default function BookingFlow({ username, name, logoUrl, accent, accentCon
                             </div>
                         )}
                     </>
+                )}
+
+                {cfgState !== 'loading' && (messages.messenger || messages.instagram) && (
+                    <div className="mt-8 flex flex-col items-center gap-3">
+                        <p className="text-sm" style={{ color: t.muted }}>Have a question? Message {name}</p>
+                        <MessageButtons links={messages} accent={accent} accentContrast={accentContrast} className="justify-center" />
+                    </div>
                 )}
             </main>
         </div>

@@ -4,6 +4,9 @@ import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CalendarPlus, Check, Clock, Loader2, MapPin, Users, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { migrateToCustomLinks } from '@/lib/auth';
+import { messageLinks, type MessageLinks } from '@/lib/message-links';
+import MessageButtons from '@/components/booking/MessageButtons';
 import { ThemeScript, useSwTheme } from '@/lib/sw-theme';
 import { buildIcs, downloadIcs, formatLongDate, formatTime, STATUS_LABEL, type BookingStatus } from '@/lib/booking';
 
@@ -38,6 +41,16 @@ export default function BookingStatusPage({ params }: { params: Promise<{ token:
     const [state, setState] = useState<'loading' | 'ok' | 'missing'>('loading');
     const [confirming, setConfirming] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [messages, setMessages] = useState<MessageLinks>({});
+
+    useEffect(() => {
+        if (!b?.username) return;
+        let alive = true;
+        supabase.from('profiles').select('social_links, custom_links').eq('username', b.username).maybeSingle().then(({ data }) => {
+            if (alive && data) setMessages(messageLinks(migrateToCustomLinks(data.social_links ?? {}, Array.isArray(data.custom_links) ? data.custom_links : [])));
+        });
+        return () => { alive = false; };
+    }, [b?.username]);
 
     useEffect(() => {
         let alive = true;
@@ -123,6 +136,7 @@ export default function BookingStatusPage({ params }: { params: Promise<{ token:
                                     </div>
                                 </div>
                             )}
+                            <MessageButtons links={messages} accent="var(--sw-primary)" accentContrast="var(--sw-primary-ink)" className="justify-center" />
                             <Link href={`/u/${b.username}`} className="text-center text-sm py-2" style={{ color: 'var(--sw-muted)' }}>View {b.business_name}</Link>
                         </div>
                     </div>

@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { deriveTheme, getContrastColor } from '@/lib/color-utils';
-import type { ServicePackage } from '@/lib/auth';
+import { migrateToCustomLinks, type ServicePackage } from '@/lib/auth';
+import { messageLinks } from '@/lib/message-links';
 import BookingFlow from './BookingFlow';
 
 const supabase = createClient(
@@ -26,7 +27,7 @@ export default async function BookPage({ params, searchParams }: Props) {
     const sp = await searchParams;
     const { data: profile } = await supabase
         .from('profiles')
-        .select('username, business_name, logo_url, accent_color, dark_mode, custom_colors, services')
+        .select('username, business_name, logo_url, accent_color, dark_mode, custom_colors, services, social_links, custom_links')
         .eq('username', username)
         .single();
     if (!profile) notFound();
@@ -45,6 +46,7 @@ export default async function BookPage({ params, searchParams }: Props) {
             accentContrast={getContrastColor(accent)}
             t={t}
             services={services}
+            messages={messageLinks(migrateToCustomLinks(profile.social_links ?? {}, Array.isArray(profile.custom_links) ? profile.custom_links : []))}
             initialServiceId={sp.service ?? null}
         />
     );

@@ -298,7 +298,7 @@ export default function ProfilePage() {
                 <div className="flex items-center justify-between">
                     <div>
                         <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Contact Links</h2>
-                        <p className="text-xs text-neutral-400 mt-1">Shown on your profile's contact section — add, reorder, delete</p>
+                        <p className="text-xs text-neutral-400 mt-1">Shown on your profile's contact section — add, reorder, delete. A Facebook or Instagram link also adds a message button to your page.</p>
                     </div>
                     <button onClick={addLink}
                         className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2A2724] text-white text-xs font-bold hover:bg-[#3D3935] transition-all">
