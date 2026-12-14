@@ -27,6 +27,7 @@
 .hint { margin: 2px 0 16px; font-size: 12.5px; color: var(--sw-muted); }
 .note { margin: 8px 0; font-size: 12px; color: var(--sw-muted); }
 .note a { text-decoration: underline; }
+.err { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #dc2626; background: rgb(239 68 68 / .12); }
 .label { display: block; margin: 0 0 8px; font-size: 12px; font-weight: 700; }
 
 .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -69,10 +70,18 @@
 .switch[aria-checked='true']::after { transform: translateX(16px); background: var(--sw-primary-ink); }
 .rowBody { padding: 4px 12px 12px; }
 .layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.layouts[data-cols='2'] { grid-template-columns: repeat(2, 1fr); }
 .layouts button { padding: 8px; border: 1.5px solid var(--sw-line); border-radius: 10px; font-size: 11px; font-weight: 600; }
 .layouts button[aria-pressed='true'] { border-color: var(--sw-ink); box-shadow: 0 0 0 1px var(--sw-ink); }
 .mini { display: grid; gap: 3px; height: 40px; margin-bottom: 6px; }
 .mini u { border-radius: 3px; background: var(--sw-line2); }
+.miniNav { align-content: start; border: 1px solid var(--sw-line); border-radius: 6px; overflow: hidden; background: var(--sw-bg); }
+.miniNavBar { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 4px 5px; }
+.miniNavBar i { width: 14px; height: 4px; border-radius: 99px; background: currentColor; opacity: .75; }
+.miniNavBar b { width: 10px; height: 5px; border-radius: 99px; background: currentColor; }
+.miniNav[data-kind='bar'] .miniNavBar { background: var(--sw-surface2); border-bottom: 1.5px solid var(--sw-ink); }
+.miniNav[data-kind='pill'] .miniNavBar { margin: 4px 4px 0; padding: 3px 5px; border-radius: 99px; border: 1.5px solid var(--sw-ink); background: var(--sw-surface2); }
+.miniNav[data-kind='accent'] .miniNavBar { background: var(--sw-primary); color: var(--sw-primary-ink); }
 
 .logoRow { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
 .logoBox { display: grid; place-items: center; width: 68px; height: 68px; flex: none; overflow: hidden; border: 1px solid var(--sw-line); border-radius: 16px; background: var(--sw-bg); }

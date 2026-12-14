@@ -28,6 +28,10 @@ export default function ProfileView({ data, appearance }: { data: PageData; appe
             if (typeof m.focus === 'string') {
                 // wait a frame so the new layout is in place
                 requestAnimationFrame(() => {
+                    if (m.focus === 'nav') {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        return;
+                    }
                     const el = document.getElementById(m.focus);
                     if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'smooth' });
                 });
@@ -61,17 +65,22 @@ export default function ProfileView({ data, appearance }: { data: PageData; appe
     // Only link to sections that will actually show something
     const filled: Record<string, boolean> = { gallery: page.portfolio.some((p) => p.thumbnail), packages: page.services.length > 0, reviews: true, contact: true };
     const navLinks = look.order.filter((id) => filled[id] && !look.hidden.has(id)).map((id) => SECTIONS.find((x) => x.id === id)!);
+    const navTheme = look.layouts.nav;
+    const navWrapClass = navTheme === 'pill' ? `${s.wrap} ${s.navPillOuter}` : navTheme === 'bar' ? s.navBar : navTheme === 'accent' ? s.navAccent : s.navClean;
+    const navBarClass = navTheme === 'pill' ? `${s.nav} ${s.navPill}` : navTheme === 'bar' ? `${s.wrap} ${s.nav} ${s.navCentered}` : `${s.wrap} ${s.nav}`;
 
     return (
         <div className={`${s.page} ${theme.texture === 'none' ? '' : s[theme.texture]} ${theme.italic ? s.italic : ''}`} style={vars}>
             {!look.hidden.has('nav') && (
-                <nav className={`${s.wrap} ${s.nav}`} aria-label={page.name}>
-                    <a href="#top" className={s.brand}><BrandMark name={page.name} logoUrl={page.logoUrl} /><span>{page.name}</span></a>
-                    <div className={s.navLinks}>{navLinks.map((l) => <a key={l.id} href={`#${l.id}`}>{l.label}</a>)}</div>
-                    {bookingOpen
-                        ? <Link href={`/u/${page.username}/book`} className={s.btn}>Book</Link>
-                        : <a href="#contact" className={s.btn}>Contact</a>}
-                </nav>
+                <header id="nav" className={navWrapClass}>
+                    <nav className={navBarClass} aria-label={page.name}>
+                        <a href="#top" className={s.brand}><BrandMark name={page.name} logoUrl={page.logoUrl} /><span>{page.name}</span></a>
+                        <div className={s.navLinks}>{navLinks.map((l) => <a key={l.id} href={`#${l.id}`}>{l.label}</a>)}</div>
+                        {bookingOpen
+                            ? <Link href={`/u/${page.username}/book`} className={s.btn}>Book</Link>
+                            : !look.hidden.has('contact') && <a href="#contact" className={s.btn}>Contact</a>}
+                    </nav>
+                </header>
             )}
 
             <main id="top">

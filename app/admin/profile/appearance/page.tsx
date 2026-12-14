@@ -43,6 +43,7 @@ const LINK_TYPES: { id: CustomLinkIcon; label: string; placeholder: string }[] =
 
 const COLOR_FIELDS: { key: keyof ThemePalette; label: string }[] = [
     { key: 'bg', label: 'Background' },
+    { key: 'surface', label: 'Bar & surfaces' },
     { key: 'card', label: 'Cards' },
     { key: 'text', label: 'Text' },
     { key: 'muted', label: 'Secondary text' },
@@ -87,12 +88,12 @@ export default function AppearanceEditorPage() {
     const [draft, setDraft] = useState<Draft | null>(() => (profile ? fromProfile(profile) : null));
     const [loadedFrom, setLoadedFrom] = useState(profile);
     const [tab, setTab] = useState<Tab>('theme');
-    const [open, setOpen] = useState<SectionId | null>('hero');
+    const [open, setOpen] = useState<'nav' | SectionId | null>('nav');
     const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [uploading, setUploading] = useState(false);
-    const [hexText, setHexText] = useState('');
+    const [hexText, setHexText] = useState<string | null>(null);
     const [drag, setDrag] = useState<{ from: SectionId; over: SectionId } | null>(null);
     const [stage, setStage] = useState({ w: 0, h: 0 });
     const frame = useRef<HTMLIFrameElement>(null);
@@ -157,9 +158,9 @@ export default function AppearanceEditorPage() {
     const look = resolveAppearance(appearanceToProfile(draft));
 
     // A new theme brings its own colors and layouts; what is shown and in what order stays
-    const pickTheme = (theme: Theme) => { setHexText(''); update({ theme, ownAccent: null, overrides: {}, layouts: { ...theme.layouts } }); };
+    const pickTheme = (theme: Theme) => { setHexText(null); update({ theme, ownAccent: null, overrides: {}, layouts: { ...theme.layouts } }); };
 
-    const show = (id: SectionId, value: boolean) => {
+    const show = (id: 'nav' | SectionId, value: boolean) => {
         const hidden = new Set(draft.hidden);
         if (value) hidden.delete(id); else hidden.add(id);
         focus.current = id;
@@ -173,7 +174,7 @@ export default function AppearanceEditorPage() {
         update({ order });
     };
 
-    const expand = (id: SectionId) => {
+    const expand = (id: 'nav' | SectionId) => {
         setOpen((o) => (o === id ? null : id));
         focus.current = id;
         send();
@@ -200,18 +201,44 @@ export default function AppearanceEditorPage() {
         setSaving(true);
         setError('');
         const { error: err } = await supabase.from('profiles')
-            .update({ ...appearanceToProfile(draft), logo_url: draft.logoUrl, custom_links: draft.links })
+            .update({ ...appearanceToProfile(draft), logo_url: draft.logoUrl, custom_links: draft.links, social_links: {} })
             .eq('id', profile.id);
         if (err) setError('Could not publish. Check your connection and try again.');
         else await refreshProfile();
         setSaving(false);
     };
 
+    const layoutOptions = (layoutKey: LayoutKey) => {
+        const options = LAYOUTS[layoutKey];
+        return (
+            <div className={s.layouts} data-cols={options.length % 2 === 0 ? 2 : 3}>
+                {options.map((option) => {
+                    const mini = MINI[option.id];
+                    return (
+                        <button key={option.id} type="button" aria-pressed={draft.layouts[layoutKey] === option.id}
+                            onClick={() => { focus.current = layoutKey; update({ layouts: { ...draft.layouts, [layoutKey]: option.id } }); }}>
+                            {layoutKey === 'nav' ? (
+                                <span className={`${s.mini} ${s.miniNav}`} data-kind={option.id}>
+                                    <span className={s.miniNavBar}><i /><b /></span>
+                                </span>
+                            ) : (
+                                <span className={s.mini} style={mini.style}>
+                                    {Array.from({ length: mini.blocks }, (_, b) => <u key={b} style={b === 0 ? mini.first : undefined} />)}
+                                </span>
+                            )}
+                            {option.label}
+                        </button>
+                    );
+                })}
+            </div>
+        );
+    };
+
     const phone = device === 'phone';
     const width = phone ? 390 : 1200;
     const border = phone ? 16 : 0;
-    const scale = stage.w ? Math.min(1, (stage.w - border) / width) : 1;
-    const height = stage.h ? (stage.h - border) / scale : 700;
+    const scale = stage.w ? Math.max(0.1, Math.min(1, (stage.w - border) / width)) : 1;
+    const height = stage.h ? Math.max(120, (stage.h - border) / scale) : 700;
 
     return (
         <div className={s.root} ref={rootRef}>
@@ -227,7 +254,7 @@ export default function AppearanceEditorPage() {
                         <button type="button" aria-pressed={!phone} onClick={() => setDevice('desktop')}><Monitor size={14} /><span>Desktop</span></button>
                         <button type="button" aria-pressed={phone} onClick={() => setDevice('phone')}><Smartphone size={14} /><span>Phone</span></button>
                     </div>
-                    {dirty && <button type="button" className={s.discard} onClick={() => { setHexText(''); setError(''); setDraft(fromProfile(profile)); }}>Undo all</button>}
+                    {dirty && <button type="button" className={s.discard} onClick={() => { setHexText(null); setError(''); setDraft(fromProfile(profile)); }}>Undo all</button>}
                     <button type="button" className={s.publish} onClick={publish} disabled={!dirty || saving}>
                         {saving ? <Loader2 size={13} className="animate-spin" /> : !dirty ? <Check size={13} /> : null}
                         {saving ? 'Publishing' : dirty ? 'Publish' : 'Published'}
@@ -241,6 +268,7 @@ export default function AppearanceEditorPage() {
                 </div>
 
                 <div className={s.panel} role="tabpanel">
+                    {error && <p className={s.err} role="alert">{error}</p>}
                     {tab === 'theme' && (
                         <>
                             <h2>Pick a theme</h2>
@@ -266,20 +294,20 @@ export default function AppearanceEditorPage() {
                             <span className={s.label}>Accent</span>
                             <div className={s.colors}>
                                 <button type="button" aria-label="Theme color" title="Theme color" aria-pressed={!draft.ownAccent}
-                                    style={{ background: draft.theme.accent }} onClick={() => { setHexText(''); update({ ownAccent: null }); }} />
+                                    style={{ background: draft.theme.accent }} onClick={() => { setHexText(null); update({ ownAccent: null }); }} />
                                 {ACCENT_CHOICES.filter((c) => c !== draft.theme.accent).map((c) => (
                                     <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={draft.ownAccent === c}
-                                        style={{ background: c }} onClick={() => { setHexText(''); update({ ownAccent: c }); }} />
+                                        style={{ background: c }} onClick={() => { setHexText(null); update({ ownAccent: c }); }} />
                                 ))}
                             </div>
                             <div className={s.hexRow}>
-                                <Picker value={look.accent} label="Choose any accent color" onChange={(v) => { setHexText(''); update({ ownAccent: v.toLowerCase() }); }} />
-                                <input className={s.input} value={hexText || look.accent} aria-label="Accent hex code" spellCheck={false} maxLength={7}
+                                <Picker value={look.accent} label="Choose any accent color" onChange={(v) => { setHexText(null); update({ ownAccent: v.toLowerCase() }); }} />
+                                <input className={s.input} value={hexText ?? look.accent} aria-label="Accent hex code" spellCheck={false} maxLength={7}
                                     onChange={(e) => {
                                         setHexText(e.target.value);
                                         if (/^#[0-9a-f]{6}$/i.test(e.target.value)) update({ ownAccent: e.target.value.toLowerCase() });
                                     }}
-                                    onBlur={() => setHexText('')} />
+                                    onBlur={() => setHexText(null)} />
                             </div>
                             {look.accentText !== look.accent && (
                                 <p className={s.note}>This accent is hard to read on this background, so highlighted words use the text color. Buttons still use it.</p>
@@ -311,14 +339,11 @@ export default function AppearanceEditorPage() {
                             <div className={s.rows}>
                                 <div className={s.row} data-hidden={draft.hidden.has('nav')}>
                                     <div className={s.rowHead}>
-                                        <span className={s.name} style={{ paddingLeft: 24, display: 'flex', alignItems: 'center' }}>Top bar</span>
+                                        <button type="button" className={s.name} style={{ paddingLeft: 24 }} aria-expanded={open === 'nav'} onClick={() => expand('nav')}>Top bar</button>
                                         <button type="button" role="switch" className={s.switch} aria-label="Show top bar" aria-checked={!draft.hidden.has('nav')}
-                                            onClick={() => {
-                                                const hidden = new Set(draft.hidden);
-                                                if (hidden.has('nav')) hidden.delete('nav'); else hidden.add('nav');
-                                                update({ hidden });
-                                            }} />
+                                            onClick={() => show('nav', draft.hidden.has('nav'))} />
                                     </div>
+                                    {open === 'nav' && <div className={s.rowBody}>{layoutOptions('nav')}</div>}
                                 </div>
                                 {draft.order.map((id, i) => {
                                     const section = SECTIONS.find((x) => x.id === id)!;
@@ -339,22 +364,7 @@ export default function AppearanceEditorPage() {
                                             </div>
                                             {open === id && (
                                                 <div className={s.rowBody}>
-                                                    {layoutKey && (
-                                                        <div className={s.layouts}>
-                                                            {LAYOUTS[layoutKey].map((option) => {
-                                                                const mini = MINI[option.id];
-                                                                return (
-                                                                    <button key={option.id} type="button" aria-pressed={draft.layouts[layoutKey] === option.id}
-                                                                        onClick={() => { focus.current = id; update({ layouts: { ...draft.layouts, [layoutKey]: option.id } }); }}>
-                                                                        <span className={s.mini} style={mini.style}>
-                                                                            {Array.from({ length: mini.blocks }, (_, b) => <u key={b} style={b === 0 ? mini.first : undefined} />)}
-                                                                        </span>
-                                                                        {option.label}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    )}
+                                                    {layoutKey && layoutOptions(layoutKey)}
                                                     {id === 'gallery' && <p className={s.note}>Shows photos from your public events. It stays hidden until you have some.</p>}
                                                     {id === 'packages' && <p className={s.note}>Edit packages and prices in <Link href="/admin/profile">Profile</Link>.</p>}
                                                     {id === 'reviews' && <p className={s.note}>Manage reviews in <Link href="/admin/profile">Profile</Link>.</p>}
