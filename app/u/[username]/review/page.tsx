@@ -2,8 +2,7 @@ import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { Camera } from 'lucide-react';
 import Link from 'next/link';
-import { deriveTheme } from '@/lib/color-utils';
-import { getContrastColor } from '@/lib/color-utils';
+import { resolveAppearance } from '@/lib/themes';
 import ReviewForm from './ReviewForm';
 
 const supabase = createClient(
@@ -26,16 +25,16 @@ export default async function ReviewPage({ params }: Props) {
     const { username } = await params;
     const { data: profile } = await supabase
         .from('profiles')
-        .select('id, username, business_name, accent_color, dark_mode')
+        .select('id, username, business_name, accent_color, dark_mode, custom_colors, section_styles')
         .eq('username', username)
         .single();
 
     if (!profile) notFound();
 
-    const accent = profile.accent_color || '#171717';
-    const darkMode = profile.dark_mode ?? false;
-    const t = deriveTheme(accent, darkMode);
-    const accentContrast = getContrastColor(accent);
+    const look = resolveAppearance(profile);
+    const accent = look.accent;
+    const t = look.colors;
+    const accentContrast = look.accentInk;
     const name = profile.business_name || profile.username;
 
     return (

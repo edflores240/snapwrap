@@ -1,220 +1,89 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import type { ServicePackage, SocialLinks, Testimonial, CustomLink } from '@/lib/auth';
-import type { ThemeColors } from '@/lib/color-utils';
-import { getContrastColor, deriveTheme } from '@/lib/color-utils';
-import { Inter, Playfair_Display, Space_Grotesk } from 'next/font/google';
-import NavbarSection from './sections/NavbarSection';
+import { useEffect, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
-import HeroSection from './sections/HeroSection';
-import StatsSection from './sections/StatsSection';
-import PortfolioSection from './sections/PortfolioSection';
-import TestimonialsSection from './sections/TestimonialsSection';
-import HowItWorksSection from './sections/HowItWorksSection';
-import ServicesSection from './sections/ServicesSection';
-import BookNowButton from './BookNowButton';
+import { supabase } from '@/lib/supabase';
 import { messageLinks } from '@/lib/message-links';
-import ContactSection from './sections/ContactSection';
+import { resolveAppearance, SECTIONS, type AppearanceInput } from '@/lib/themes';
+import BookNowButton from './BookNowButton';
+import { BrandMark, SECTION_COMPONENTS, type PageData } from './PageSections';
+import { BODY_FONT, DISPLAY_FONTS } from './fonts';
+import s from './profile.module.css';
 
-const inter = Inter({ subsets: ['latin'] });
-const playfair = Playfair_Display({ subsets: ['latin'] });
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'] });
+export default function ProfileView({ data, appearance }: { data: PageData; appearance: AppearanceInput }) {
+    // Live state: the appearance editor previews unsaved changes by posting them here
+    const [live, setLive] = useState({ appearance, logoUrl: data.logoUrl, customLinks: data.customLinks });
+    const [bookingOpen, setBookingOpen] = useState(false);
 
-export interface PortfolioItem {
-    id: string;
-    name: string;
-    slug: string;
-    date: string;
-    thumbnail: string | null;
-}
-
-export interface SectionStyles {
-    navbar?: string; hero?: string; hero_bg?: string; portfolio?: string;
-    services?: string; testimonials?: string; contact?: string;
-    stats?: string; how_it_works?: string;
-    hide_navbar?: string; hide_hero?: string; hide_stats?: string;
-    hide_portfolio?: string; hide_testimonials?: string; hide_how_it_works?: string;
-    hide_services?: string; hide_contact?: string;
-}
-
-export interface ProfileViewProps {
-    name: string;
-    username: string;
-    bio: string | null;
-    location: string | null;
-    website: string | null;
-    logo_url: string | null;
-    services: ServicePackage[];
-    testimonials: Testimonial[];
-    social: SocialLinks;
-    customLinks: CustomLink[];
-    portfolioItems: PortfolioItem[];
-    accent: string;
-    t: ThemeColors;
-    layout: 'classic' | 'bold' | 'sidebar';
-    sectionStyles: SectionStyles;
-    fontClass: string;
-    headingFontClass: string;
-}
-
-export default function ProfileView(props: ProfileViewProps) {
-    const {
-        name, username, bio, location, website,
-        services, testimonials, social, customLinks, portfolioItems,
-    } = props;
-
-    // Live state — overridden by postMessage from the appearance editor
-    const [liveAccent, setLiveAccent] = useState(props.accent);
-    const [liveT, setLiveT] = useState<ThemeColors>(props.t);
-    const [liveDarkMode, setLiveDarkMode] = useState(false);
-    const [liveLayout, setLiveLayout] = useState(props.layout);
-    const [liveSectionStyles, setLiveSectionStyles] = useState(props.sectionStyles);
-    const [liveLogo, setLiveLogo] = useState(props.logo_url);
-    const [liveCustomLinks, setLiveCustomLinks] = useState(props.customLinks);
-
-    // Font classes derived from live dark mode
-    const liveFontClass = liveDarkMode ? spaceGrotesk.className : inter.className;
-    const liveHeadingFontClass = liveDarkMode ? spaceGrotesk.className : playfair.className;
-
-    // Listen for postMessage from the appearance editor iframe parent
     useEffect(() => {
-        const handleMessage = (event: MessageEvent) => {
-            if (event.data?.type !== 'SNAPWRAP_PREVIEW') return;
-            const { accent: a, darkMode: dm, layout: l, overrides, sectionStyles: ss, logo_url: lu, customLinks: cl } = event.data;
-            const newT = deriveTheme(a, dm, Object.keys(overrides ?? {}).length ? overrides : undefined);
-            setLiveAccent(a);
-            setLiveDarkMode(dm);
-            setLiveT(newT);
-            setLiveLayout(l);
-            setLiveSectionStyles(ss ?? {});
-            if (lu !== undefined) setLiveLogo(lu);
-            if (cl !== undefined) setLiveCustomLinks(cl);
+        const onMessage = (event: MessageEvent) => {
+            if (event.origin !== window.location.origin) return;
+            const m = event.data;
+            if (m?.type !== 'SNAPWRAP_PREVIEW') return;
+            setLive((prev) => ({
+                appearance: m.appearance ?? prev.appearance,
+                logoUrl: m.logo_url !== undefined ? m.logo_url : prev.logoUrl,
+                customLinks: Array.isArray(m.customLinks) ? m.customLinks : prev.customLinks,
+            }));
+            if (typeof m.focus === 'string') {
+                // wait a frame so the new layout is in place
+                requestAnimationFrame(() => {
+                    const el = document.getElementById(m.focus);
+                    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'smooth' });
+                });
+            }
         };
-        window.addEventListener('message', handleMessage);
-        return () => window.removeEventListener('message', handleMessage);
+        window.addEventListener('message', onMessage);
+        if (window.parent !== window) window.parent.postMessage({ type: 'SNAPWRAP_PREVIEW_READY' }, window.location.origin);
+        return () => window.removeEventListener('message', onMessage);
     }, []);
 
-    const accentContrast = getContrastColor(liveAccent);
-    const filled = portfolioItems.filter(p => p.thumbnail);
+    useEffect(() => {
+        let alive = true;
+        supabase.rpc('booking_public_config', { p_username: data.username }).then(({ data: cfg, error }) => {
+            if (alive && !error && (cfg as { enabled?: boolean } | null)?.enabled === true) setBookingOpen(true);
+        });
+        return () => { alive = false; };
+    }, [data.username]);
 
-    // Derived stats
-    const avgRating = testimonials.length > 0
-        ? parseFloat((testimonials.reduce((s, t) => s + (t.rating ?? 5), 0) / testimonials.length).toFixed(1))
-        : 5.0;
+    const look = resolveAppearance(live.appearance);
+    const { theme, colors } = look;
+    const page = { ...data, logoUrl: live.logoUrl, customLinks: live.customLinks };
 
-    const navbarVariant = liveSectionStyles.navbar ?? 'minimal';
-    const heroVariant = liveSectionStyles.hero ?? liveLayout;
-    const heroBg = liveSectionStyles.hero_bg;
-    const portfolioVariant = liveSectionStyles.portfolio ?? 'carousel';
-    const servicesVariant = liveSectionStyles.services ?? 'cards';
-    const testimonialsVariant = liveSectionStyles.testimonials ?? 'grid';
-    const contactVariant = liveSectionStyles.contact ?? 'centered';
-    const statsVariant = (liveSectionStyles.stats ?? 'bar') as 'bar' | 'cards' | 'minimal';
-    const howItWorksVariant = (liveSectionStyles.how_it_works ?? 'steps') as 'steps' | 'timeline' | 'numbered';
-    const navbarHidden      = liveSectionStyles.hide_navbar      === 'true';
-    const heroHidden        = liveSectionStyles.hide_hero        === 'true';
-    const statsHidden       = liveSectionStyles.hide_stats       === 'true';
-    const portfolioHidden   = liveSectionStyles.hide_portfolio   === 'true';
-    const testimonialsHidden= liveSectionStyles.hide_testimonials=== 'true';
-    const howItWorksHidden  = liveSectionStyles.hide_how_it_works=== 'true';
-    const servicesHidden    = liveSectionStyles.hide_services    === 'true';
-    const contactHidden     = liveSectionStyles.hide_contact     === 'true';
+    const vars = {
+        '--bg': colors.bg, '--surface': colors.surface, '--card': colors.card, '--ink': colors.text, '--muted': colors.muted, '--line': colors.border,
+        '--accent': look.accent, '--accent-ink': look.accentInk, '--accent-text': look.accentText,
+        '--display': DISPLAY_FONTS[theme.font], '--body': BODY_FONT, '--weight': theme.weight, '--tracking': theme.tracking,
+        '--r-card': theme.radius.card, '--r-btn': theme.radius.button, '--r-frame': theme.radius.frame,
+        '--art1': theme.art[0], '--art2': theme.art[1],
+    } as CSSProperties;
+
+    // Only link to sections that will actually show something
+    const filled: Record<string, boolean> = { gallery: page.portfolio.some((p) => p.thumbnail), packages: page.services.length > 0, reviews: true, contact: true };
+    const navLinks = look.order.filter((id) => filled[id] && !look.hidden.has(id)).map((id) => SECTIONS.find((x) => x.id === id)!);
 
     return (
-        <div className={`min-h-screen antialiased ${liveFontClass}`} style={{ backgroundColor: liveT.bg, color: liveT.text }}>
-
-            {!navbarHidden && (
-                <NavbarSection
-                    name={name} username={username} website={website} logo_url={liveLogo}
-                    location={location} customLinks={liveCustomLinks}
-                    accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                    headingFontClass={liveHeadingFontClass} variant={navbarVariant}
-                />
+        <div className={`${s.page} ${theme.texture === 'none' ? '' : s[theme.texture]} ${theme.italic ? s.italic : ''}`} style={vars}>
+            {!look.hidden.has('nav') && (
+                <nav className={`${s.wrap} ${s.nav}`} aria-label={page.name}>
+                    <a href="#top" className={s.brand}><BrandMark name={page.name} logoUrl={page.logoUrl} /><span>{page.name}</span></a>
+                    <div className={s.navLinks}>{navLinks.map((l) => <a key={l.id} href={`#${l.id}`}>{l.label}</a>)}</div>
+                    {bookingOpen
+                        ? <Link href={`/u/${page.username}/book`} className={s.btn}>Book</Link>
+                        : <a href="#contact" className={s.btn}>Contact</a>}
+                </nav>
             )}
 
-            {/* Ghost nav is fixed — push content down so hero isn't hidden under it */}
-            {!navbarHidden && navbarVariant === 'ghost' && <div className="h-16" />}
+            <main id="top">
+                {look.order.filter((id) => !look.hidden.has(id)).map((id) => {
+                    const Section = SECTION_COMPONENTS[id];
+                    return <Section key={id} data={page} layouts={look.layouts} bookingOpen={bookingOpen} />;
+                })}
+            </main>
 
-            {!heroHidden && (
-                <HeroSection
-                    name={name} bio={bio} location={location} website={website}
-                    logo_url={liveLogo} social={social} customLinks={liveCustomLinks}
-                    accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                    headingFontClass={liveHeadingFontClass} fontClass={liveFontClass}
-                    variant={heroVariant} heroBg={heroBg}
-                />
-            )}
+            <BookNowButton username={page.username} accent={look.accent} accentContrast={look.accentInk} messages={messageLinks(page.customLinks)} enabled={bookingOpen} />
 
-            {!statsHidden && (
-                <StatsSection
-                    accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                    headingFontClass={liveHeadingFontClass}
-                    eventCount={portfolioItems.length}
-                    reviewCount={testimonials.length}
-                    avgRating={avgRating}
-                    variant={statsVariant}
-                />
-            )}
-
-            {!portfolioHidden && (
-                <div id="portfolio">
-                    <PortfolioSection
-                        items={filled}
-                        accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                        headingFontClass={liveHeadingFontClass}
-                        variant={portfolioVariant}
-                    />
-                </div>
-            )}
-
-            {!testimonialsHidden && (
-                <div id="testimonials">
-                    <TestimonialsSection
-                        testimonials={testimonials}
-                        accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                        headingFontClass={liveHeadingFontClass}
-                        variant={testimonialsVariant}
-                        username={username}
-                    />
-                </div>
-            )}
-
-            {!howItWorksHidden && (
-                <HowItWorksSection
-                    accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                    headingFontClass={liveHeadingFontClass}
-                    variant={howItWorksVariant}
-                />
-            )}
-
-            {!servicesHidden && (
-                <div id="services">
-                    <ServicesSection
-                        services={services}
-                        accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                        headingFontClass={liveHeadingFontClass}
-                        variant={servicesVariant}
-                    />
-                </div>
-            )}
-
-            {!contactHidden && (
-                <ContactSection
-                    name={name} website={website} social={social} customLinks={liveCustomLinks}
-                    accent={liveAccent} accentContrast={accentContrast} t={liveT}
-                    headingFontClass={liveHeadingFontClass} fontClass={liveFontClass}
-                    variant={contactVariant}
-                />
-            )}
-
-            <BookNowButton username={username} accent={liveAccent} accentContrast={accentContrast} messages={messageLinks(liveCustomLinks)} />
-
-            <footer className="pt-8 pb-32 sm:pb-8 px-4 text-center border-t transition-colors duration-300" style={{ borderColor: liveT.border }}>
-                <p className="text-xs" style={{ color: liveT.muted }}>
-                    Powered by <Link href="/" className="font-bold hover:underline" style={{ color: liveT.text }}>SnapWrap</Link> · Photo Booth Platform
-                </p>
-            </footer>
+            <footer className={s.footer}>Powered by <Link href="/">SnapWrap</Link> · Photo booth platform</footer>
         </div>
     );
 }

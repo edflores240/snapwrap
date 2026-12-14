@@ -349,7 +349,9 @@ export default function ProfilePage() {
                     className="shrink-0 flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-[#2A2724] text-white font-bold text-sm hover:bg-[#3D3935] transition-all shadow-sm">
                     Open Live Editor <ExternalLink size={16} />
                 </Link>
-            </Card>er            {/* Service Packages */}
+            </Card>
+
+            {/* Service Packages */}
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
                     <div>

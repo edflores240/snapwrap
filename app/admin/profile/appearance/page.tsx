@@ -1,554 +1,435 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
-import { useAdmin } from '../../layout';
-import { ArrowLeft, Loader2, Check, Smartphone, Monitor, ChevronDown, ChevronUp, RotateCcw, Camera, Plus, Trash2, Globe, Mail, Phone, Link as LinkIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { deriveTheme } from '@/lib/color-utils';
-import type { CustomLink, CustomLinkIcon } from '@/lib/auth';
-import { migrateToCustomLinks } from '@/lib/auth';
-import { InstagramIcon, FacebookIcon, TwitterIcon, YoutubeIcon, LinkedinIcon, TiktokIcon } from '@/components/SocialIcons';
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, GripVertical, LayoutGrid, Loader2, Monitor, Palette, Rows3, Smartphone, SwatchBook, Trash2 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { migrateToCustomLinks, type CustomLink, type CustomLinkIcon } from '@/lib/auth';
+import { messageLinks } from '@/lib/message-links';
+import {
+    ACCENT_CHOICES, LAYOUTS, SECTIONS, THEMES, appearanceToProfile, resolveAppearance,
+    type Appearance, type LayoutKey, type Palette as ThemePalette, type SectionId, type Theme,
+} from '@/lib/themes';
+import { DISPLAY_FONTS } from '@/app/u/[username]/fonts';
+import { useAdmin } from '../../layout';
+import s from './editor.module.css';
 
-const ACCENT_PRESETS = [
-    { hex: '#171717', label: 'Ink' },
-    { hex: '#E8553E', label: 'Coral' },
-    { hex: '#F59E0B', label: 'Amber' },
-    { hex: '#10B981', label: 'Emerald' },
-    { hex: '#3B82F6', label: 'Blue' },
-    { hex: '#8B5CF6', label: 'Violet' },
-    { hex: '#EC4899', label: 'Pink' },
-    { hex: '#0EA5E9', label: 'Sky' },
-];
-
-const HERO_BG_PRESETS = [
-    { id: 'none',              label: 'None',       preview: 'bg-neutral-100' },
-    { id: 'gradient-warm',     label: 'Warm',       preview: 'bg-gradient-to-br from-amber-200 via-red-200 to-pink-200' },
-    { id: 'gradient-aurora',   label: 'Aurora',     preview: 'bg-gradient-to-br from-emerald-200 via-teal-200 to-violet-200' },
-    { id: 'gradient-midnight', label: 'Midnight',   preview: 'bg-gradient-to-br from-indigo-900 via-slate-900 to-black' },
-    { id: 'gradient-sunset',   label: 'Sunset',     preview: 'bg-gradient-to-br from-orange-300 via-pink-300 to-rose-300' },
-    { id: 'mesh',              label: 'Mesh',       preview: 'bg-gradient-to-br from-violet-200 via-pink-100 to-emerald-200' },
-    { id: 'particles',         label: 'Particles',  preview: 'bg-neutral-800' },
-    { id: 'geometric',         label: 'Geometric',  preview: 'bg-neutral-200' },
-    { id: 'noise',             label: 'Noise',      preview: 'bg-neutral-300' },
-];
-
-const ICON_OPTIONS: { id: CustomLinkIcon; label: string; el: React.ReactNode }[] = [
-    { id: 'instagram', label: 'Instagram', el: <InstagramIcon size={13} /> },
-    { id: 'facebook',  label: 'Facebook',  el: <FacebookIcon  size={13} /> },
-    { id: 'twitter',   label: 'Twitter',   el: <TwitterIcon   size={13} /> },
-    { id: 'tiktok',    label: 'TikTok',    el: <TiktokIcon    size={13} /> },
-    { id: 'youtube',   label: 'YouTube',   el: <YoutubeIcon   size={13} /> },
-    { id: 'linkedin',  label: 'LinkedIn',  el: <LinkedinIcon  size={13} /> },
-    { id: 'email',     label: 'Email',     el: <Mail          size={13} /> },
-    { id: 'phone',     label: 'Phone',     el: <Phone         size={13} /> },
-    { id: 'website',   label: 'Website',   el: <Globe         size={13} /> },
-    { id: 'link',      label: 'Link',      el: <LinkIcon      size={13} /> },
-];
-
-type CustomColors = { bg?: string; surface?: string; text?: string; muted?: string; border?: string; card?: string };
-type SectionStyles = {
-    navbar?: string; hero?: string; hero_bg?: string; portfolio?: string;
-    services?: string; testimonials?: string; contact?: string;
-    stats?: string; how_it_works?: string;
-    hide_navbar?: string; hide_hero?: string; hide_stats?: string;
-    hide_portfolio?: string; hide_testimonials?: string; hide_how_it_works?: string;
-    hide_services?: string; hide_contact?: string;
+type Draft = Pick<Appearance, 'theme' | 'ownAccent' | 'order' | 'hidden' | 'layouts' | 'overrides'> & {
+    logoUrl: string | null;
+    links: CustomLink[];
 };
 
-const HIDEABLE_SECTIONS = new Set(['navbar', 'hero', 'stats', 'portfolio', 'testimonials', 'how_it_works', 'services', 'contact']);
+type Tab = 'theme' | 'colors' | 'sections' | 'brand';
 
-const SECTION_VARIANTS: Record<string, { id: string; label: string; desc: string }[]> = {
-    navbar: [
-        { id: 'classic',   label: 'Classic',   desc: 'Logo left, nav center, CTA right' },
-        { id: 'double',    label: 'Double Row', desc: 'Info row + accent nav bar below' },
-        { id: 'magazine',  label: 'Magazine',   desc: 'Socials left, logo center, nav strip' },
-        { id: 'corporate', label: 'Corporate',  desc: 'Contact details + social + nav bar' },
-        { id: 'utility',   label: 'Utility',    desc: 'Thin accent strip + dark main bar' },
-    ],
-    hero: [
-        { id: 'glassmorphism', label: 'Serenity',   desc: 'Editorial text over iridescent shape' },
-        { id: 'split',         label: 'Split',     desc: 'Accent panel + info side by side' },
-        { id: 'cinematic',     label: 'Cinematic', desc: 'Full-bleed, name bottom-left' },
-        { id: 'editorial',     label: 'Editorial', desc: 'Giant typographic name stack' },
-        { id: 'floating',      label: 'Floating',  desc: 'Tilted card composition' },
-        { id: 'agency',        label: 'Studio',    desc: 'Minimal editorial with dot grid' },
-    ],
-    stats: [
-        { id: 'bar',     label: 'Bar',     desc: 'Compact strip with dividers' },
-        { id: 'cards',   label: 'Cards',   desc: 'Each stat in its own tile' },
-        { id: 'minimal', label: 'Minimal', desc: 'Plain numbers, no background' },
-    ],
-    portfolio: [
-        { id: 'carousel',  label: 'Marquee',   desc: 'Auto-scrolling infinite strip' },
-        { id: 'grid',      label: 'Editorial', desc: 'Numbered N°0X gallery grid' },
-        { id: 'bento',     label: 'Bento',     desc: 'Large hero + mosaic tiles' },
-        { id: 'filmstrip', label: 'Gallery',   desc: 'Horizontal scroll-snap reel' },
-        { id: 'feature',   label: 'Cinematic', desc: 'Hero banner + numbered strip' },
-    ],
-    services: [
-        { id: 'cards',    label: 'Cards',    desc: 'Equal cards, featured middle' },
-        { id: 'rows',     label: 'Rows',     desc: 'Horizontal list with prices' },
-        { id: 'minimal',  label: 'Minimal',  desc: 'Numbered clean list' },
-        { id: 'pillars',  label: 'Pillars',  desc: 'Skyline column heights' },
-        { id: 'editorial',label: 'Editorial',desc: 'Featured left + stack right' },
-    ],
-    testimonials: [
-        { id: 'grid',     label: 'Grid',     desc: 'Quote card grid' },
-        { id: 'carousel', label: 'Carousel', desc: 'Horizontal scroll cards' },
-        { id: 'marquee',  label: 'Marquee',  desc: 'Auto-scrolling two rows' },
-        { id: 'featured', label: 'Featured', desc: 'One large quote + smaller' },
-        { id: 'minimal',  label: 'Minimal',  desc: 'Left-bordered quote lines' },
-    ],
-    how_it_works: [
-        { id: 'steps',    label: 'Steps',    desc: 'Icon circles with connector line' },
-        { id: 'timeline', label: 'Timeline', desc: 'Vertical numbered timeline' },
-        { id: 'numbered', label: 'Numbered', desc: 'Bold ghost numbers, 2-column grid' },
-    ],
-    contact: [
-        { id: 'centered', label: 'Centered', desc: 'CTA with buttons' },
-        { id: 'banner',   label: 'Banner',   desc: 'Full-width accent strip' },
-        { id: 'split',    label: 'Split',    desc: 'Text left, links right' },
-        { id: 'card',     label: 'Card',     desc: 'Contact info card' },
-        { id: 'minimal',  label: 'Minimal',  desc: 'Horizontal links bar' },
-    ],
+const TABS = [
+    { id: 'theme', label: 'Theme', Icon: SwatchBook },
+    { id: 'colors', label: 'Colors', Icon: Palette },
+    { id: 'sections', label: 'Sections', Icon: Rows3 },
+    { id: 'brand', label: 'Brand', Icon: LayoutGrid },
+] as const;
+
+const LINK_TYPES: { id: CustomLinkIcon; label: string; placeholder: string }[] = [
+    { id: 'facebook', label: 'Facebook', placeholder: 'facebook.com/yourpage' },
+    { id: 'instagram', label: 'Instagram', placeholder: '@yourhandle' },
+    { id: 'tiktok', label: 'TikTok', placeholder: '@yourhandle' },
+    { id: 'youtube', label: 'YouTube', placeholder: 'https://youtube.com/@you' },
+    { id: 'twitter', label: 'X / Twitter', placeholder: '@yourhandle' },
+    { id: 'linkedin', label: 'LinkedIn', placeholder: 'https://linkedin.com/company/you' },
+    { id: 'phone', label: 'Phone', placeholder: '+63 900 000 0000' },
+    { id: 'email', label: 'Email', placeholder: 'hello@yourbooth.com' },
+    { id: 'website', label: 'Website', placeholder: 'https://yourbooth.com' },
+    { id: 'link', label: 'Other link', placeholder: 'https://' },
+];
+
+const COLOR_FIELDS: { key: keyof ThemePalette; label: string }[] = [
+    { key: 'bg', label: 'Background' },
+    { key: 'card', label: 'Cards' },
+    { key: 'text', label: 'Text' },
+    { key: 'muted', label: 'Secondary text' },
+    { key: 'border', label: 'Lines' },
+];
+
+/** Tiny picture of each layout: grid template and how many blocks to draw */
+const MINI: Record<string, { style: React.CSSProperties; blocks: number; first?: React.CSSProperties }> = {
+    split: { style: { gridTemplateColumns: '1fr 1fr' }, blocks: 2 },
+    center: { style: { gridTemplateRows: '1fr 1.4fr', paddingInline: 10 }, blocks: 2 },
+    full: { style: {}, blocks: 1 },
+    mosaic: { style: { gridTemplateColumns: '2fr 1fr 1fr', gridTemplateRows: '1fr 1fr' }, blocks: 5, first: { gridRow: 'span 2' } },
+    grid: { style: { gridTemplateColumns: 'repeat(3, 1fr)' }, blocks: 6 },
+    reel: { style: { gridTemplateColumns: 'repeat(3, 1fr)' }, blocks: 3 },
+    cards: { style: { gridTemplateColumns: 'repeat(3, 1fr)' }, blocks: 3 },
+    list: { style: {}, blocks: 3 },
+    quote: { style: { gridTemplateRows: '2fr 1fr' }, blocks: 2 },
 };
+
+function fromProfile(profile: NonNullable<ReturnType<typeof useAdmin>['profile']>): Draft {
+    const a = resolveAppearance(profile);
+    const social = (profile as unknown as { social_links?: Record<string, string> }).social_links ?? {};
+    return {
+        theme: a.theme, ownAccent: a.ownAccent, order: a.order, hidden: a.hidden, layouts: a.layouts, overrides: a.overrides,
+        logoUrl: profile.logo_url,
+        links: migrateToCustomLinks(social, Array.isArray(profile.custom_links) ? profile.custom_links : []),
+    };
+}
+
+const fingerprint = (d: Draft) => JSON.stringify([appearanceToProfile({ ...d, hidden: new Set([...d.hidden].sort()) }), d.logoUrl, d.links]);
+
+function Picker({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+    return (
+        <span className={s.picker} style={{ background: value }}>
+            <input type="color" value={value} aria-label={label} onChange={(e) => onChange(e.target.value)} />
+        </span>
+    );
+}
 
 export default function AppearanceEditorPage() {
     const { profile, refreshProfile } = useAdmin();
-
+    const [draft, setDraft] = useState<Draft | null>(() => (profile ? fromProfile(profile) : null));
+    const [loadedFrom, setLoadedFrom] = useState(profile);
+    const [tab, setTab] = useState<Tab>('theme');
+    const [open, setOpen] = useState<SectionId | null>('hero');
+    const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
     const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
-    const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
-    const [colorsOpen, setColorsOpen] = useState(false);
+    const [error, setError] = useState('');
+    const [uploading, setUploading] = useState(false);
+    const [hexText, setHexText] = useState('');
+    const [drag, setDrag] = useState<{ from: SectionId; over: SectionId } | null>(null);
+    const [stage, setStage] = useState({ w: 0, h: 0 });
+    const frame = useRef<HTMLIFrameElement>(null);
+    const focus = useRef<string | null>(null);
+    const observer = useRef<ResizeObserver | null>(null);
 
-    const [accent, setAccent] = useState('#171717');
-    const [darkMode, setDarkMode] = useState(false);
-    const [overrides, setOverrides] = useState<CustomColors>({});
-    const [sectionStyles, setSectionStyles] = useState<SectionStyles>({});
-    const [logoUrl, setLogoUrl] = useState<string | null>(null);
-    const [uploadingLogo, setUploadingLogo] = useState(false);
-    const [customLinks, setCustomLinks] = useState<CustomLink[]>([]);
-
-    const logoInputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        if (!profile) return;
-        setAccent(profile.accent_color ?? '#171717');
-        setDarkMode(profile.dark_mode ?? false);
-        setOverrides((profile.custom_colors as CustomColors) ?? {});
-        setSectionStyles((profile.section_styles as SectionStyles) ?? {});
-        setLogoUrl(profile.logo_url);
-        setCustomLinks(migrateToCustomLinks(
-            (profile as unknown as { social_links?: Record<string, string> }).social_links ?? {},
-            (profile.custom_links as CustomLink[]) ?? []
-        ));
-    }, [profile]);
-
-    const derived = deriveTheme(accent, darkMode, overrides);
-
-    const iframeSrc = profile ? `/u/${profile.username}` : '';
-    const iframeRef = useRef<HTMLIFrameElement>(null);
-
-    const sendToIframe = useCallback(() => {
-        iframeRef.current?.contentWindow?.postMessage(
-            { type: 'SNAPWRAP_PREVIEW', accent, darkMode, overrides, sectionStyles, logo_url: logoUrl, customLinks },
-            window.location.origin
-        );
-    }, [accent, darkMode, overrides, sectionStyles, logoUrl, customLinks]);
-
-    useEffect(() => {
-        const t = setTimeout(sendToIframe, 80);
-        return () => clearTimeout(t);
-    }, [sendToIframe]);
-
-    const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file || !profile) return;
-        if (file.size > 5 * 1024 * 1024) {
-            alert('Image must be under 5 MB');
-            return;
-        }
-        setUploadingLogo(true);
-        try {
-            const ext = file.name.split('.').pop() ?? 'jpg';
-            const path = `logos/${profile.id}.${ext}`;
-            const { error } = await supabase.storage.from('booth-photos').upload(path, file, { upsert: true, contentType: file.type });
-            if (error) throw error;
-            const { data: { publicUrl } } = supabase.storage.from('booth-photos').getPublicUrl(path);
-            setLogoUrl(`${publicUrl}?t=${Date.now()}`);
-        } catch (err) {
-            console.error('Logo upload failed:', err);
-            alert('Your logo could not be uploaded. Please try again.');
-        } finally {
-            setUploadingLogo(false);
-        }
-    };
-
-    const addLink = () => {
-        setCustomLinks(prev => [...prev, { id: Date.now().toString(), label: '', url: '', icon: 'link' }]);
-    };
-
-    const updateLink = (i: number, patch: Partial<CustomLink>) => {
-        setCustomLinks(prev => prev.map((l, idx) => idx === i ? { ...l, ...patch } : l));
-    };
-
-    const removeLink = (i: number) => {
-        setCustomLinks(prev => prev.filter((_, idx) => idx !== i));
-    };
-
-    const handleSave = async () => {
-        if (!profile) return;
-        setSaving(true);
-        try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({
-                    accent_color: accent,
-                    dark_mode: darkMode,
-                    custom_colors: Object.keys(overrides).length ? overrides : null,
-                    section_styles: sectionStyles,
-                    logo_url: logoUrl,
-                    custom_links: customLinks,
-                })
-                .eq('id', profile.id);
-            if (error) throw error;
-            await refreshProfile();
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
-        } catch (err) {
-            console.error('Save failed:', err);
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    if (!profile) {
-        return (
-            <div className="flex items-center justify-center h-[80vh]">
-                <Loader2 className="w-8 h-8 animate-spin text-neutral-300" />
-            </div>
-        );
+    // Start again from the saved page whenever the profile is reloaded
+    if (profile !== loadedFrom) {
+        setLoadedFrom(profile);
+        if (profile) setDraft(fromProfile(profile));
     }
 
-    const heroBg = sectionStyles.hero_bg ?? 'none';
+    // A narrow editor previews the phone version first: that's how most clients will see the page
+    const rootRef = useCallback((el: HTMLDivElement | null) => {
+        if (el && el.clientWidth <= 860) setDevice('phone');
+    }, []);
 
-    const ColorOverrideField = ({ label, field }: { label: string; field: keyof CustomColors }) => {
-        const derivedVal = derived[field as keyof typeof derived] as string;
-        const overrideVal = overrides[field];
-        return (
-            <div className="flex items-center justify-between gap-3 py-2.5 border-b border-neutral-50 last:border-0">
-                <div>
-                    <p className="text-xs font-semibold text-neutral-700">{label}</p>
-                    {!overrideVal && <p className="text-[10px] text-neutral-400">Auto-derived</p>}
-                </div>
-                <div className="flex items-center gap-2">
-                    {overrideVal && (
-                        <button onClick={() => setOverrides(p => { const n = { ...p }; delete n[field]; return n; })}
-                            className="text-neutral-300 hover:text-red-400 transition-colors p-1">
-                            <RotateCcw size={11} />
-                        </button>
-                    )}
-                    <span className="text-[10px] font-mono text-neutral-400">{overrideVal ?? derivedVal}</span>
-                    <label className="relative w-7 h-7 rounded-lg border-2 cursor-pointer hover:scale-110 transition-transform shadow-sm"
-                        style={{ backgroundColor: overrideVal ?? derivedVal, borderColor: overrideVal ? accent : 'transparent' }}>
-                        <input type="color" value={overrideVal ?? derivedVal}
-                            onChange={e => setOverrides(p => ({ ...p, [field]: e.target.value }))}
-                            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
-                    </label>
-                </div>
-            </div>
-        );
+    const holder = useCallback((el: HTMLDivElement | null) => {
+        observer.current?.disconnect();
+        if (!el) return;
+        observer.current = new ResizeObserver(([entry]) => setStage({ w: entry.contentRect.width, h: entry.contentRect.height }));
+        observer.current.observe(el);
+    }, []);
+
+    const send = useCallback(() => {
+        if (!draft) return;
+        frame.current?.contentWindow?.postMessage({
+            type: 'SNAPWRAP_PREVIEW',
+            appearance: appearanceToProfile(draft),
+            logo_url: draft.logoUrl,
+            customLinks: draft.links,
+            focus: focus.current ?? undefined,
+        }, window.location.origin);
+        focus.current = null;
+    }, [draft]);
+
+    useEffect(() => { const t = setTimeout(send, 60); return () => clearTimeout(t); }, [send]);
+
+    // The preview says when it is ready to receive
+    useEffect(() => {
+        const onMessage = (e: MessageEvent) => {
+            if (e.origin === window.location.origin && e.data?.type === 'SNAPWRAP_PREVIEW_READY') send();
+        };
+        window.addEventListener('message', onMessage);
+        return () => window.removeEventListener('message', onMessage);
+    }, [send]);
+
+    const dirty = !!draft && !!profile && fingerprint(draft) !== fingerprint(fromProfile(profile));
+
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [dirty]);
+
+    if (!profile || !draft) {
+        return <div className="flex h-[60vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-[var(--sw-muted)]" /></div>;
+    }
+
+    const update = (patch: Partial<Draft>) => { setError(''); setDraft((d) => (d ? { ...d, ...patch } : d)); };
+    const look = resolveAppearance(appearanceToProfile(draft));
+
+    // A new theme brings its own colors and layouts; what is shown and in what order stays
+    const pickTheme = (theme: Theme) => { setHexText(''); update({ theme, ownAccent: null, overrides: {}, layouts: { ...theme.layouts } }); };
+
+    const show = (id: SectionId, value: boolean) => {
+        const hidden = new Set(draft.hidden);
+        if (value) hidden.delete(id); else hidden.add(id);
+        focus.current = id;
+        update({ hidden });
     };
 
+    const move = (from: SectionId, to: number) => {
+        const order = draft.order.filter((id) => id !== from);
+        order.splice(Math.max(0, Math.min(order.length, to)), 0, from);
+        focus.current = from;
+        update({ order });
+    };
+
+    const expand = (id: SectionId) => {
+        setOpen((o) => (o === id ? null : id));
+        focus.current = id;
+        send();
+    };
+
+    const setLink = (i: number, patch: Partial<CustomLink>) => update({ links: draft.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+
+    const uploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { setError('Logo must be under 5 MB.'); return; }
+        setUploading(true);
+        const ext = file.name.split('.').pop() ?? 'jpg';
+        const path = `logos/${profile.id}.${ext}`;
+        const { error: err } = await supabase.storage.from('booth-photos').upload(path, file, { upsert: true, contentType: file.type });
+        setUploading(false);
+        if (err) { setError('Your logo could not be uploaded. Please try again.'); return; }
+        const { data } = supabase.storage.from('booth-photos').getPublicUrl(path);
+        update({ logoUrl: `${data.publicUrl}?t=${Date.now()}` });
+    };
+
+    const publish = async () => {
+        setSaving(true);
+        setError('');
+        const { error: err } = await supabase.from('profiles')
+            .update({ ...appearanceToProfile(draft), logo_url: draft.logoUrl, custom_links: draft.links })
+            .eq('id', profile.id);
+        if (err) setError('Could not publish. Check your connection and try again.');
+        else await refreshProfile();
+        setSaving(false);
+    };
+
+    const phone = device === 'phone';
+    const width = phone ? 390 : 1200;
+    const border = phone ? 16 : 0;
+    const scale = stage.w ? Math.min(1, (stage.w - border) / width) : 1;
+    const height = stage.h ? (stage.h - border) / scale : 700;
+
     return (
-        <div className="flex flex-col md:flex-row bg-white overflow-hidden" style={{ height: '100dvh' }}>
-
-            {/* ── Editor sidebar ── */}
-            <div className="w-full md:w-[340px] flex-shrink-0 flex flex-col border-r border-neutral-100 overflow-hidden">
-
-                {/* Header */}
-                <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between flex-shrink-0">
-                    <div className="flex items-center gap-3">
-                        <Link href="/admin/profile"
-                            className="w-8 h-8 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-500 hover:bg-neutral-50 transition-colors">
-                            <ArrowLeft size={14} />
-                        </Link>
-                        <h1 className="text-sm font-black tracking-tight text-neutral-900">Appearance</h1>
+        <div className={s.root} ref={rootRef}>
+            <div className={s.app}>
+                <div className={s.top}>
+                    <Link href="/admin/profile" className={s.back} aria-label="Back to profile"
+                        onClick={(e) => { if (dirty && !confirm('Leave without publishing your changes?')) e.preventDefault(); }}>
+                        <ArrowLeft size={16} />
+                    </Link>
+                    <h1>Appearance</h1>
+                    <span className={s.status} role="status">{error || (dirty ? 'Unpublished changes' : 'Your page is up to date')}</span>
+                    <div className={s.seg} role="group" aria-label="Preview size">
+                        <button type="button" aria-pressed={!phone} onClick={() => setDevice('desktop')}><Monitor size={14} /><span>Desktop</span></button>
+                        <button type="button" aria-pressed={phone} onClick={() => setDevice('phone')}><Smartphone size={14} /><span>Phone</span></button>
                     </div>
-                    <button onClick={handleSave} disabled={saving}
-                        className="flex items-center gap-1.5 px-5 h-8 rounded-full bg-neutral-900 text-white text-xs font-bold hover:bg-neutral-800 disabled:opacity-50 transition-all">
-                        {saving ? <Loader2 size={11} className="animate-spin" /> : saved ? <Check size={11} /> : null}
-                        {saving ? 'Saving...' : saved ? 'Saved!' : 'Publish'}
+                    {dirty && <button type="button" className={s.discard} onClick={() => { setHexText(''); setError(''); setDraft(fromProfile(profile)); }}>Undo all</button>}
+                    <button type="button" className={s.publish} onClick={publish} disabled={!dirty || saving}>
+                        {saving ? <Loader2 size={13} className="animate-spin" /> : !dirty ? <Check size={13} /> : null}
+                        {saving ? 'Publishing' : dirty ? 'Publish' : 'Published'}
                     </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto">
-
-                    {/* Logo */}
-                    <div className="p-5 border-b border-neutral-100">
-                        <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400 mb-3">Logo</h2>
-                        <div className="flex items-center gap-4">
-                            <div
-                                className="w-16 h-16 rounded-2xl bg-neutral-100 border border-neutral-200 flex items-center justify-center overflow-hidden cursor-pointer hover:border-neutral-400 transition-colors relative group flex-shrink-0"
-                                onClick={() => logoInputRef.current?.click()}>
-                                {uploadingLogo
-                                    ? <Loader2 size={16} className="animate-spin text-neutral-400" />
-                                    : logoUrl
-                                        ? <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
-                                        : <Camera size={20} className="text-neutral-300" />}
-                                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex items-center justify-center">
-                                    <Camera size={14} className="text-white" />
-                                </div>
-                            </div>
-                            <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoSelect} />
-                            <div>
-                                <p className="text-xs font-semibold text-neutral-700">Business Logo</p>
-                                <p className="text-[10px] text-neutral-400 mt-0.5">Click to upload · max 5 MB</p>
-                                {logoUrl && (
-                                    <button onClick={() => setLogoUrl(null)}
-                                        className="text-[10px] text-red-400 hover:text-red-600 mt-1 transition-colors font-medium">
-                                        Remove
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Links & Socials */}
-                    <div className="p-5 border-b border-neutral-100">
-                        <div className="flex items-center justify-between mb-3">
-                            <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400">Links &amp; Socials</h2>
-                            <button onClick={addLink}
-                                className="flex items-center gap-1 text-[10px] font-bold text-neutral-500 hover:text-neutral-900 transition-colors">
-                                <Plus size={11} /> Add
-                            </button>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                            {customLinks.map((link, i) => (
-                                <div key={link.id} className="rounded-xl border border-neutral-100 p-3 space-y-2">
-                                    {/* Icon row */}
-                                    <div className="flex items-start justify-between gap-1">
-                                        <div className="flex flex-wrap gap-1 flex-1">
-                                            {ICON_OPTIONS.map(opt => (
-                                                <button key={opt.id}
-                                                    onClick={() => updateLink(i, { icon: opt.id })}
-                                                    title={opt.label}
-                                                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${link.icon === opt.id ? 'bg-neutral-900 text-white' : 'text-neutral-400 hover:bg-neutral-100'}`}>
-                                                    {opt.el}
-                                                </button>
-                                            ))}
-                                        </div>
-                                        <button onClick={() => removeLink(i)}
-                                            className="text-neutral-300 hover:text-red-400 transition-colors flex-shrink-0 mt-0.5">
-                                            <Trash2 size={13} />
-                                        </button>
-                                    </div>
-                                    {/* Label */}
-                                    <input
-                                        type="text"
-                                        value={link.label}
-                                        onChange={e => updateLink(i, { label: e.target.value })}
-                                        placeholder="Label"
-                                        className="w-full text-xs font-semibold bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition-all"
-                                    />
-                                    {/* URL / phone / email */}
-                                    <input
-                                        type={link.icon === 'phone' ? 'tel' : link.icon === 'email' ? 'email' : 'text'}
-                                        value={link.url}
-                                        onChange={e => updateLink(i, { url: e.target.value })}
-                                        placeholder={
-                                            link.icon === 'phone' ? '+1 (555) 000-0000'
-                                            : link.icon === 'email' ? 'hello@yoursite.com'
-                                            : 'https://'
-                                        }
-                                        className="w-full text-xs font-mono bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition-all"
-                                    />
-                                </div>
-                            ))}
-                            {customLinks.length === 0 && (
-                                <p className="text-[10px] text-neutral-400 text-center py-3">No links yet. Click Add above.</p>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Color Mode */}
-                    <div className="p-5 border-b border-neutral-100">
-                        <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400 mb-3">Color Mode</h2>
-                        <div className="grid grid-cols-2 gap-2">
-                            {[{ val: false, label: 'Light', sub: 'Bright & airy' }, { val: true, label: 'Dark', sub: 'Bold & moody' }].map(m => (
-                                <button key={String(m.val)} onClick={() => setDarkMode(m.val)}
-                                    className={`py-3 px-4 rounded-xl border text-left transition-all ${darkMode === m.val ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-neutral-50 text-neutral-600 border-neutral-100 hover:border-neutral-300'}`}>
-                                    <p className="text-xs font-bold">{m.label}</p>
-                                    <p className="text-[10px] mt-0.5 text-neutral-400">{m.sub}</p>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Accent Color */}
-                    <div className="p-5 border-b border-neutral-100">
-                        <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400 mb-3">Accent Color</h2>
-                        <p className="text-[10px] text-neutral-400 mb-3 leading-relaxed">
-                            Your accent auto-derives the entire palette — buttons, tints, borders, and more.
-                        </p>
-                        <div className="grid grid-cols-4 gap-2 mb-3">
-                            {ACCENT_PRESETS.map(c => (
-                                <button key={c.hex} onClick={() => setAccent(c.hex)} title={c.label}
-                                    className="aspect-square rounded-xl transition-all hover:scale-105 relative border-2"
-                                    style={{ backgroundColor: c.hex, borderColor: accent === c.hex ? '#171717' : 'transparent' }}>
-                                    {accent === c.hex && (
-                                        <div className="absolute inset-0 flex items-center justify-center">
-                                            <Check size={14} className="text-white drop-shadow-sm" />
-                                        </div>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <label className="relative w-9 h-9 rounded-xl cursor-pointer border-2 border-white shadow-md hover:scale-110 transition-transform flex-shrink-0"
-                                style={{ backgroundColor: accent }}>
-                                <input type="color" value={accent} onChange={e => setAccent(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
-                            </label>
-                            <input type="text" value={accent}
-                                onChange={e => { if (/^#[0-9a-fA-F]{0,6}$/.test(e.target.value)) setAccent(e.target.value); }}
-                                className="flex-1 text-xs font-mono bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-neutral-900 transition-all"
-                                placeholder="#171717" />
-                        </div>
-                    </div>
-
-                    {/* Hero Background */}
-                    <div className="p-5 border-b border-neutral-100">
-                        <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400 mb-3">Hero Background</h2>
-                        <div className="grid grid-cols-3 gap-2">
-                            {HERO_BG_PRESETS.map(bg => (
-                                <button key={bg.id} onClick={() => setSectionStyles(p => ({ ...p, hero_bg: bg.id === 'none' ? undefined : bg.id }))}
-                                    className={`relative rounded-xl overflow-hidden border-2 transition-all ${heroBg === bg.id || (bg.id === 'none' && !sectionStyles.hero_bg) ? 'border-neutral-900 scale-[0.97]' : 'border-transparent hover:border-neutral-300'}`}>
-                                    <div className={`sw-keep h-10 w-full ${bg.preview}`} />
-                                    <p className="text-[9px] font-bold text-neutral-500 text-center py-1">{bg.label}</p>
-                                    {(heroBg === bg.id || (bg.id === 'none' && !sectionStyles.hero_bg)) && (
-                                        <div className="absolute top-1 right-1 w-4 h-4 bg-neutral-900 rounded-full flex items-center justify-center">
-                                            <Check size={9} className="text-white" />
-                                        </div>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Section Styles */}
-                    {(Object.entries(SECTION_VARIANTS) as [keyof SectionStyles, typeof SECTION_VARIANTS[string]][]).map(([key, variants]) => {
-                        const hideKey = `hide_${key as string}` as keyof SectionStyles;
-                        const isHideable = HIDEABLE_SECTIONS.has(key as string);
-                        const isHidden = isHideable ? sectionStyles[hideKey] === 'true' : false;
-                        return (
-                            <div key={key} className="p-5 border-b border-neutral-100">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400 capitalize">
-                                        {(key as string).replace(/_/g, ' ')} Style
-                                    </h2>
-                                    {isHideable && (
-                                        <button
-                                            onClick={() => setSectionStyles(p => ({ ...p, [hideKey]: isHidden ? undefined : 'true' }))}
-                                            className={`text-[10px] font-bold px-2 py-1 rounded-md transition-colors ${isHidden ? 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200' : 'text-neutral-400 hover:text-neutral-700 hover:bg-neutral-50'}`}
-                                        >
-                                            {isHidden ? 'Hidden' : 'Hide'}
-                                        </button>
-                                    )}
-                                </div>
-                                {!isHidden && (
-                                    <div className="flex flex-col gap-1.5">
-                                        {variants.map(v => {
-                                            const active = (sectionStyles[key] ?? variants[0].id) === v.id;
-                                            return (
-                                                <button key={v.id} onClick={() => setSectionStyles(p => ({ ...p, [key]: v.id }))}
-                                                    className={`px-3.5 py-2.5 rounded-xl border text-left transition-all flex items-center justify-between ${active ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-100 hover:border-neutral-300 bg-white'}`}>
-                                                    <div>
-                                                        <p className="text-xs font-bold">{v.label}</p>
-                                                        <p className="text-[10px] text-neutral-400">{v.desc}</p>
-                                                    </div>
-                                                    <div className={`w-3 h-3 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${active ? 'border-white' : 'border-neutral-300'}`}>
-                                                        {active && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-
-                    {/* Color overrides */}
-                    <div className="border-b border-neutral-100">
-                        <button onClick={() => setColorsOpen(v => !v)}
-                            className="w-full px-5 py-4 flex items-center justify-between hover:bg-neutral-50 transition-colors">
-                            <div className="flex items-center gap-3">
-                                <h2 className="text-[10px] font-black uppercase tracking-[0.15em] text-neutral-400">Color Overrides</h2>
-                                <div className="flex gap-1">
-                                    {[derived.bg, derived.surface, derived.text, derived.card].map((c, i) => (
-                                        <div key={i} className="w-3 h-3 rounded-full border border-neutral-200" style={{ backgroundColor: c }} />
-                                    ))}
-                                </div>
-                            </div>
-                            {colorsOpen ? <ChevronUp size={14} className="text-neutral-400" /> : <ChevronDown size={14} className="text-neutral-400" />}
-                        </button>
-                        {colorsOpen && (
-                            <div className="px-5 pb-4">
-                                <p className="text-[10px] text-neutral-400 mb-3 leading-relaxed">
-                                    Override specific colors. Click the reset icon to revert back to auto-derived.
-                                </p>
-                                <ColorOverrideField label="Background" field="bg" />
-                                <ColorOverrideField label="Surface / Panels" field="surface" />
-                                <ColorOverrideField label="Card Background" field="card" />
-                                <ColorOverrideField label="Body Text" field="text" />
-                                <ColorOverrideField label="Muted Text" field="muted" />
-                                <ColorOverrideField label="Border" field="border" />
-                                {Object.keys(overrides).length > 0 && (
-                                    <button onClick={() => setOverrides({})}
-                                        className="mt-3 text-[10px] font-bold text-neutral-400 hover:text-neutral-900 flex items-center gap-1 transition-colors">
-                                        <RotateCcw size={10} /> Reset all to auto
-                                    </button>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* ── Live Preview ── */}
-            <div className="flex-1 bg-[#F0F0F0] relative flex flex-col overflow-hidden">
-                <div className="absolute top-4 right-4 z-20 flex bg-white rounded-xl shadow-sm border border-neutral-200 p-1 gap-0.5">
-                    {(['desktop', 'mobile'] as const).map(d => (
-                        <button key={d} onClick={() => setDevice(d)}
-                            className={`p-2 rounded-lg transition-all ${device === d ? 'bg-neutral-900 text-white' : 'text-neutral-400 hover:text-neutral-900'}`}>
-                            {d === 'desktop' ? <Monitor size={14} /> : <Smartphone size={14} />}
-                        </button>
+                <div className={s.rail} role="tablist" aria-label="Appearance steps">
+                    {TABS.map(({ id, label, Icon }) => (
+                        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icon size={18} />{label}</button>
                     ))}
                 </div>
 
-                <div className="flex-1 flex items-center justify-center p-4 md:p-8 overflow-hidden">
-                    <div className={`bg-white shadow-2xl overflow-hidden border border-neutral-200 transition-all duration-400 ease-in-out flex flex-col ${device === 'mobile' ? 'w-[375px] h-[780px] rounded-[2.5rem] border-[8px] border-neutral-800' : 'w-full h-full max-w-[1200px] rounded-2xl'}`}>
-                        <div className="h-9 border-b border-neutral-200 bg-neutral-50 flex items-center px-3 gap-2 flex-shrink-0">
-                            <div className="flex gap-1.5">
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]" />
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#FEBC2E]" />
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#28C840]" />
+                <div className={s.panel} role="tabpanel">
+                    {tab === 'theme' && (
+                        <>
+                            <h2>Pick a theme</h2>
+                            <p className={s.hint}>One tap sets fonts, colors and layouts. Fine-tune after.</p>
+                            <div className={s.themes}>
+                                {THEMES.map((t) => (
+                                    <button key={t.id} type="button" className={s.theme} aria-pressed={draft.theme.id === t.id} onClick={() => pickTheme(t)}>
+                                        <span className={s.swatch} style={{ background: t.colors.bg, color: t.colors.text, fontFamily: DISPLAY_FONTS[t.font], fontWeight: t.weight }}>
+                                            <em>Aa <i style={{ background: t.accent }} /></em>
+                                            <span>{[t.art[0], t.art[1], t.accent].map((c, i) => <u key={i} style={{ background: c, borderRadius: t.radius.frame }} />)}</span>
+                                        </span>
+                                        <span className={s.themeName}>{t.name}<small>{t.blurb}</small></span>
+                                    </button>
+                                ))}
                             </div>
-                            <div className="ml-2 flex-1 flex justify-center">
-                                <div className="bg-white border border-neutral-200 text-[10px] text-neutral-400 font-mono px-3 py-0.5 rounded-md max-w-xs truncate">
-                                    snapwrap.com/u/{profile.username}
+                        </>
+                    )}
+
+                    {tab === 'colors' && (
+                        <>
+                            <h2>Colors</h2>
+                            <p className={s.hint}>The accent colors your buttons and highlights.</p>
+                            <span className={s.label}>Accent</span>
+                            <div className={s.colors}>
+                                <button type="button" aria-label="Theme color" title="Theme color" aria-pressed={!draft.ownAccent}
+                                    style={{ background: draft.theme.accent }} onClick={() => { setHexText(''); update({ ownAccent: null }); }} />
+                                {ACCENT_CHOICES.filter((c) => c !== draft.theme.accent).map((c) => (
+                                    <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={draft.ownAccent === c}
+                                        style={{ background: c }} onClick={() => { setHexText(''); update({ ownAccent: c }); }} />
+                                ))}
+                            </div>
+                            <div className={s.hexRow}>
+                                <Picker value={look.accent} label="Choose any accent color" onChange={(v) => { setHexText(''); update({ ownAccent: v.toLowerCase() }); }} />
+                                <input className={s.input} value={hexText || look.accent} aria-label="Accent hex code" spellCheck={false} maxLength={7}
+                                    onChange={(e) => {
+                                        setHexText(e.target.value);
+                                        if (/^#[0-9a-f]{6}$/i.test(e.target.value)) update({ ownAccent: e.target.value.toLowerCase() });
+                                    }}
+                                    onBlur={() => setHexText('')} />
+                            </div>
+                            {look.accentText !== look.accent && (
+                                <p className={s.note}>This accent is hard to read on this background, so highlighted words use the text color. Buttons still use it.</p>
+                            )}
+
+                            <details className={s.advanced}>
+                                <summary>Advanced colors</summary>
+                                {COLOR_FIELDS.map(({ key, label }) => (
+                                    <div key={key} className={s.colorRow}>
+                                        <span>{label}</span>
+                                        {draft.overrides[key] && (
+                                            <button type="button" className={s.text} onClick={() => {
+                                                const overrides = { ...draft.overrides };
+                                                delete overrides[key];
+                                                update({ overrides });
+                                            }}>Reset</button>
+                                        )}
+                                        <Picker value={look.colors[key]} label={label} onChange={(v) => update({ overrides: { ...draft.overrides, [key]: v.toLowerCase() } })} />
+                                    </div>
+                                ))}
+                            </details>
+                        </>
+                    )}
+
+                    {tab === 'sections' && (
+                        <>
+                            <h2>Sections</h2>
+                            <p className={s.hint}>Same order as your page. Drag or use the arrows. Tap a name to jump there and pick a layout.</p>
+                            <div className={s.rows}>
+                                <div className={s.row} data-hidden={draft.hidden.has('nav')}>
+                                    <div className={s.rowHead}>
+                                        <span className={s.name} style={{ paddingLeft: 24, display: 'flex', alignItems: 'center' }}>Top bar</span>
+                                        <button type="button" role="switch" className={s.switch} aria-label="Show top bar" aria-checked={!draft.hidden.has('nav')}
+                                            onClick={() => {
+                                                const hidden = new Set(draft.hidden);
+                                                if (hidden.has('nav')) hidden.delete('nav'); else hidden.add('nav');
+                                                update({ hidden });
+                                            }} />
+                                    </div>
+                                </div>
+                                {draft.order.map((id, i) => {
+                                    const section = SECTIONS.find((x) => x.id === id)!;
+                                    const visible = !draft.hidden.has(id);
+                                    const layoutKey = id in LAYOUTS ? (id as LayoutKey) : null;
+                                    return (
+                                        <div key={id} className={s.row} data-hidden={!visible} data-drop={drag?.over === id && drag.from !== id}
+                                            onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== id) setDrag({ ...drag, over: id }); } }}
+                                            onDrop={(e) => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}>
+                                            <div className={s.rowHead}>
+                                                <span className={s.grip} draggable aria-hidden="true"
+                                                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', id); setDrag({ from: id, over: id }); }}
+                                                    onDragEnd={() => setDrag(null)}><GripVertical size={16} /></span>
+                                                <button type="button" className={s.name} aria-expanded={open === id} onClick={() => expand(id)}>{section.label}</button>
+                                                <button type="button" className={s.move} aria-label={`Move ${section.label} up`} disabled={i === 0} onClick={() => move(id, i - 1)}><ArrowUp size={15} /></button>
+                                                <button type="button" className={s.move} aria-label={`Move ${section.label} down`} disabled={i === draft.order.length - 1} onClick={() => move(id, i + 1)}><ArrowDown size={15} /></button>
+                                                <button type="button" role="switch" className={s.switch} aria-label={`Show ${section.label}`} aria-checked={visible} onClick={() => show(id, !visible)} />
+                                            </div>
+                                            {open === id && (
+                                                <div className={s.rowBody}>
+                                                    {layoutKey && (
+                                                        <div className={s.layouts}>
+                                                            {LAYOUTS[layoutKey].map((option) => {
+                                                                const mini = MINI[option.id];
+                                                                return (
+                                                                    <button key={option.id} type="button" aria-pressed={draft.layouts[layoutKey] === option.id}
+                                                                        onClick={() => { focus.current = id; update({ layouts: { ...draft.layouts, [layoutKey]: option.id } }); }}>
+                                                                        <span className={s.mini} style={mini.style}>
+                                                                            {Array.from({ length: mini.blocks }, (_, b) => <u key={b} style={b === 0 ? mini.first : undefined} />)}
+                                                                        </span>
+                                                                        {option.label}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+                                                    {id === 'gallery' && <p className={s.note}>Shows photos from your public events. It stays hidden until you have some.</p>}
+                                                    {id === 'packages' && <p className={s.note}>Edit packages and prices in <Link href="/admin/profile">Profile</Link>.</p>}
+                                                    {id === 'reviews' && <p className={s.note}>Manage reviews in <Link href="/admin/profile">Profile</Link>.</p>}
+                                                    {id === 'how' && <p className={s.note}>Four short steps from booking to gallery.</p>}
+                                                    {id === 'contact' && <p className={s.note}>Buttons come from your links in the Brand tab.</p>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
+
+                    {tab === 'brand' && (
+                        <>
+                            <h2>Brand</h2>
+                            <p className={s.hint}>Your logo and the ways clients reach you.</p>
+                            <div className={s.logoRow}>
+                                <span className={s.logoBox}>
+                                    {uploading ? <Loader2 size={18} className="animate-spin" />
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        : draft.logoUrl ? <img src={draft.logoUrl} alt="Your logo" /> : <Camera size={22} />}
+                                </span>
+                                <div>
+                                    <label className={s.text} style={{ cursor: 'pointer' }}>
+                                        {draft.logoUrl ? 'Change logo' : 'Upload logo'}
+                                        <input type="file" accept="image/*" className="sr-only" onChange={uploadLogo} />
+                                    </label>
+                                    {draft.logoUrl && <button type="button" className={s.text} onClick={() => update({ logoUrl: null })}>Remove</button>}
+                                    <p className={s.note}>Square image, under 5 MB.</p>
                                 </div>
                             </div>
+
+                            <span className={s.label}>Links</span>
+                            {draft.links.map((link, i) => {
+                                const type = LINK_TYPES.find((t) => t.id === link.icon) ?? LINK_TYPES[LINK_TYPES.length - 1];
+                                const chat = messageLinks([link]);
+                                return (
+                                    <div key={link.id} className={s.link}>
+                                        <div className={s.linkTop}>
+                                            <select className={s.input} value={type.id} aria-label="Link type"
+                                                onChange={(e) => {
+                                                    const next = LINK_TYPES.find((t) => t.id === e.target.value)!;
+                                                    setLink(i, { icon: next.id, label: !link.label || link.label === type.label ? next.label : link.label });
+                                                }}>
+                                                {LINK_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                                            </select>
+                                            <button type="button" className={s.move} aria-label={`Remove ${link.label || type.label}`}
+                                                onClick={() => update({ links: draft.links.filter((_, j) => j !== i) })}><Trash2 size={15} /></button>
+                                        </div>
+                                        <input className={s.input} value={link.url} placeholder={type.placeholder} aria-label={`${type.label} address`}
+                                            inputMode={link.icon === 'phone' ? 'tel' : link.icon === 'email' ? 'email' : 'url'} autoCapitalize="none"
+                                            onChange={(e) => setLink(i, { url: e.target.value })} />
+                                        <input className={s.input} value={link.label} placeholder="Button text" aria-label="Button text"
+                                            onChange={(e) => setLink(i, { label: e.target.value })} />
+                                        {(chat.messenger || chat.instagram) && <span className={s.ok}>✓ Also adds a “Message us” button</span>}
+                                    </div>
+                                );
+                            })}
+                            <button type="button" className={s.add}
+                                onClick={() => update({ links: [...draft.links, { id: Date.now().toString(), label: 'Facebook', url: '', icon: 'facebook' }] })}>
+                                + Add link
+                            </button>
+                        </>
+                    )}
+                </div>
+
+                <div className={s.stage}>
+                    <div className={s.holder} ref={holder}>
+                        <div className={s.screen} data-phone={phone}
+                            style={{ width: width * scale + border, height: stage.h || '100%', transform: 'translateX(-50%)' }}>
+                            <iframe ref={frame} src={`/u/${profile.username}`} title="Preview of your page" onLoad={send}
+                                style={{ width, height, transform: `scale(${scale})` }} />
                         </div>
-                        <iframe
-                            ref={iframeRef}
-                            src={iframeSrc}
-                            onLoad={sendToIframe}
-                            className="w-full flex-1 border-0"
-                            title="Live Preview"
-                        />
                     </div>
                 </div>
             </div>

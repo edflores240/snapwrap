@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
-import { deriveTheme, getContrastColor } from '@/lib/color-utils';
+import { resolveAppearance } from '@/lib/themes';
 import { migrateToCustomLinks, type ServicePackage } from '@/lib/auth';
 import { messageLinks } from '@/lib/message-links';
 import BookingFlow from './BookingFlow';
@@ -27,14 +27,12 @@ export default async function BookPage({ params, searchParams }: Props) {
     const sp = await searchParams;
     const { data: profile } = await supabase
         .from('profiles')
-        .select('username, business_name, logo_url, accent_color, dark_mode, custom_colors, services, social_links, custom_links')
+        .select('username, business_name, logo_url, accent_color, dark_mode, custom_colors, section_styles, services, social_links, custom_links')
         .eq('username', username)
         .single();
     if (!profile) notFound();
 
-    const accent = profile.accent_color || '#171717';
-    const darkMode = profile.dark_mode ?? false;
-    const t = deriveTheme(accent, darkMode, (profile.custom_colors as Record<string, string> | null) ?? undefined);
+    const look = resolveAppearance(profile);
     const services: ServicePackage[] = Array.isArray(profile.services) ? profile.services : [];
 
     return (
@@ -42,9 +40,9 @@ export default async function BookPage({ params, searchParams }: Props) {
             username={profile.username}
             name={profile.business_name || profile.username}
             logoUrl={profile.logo_url}
-            accent={accent}
-            accentContrast={getContrastColor(accent)}
-            t={t}
+            accent={look.accent}
+            accentContrast={look.accentInk}
+            t={look.colors}
             services={services}
             messages={messageLinks(migrateToCustomLinks(profile.social_links ?? {}, Array.isArray(profile.custom_links) ? profile.custom_links : []))}
             initialServiceId={sp.service ?? null}
