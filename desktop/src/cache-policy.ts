@@ -1,0 +1,37 @@
+import { createHash } from 'node:crypto';
+
+export type CacheClass = 'immutable' | 'network-first' | 'bypass';
+
+/** Our own pages and files that are public and safe to keep a copy of: the booth and its build files */
+const OUR_PUBLIC = /^\/(e\/[^/]+|_next\/static\/.+|_next\/image|favicon\.ico|templates\/.+|[^/]+\.(png|jpe?g|svg|webp|gif|ico|woff2?|css|js|json))$/i;
+
+/**
+ * Decides what may be cached. Only public booth content is: never admin, auth, API, other pages, other sites or
+ * anything but a plain GET. Everything not listed here goes straight to the network.
+ */
+export function classifyRequest(url: string, method: string, ourOrigin: string, supabaseOrigin: string | null): CacheClass {
+    if (method !== 'GET') return 'bypass';
+    let u: URL;
+    try { u = new URL(url); } catch { return 'bypass'; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'bypass';
+    // Paths with dot segments or doubled slashes are resolved by the browser; refuse anything that still looks odd
+    if (u.pathname.includes('//') || u.pathname.split('/').includes('..')) return 'bypass';
+
+    if (u.origin === ourOrigin) {
+        if (u.pathname.startsWith('/_next/static/')) return 'immutable';
+        return OUR_PUBLIC.test(u.pathname) ? 'network-first' : 'bypass';
+    }
+    if (supabaseOrigin && u.origin === supabaseOrigin) {
+        return u.pathname.startsWith('/storage/v1/object/public/') ? 'network-first' : 'bypass';
+    }
+    if (u.origin === 'https://fonts.googleapis.com') return u.pathname === '/css2' || u.pathname === '/css' ? 'network-first' : 'bypass';
+    if (u.origin === 'https://fonts.gstatic.com') return 'immutable';
+    return 'bypass';
+}
+
+/** Cache file name for a URL: query kept (Next's page data differs by query), fragment dropped */
+export function cacheKey(url: string): string {
+    const u = new URL(url);
+    u.hash = '';
+    return createHash('sha256').update(u.toString()).digest('hex');
+}
