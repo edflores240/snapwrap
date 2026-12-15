@@ -170,7 +170,7 @@ export default function SettingsPage() {
     return (
         <div className="mx-auto max-w-3xl space-y-6">
             <header className="mb-2">
-                <h1 className="sw-heading text-4xl">Settings</h1>
+                <h1 className="sw-heading text-3xl md:text-4xl">Settings</h1>
                 <p className="mt-2 text-[var(--sw-muted)]">Your account, how the app looks, and what new events start with.</p>
             </header>
 

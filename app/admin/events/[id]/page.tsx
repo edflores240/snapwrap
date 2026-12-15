@@ -12,19 +12,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 import { 
     ChevronLeft, 
-    Calendar, 
     Settings, 
-    Image as ImageIcon, 
-    Layout, 
-    Globe, 
-    ArrowUpRight, 
-    Clock, 
     Trash2, 
     Copy,
-    Camera,
     Plus,
     Download,
-    Palette,
     Printer,
     X,
     Mail,
@@ -38,7 +30,8 @@ import {
     StretchHorizontal,
     Tally4,
     Eye,
-    Lock
+    Lock,
+    QrCode
 } from 'lucide-react';
 import TemplateDesigner, { TemplateConfig } from '@/components/templates/TemplateDesigner';
 import GuestCameraAdmin from '@/components/admin/GuestCameraAdmin';
@@ -53,6 +46,8 @@ import GalleryPreview from '@/components/admin/GalleryPreview';
 import Segmented from '@/components/admin/Segmented';
 import { MOTION_OPTIONS, PATTERN_OPTIONS } from '@/lib/gallery-effects';
 import { GALLERY_THEME_KEYS, THEME_PALETTES, resolveGalleryColors } from '@/lib/gallery-themes';
+import ShareSheet from '@/components/admin/ShareSheet';
+import { daysUntil, fetchCover, formatDay, soonLabel } from '@/lib/admin-events';
 
 interface Event {
     id: string;
@@ -283,6 +278,8 @@ export default function EventDetailPage() {
     // Share state
     const [copied, setCopied] = useState(false);
     const [showShareMenu, setShowShareMenu] = useState(false);
+    const [showQr, setShowQr] = useState(false);
+    const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
     // Bulk actions
     const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
@@ -295,6 +292,10 @@ export default function EventDetailPage() {
     useEffect(() => {
         if (params.id) fetchEvent();
     }, [params.id]);
+
+    useEffect(() => {
+        if (event?.id) fetchCover(event.id).then(c => setCoverUrl(c.url));
+    }, [event?.id, photoCount]);
 
     // Lazy-load photos when gallery tab is first opened
     useEffect(() => {
@@ -485,7 +486,7 @@ export default function EventDetailPage() {
     const handleShareAction = (type: 'copy' | 'gmail' | 'messenger' | 'whatsapp') => {
         if (!event) return;
         const url = `${window.location.origin}/gallery/${event.slug}`;
-        const text = `View the SnapWrap archive for ${event.name}: ${url}`;
+        const text = `See the photos from ${event.name}: ${url}`;
         
         switch (type) {
             case 'copy':
@@ -494,7 +495,7 @@ export default function EventDetailPage() {
                 setTimeout(() => setCopied(false), 2000);
                 break;
             case 'gmail':
-                window.open(`https://mail.google.com/mail/?view=cm&fs=1&tf=1&to=&su=${encodeURIComponent(event.name + ' Archive Access')}&body=${encodeURIComponent(text)}`, '_blank');
+                window.open(`https://mail.google.com/mail/?view=cm&fs=1&tf=1&to=&su=${encodeURIComponent(event.name + ' photos')}&body=${encodeURIComponent(text)}`, '_blank');
                 break;
             case 'messenger':
                 window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank');
@@ -547,7 +548,7 @@ export default function EventDetailPage() {
         return (
             <div className="flex flex-col items-center justify-center h-[60vh] gap-4">
                 <div className="w-6 h-6 border-2 border-neutral-200 border-t-[#2A2724] rounded-full animate-spin" />
-                <p className="text-neutral-400 font-medium animate-pulse">Retrieving Archives...</p>
+                <p className="text-neutral-400 font-medium animate-pulse">Loading event...</p>
             </div>
         );
     }
@@ -555,16 +556,26 @@ export default function EventDetailPage() {
     if (!event) return null;
 
     const tabs = [
-        { id: 'overview', label: 'Overview', icon: Layout },
-        { id: 'gallery', label: 'Media', icon: ImageIcon },
-        { id: 'guest', label: 'Guest Camera', icon: Camera },
-        { id: 'gallery-config', label: 'Gallery Config', icon: Globe },
-        { id: 'templates', label: 'Templates', icon: Settings },
-        { id: 'booth', label: 'Booth Config', icon: Palette },
-    ];
+        { id: 'overview', label: 'Overview' },
+        { id: 'gallery', label: 'Photos' },
+        { id: 'guest', label: 'Guest camera' },
+        { id: 'templates', label: 'Designs' },
+        { id: 'gallery-config', label: 'Gallery page' },
+        { id: 'booth', label: 'Booth' },
+    ] as const;
+
+    const guestOn = !!event.config?.guestCamera?.enabled;
+    const badge = !event.is_active ? 'Archived' : soonLabel(daysUntil(event.date)) ?? 'Live';
+    const tiles = [
+        { tab: 'gallery', title: photoCount === null ? 'Photos' : `${photoCount} photo${photoCount === 1 ? '' : 's'}`, hint: 'View, print and download' },
+        { tab: 'templates', title: 'Designs', hint: templates.length ? `${templates.length} in this event` : 'Add your first one' },
+        { tab: 'guest', title: 'Guest camera', hint: guestOn ? 'On' : 'Off' },
+        { tab: 'gallery-config', title: 'Gallery page', hint: 'Layout and look' },
+        { tab: 'booth', title: 'Booth', hint: 'Countdown, camera and prints' },
+    ] as const;
 
     return (
-        <div className="max-w-7xl mx-auto space-y-12 pb-32">
+        <div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
             <style dangerouslySetInnerHTML={{ __html: `
                 .custom-scrollbar::-webkit-scrollbar {
                     width: 6px;
@@ -581,85 +592,46 @@ export default function EventDetailPage() {
                     background: ${boothSettings.themeColor};
                 }
             `}} />
-            {/* Header: Simplified & Minimal */}
-            <header className="space-y-6">
-                <Link href="/admin/events" className="inline-flex items-center gap-2 text-neutral-400 hover:text-[#2A2724] transition-colors group">
-                    <ChevronLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em]">Archive View</span>
-                </Link>
-                
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 min-w-0">
-                    <div className="space-y-4 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0">
-                            <h1 className={`min-w-0 max-w-full [overflow-wrap:anywhere] text-3xl sm:text-5xl font-black tracking-tight text-[#2A2724] sw-heading`}>{event.name}</h1>
-                            <div 
-                                className="px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.2em] transition-colors"
-                                style={{ 
-                                    backgroundColor: event.is_active ? boothSettings.themeColor : '#f5f5f5',
-                                    color: event.is_active ? getContrastColor(boothSettings.themeColor) : '#a3a3a3'
-                                }}
-                            >
-                                {event.is_active ? 'Live' : 'Locked'}
-                            </div>
-                            <button
-                                type="button"
-                                onClick={handleToggleVisibility}
-                                title={event.visibility === 'private' ? 'Only you — click to make public' : 'Public — click to make it only you'}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[8px] font-black uppercase tracking-[0.2em] border transition-colors ${
-                                    event.visibility === 'private'
-                                        ? 'bg-neutral-900 text-white border-neutral-900'
-                                        : 'bg-white text-neutral-500 border-[#ECE8DF] hover:border-neutral-400'
-                                }`}
-                            >
-                                {event.visibility === 'private' ? <Lock size={10} /> : <Eye size={10} />}
-                                {event.visibility === 'private' ? 'Only me' : 'Public'}
-                            </button>
-                        </div>
-                        <div className="flex items-center gap-8 text-[10px] font-bold text-neutral-400 uppercase tracking-widest">
-                            <div className="flex items-center gap-2 border-r border-[#ECE8DF] pr-8">
-                                <Calendar size={12} className="text-neutral-300" />
-                                {new Date(event.date).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Clock size={12} className="text-neutral-300" />
-                                Ref: {event.slug}
-                            </div>
-                        </div>
-                    </div>
- 
-                    <div className="flex items-center gap-3">
-                        <Link href={`/e/${event.slug}`} target="_blank">
-                            <Button variant="ghost" className="rounded-full px-8 h-12 font-black text-[10px] uppercase tracking-widest border-2 border-[#ECE8DF] hover:border-[#2A2724] hover:bg-[#ECE8DF]/40 transition-all text-[#2A2724]">
-                                Launch Booth <ArrowUpRight size={14} className="ml-2" />
-                            </Button>
-                        </Link>
-                        <AnimatePresence>
-                            {activeTab === 'gallery' && (
-                                <motion.div
-                                    initial={{ opacity: 0, x: 10 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    exit={{ opacity: 0, x: 10 }}
-                                >
-                                    <Button 
-                                        variant="ghost"
-                                        onClick={() => setShowShareMenu(true)}
-                                        className="rounded-full px-8 h-12 font-black text-[10px] uppercase tracking-widest shadow-xl transition-all"
-                                        style={{ 
-                                            backgroundColor: boothSettings.themeColor,
-                                            color: getContrastColor(boothSettings.themeColor),
-                                            boxShadow: `0 10px 20px -10px ${boothSettings.themeColor}40`
-                                        }}
-                                    >
-                                        Share Access
-                                    </Button>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </div>
+            <header className="relative -mx-4 -mt-5 md:mx-0 md:mt-0 md:rounded-3xl overflow-hidden text-white h-56 md:h-64 flex flex-col justify-between p-4 md:p-6"
+                style={{ background: `linear-gradient(150deg, ${boothSettings.themeColor}, #111114)` }}>
+                {coverUrl && <img src={coverUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/40" />
+                <div className="relative flex items-center justify-between gap-3">
+                    <Link href="/admin/events" aria-label="Back to events" className="w-11 h-11 grid place-items-center rounded-full bg-black/45 backdrop-blur-sm">
+                        <ChevronLeft size={20} />
+                    </Link>
+                    <button type="button" onClick={handleToggleVisibility}
+                        title={event.visibility === 'private' ? 'Only you. Click to make public' : 'Public. Click to make it only you'}
+                        className="min-h-11 inline-flex items-center gap-2 rounded-full bg-black/45 backdrop-blur-sm px-4 text-sm font-semibold">
+                        {event.visibility === 'private' ? <Lock size={15} /> : <Eye size={15} />}
+                        {event.visibility === 'private' ? 'Only me' : 'Public'}
+                    </button>
+                </div>
+                <div className="relative min-w-0">
+                    <span className="inline-block rounded-full bg-[var(--sw-accent)] text-[var(--sw-accent-ink)] px-3 py-1 text-xs font-bold">{badge}</span>
+                    <h1 className="mt-2 text-2xl md:text-4xl font-semibold tracking-tight leading-tight [overflow-wrap:anywhere] line-clamp-2">{event.name}</h1>
+                    <p className="mt-1 text-sm text-white/80 truncate">{formatDay(event.date, true)} · {event.slug}</p>
                 </div>
             </header>
 
-            <ColorSchemeBar scheme={{ preset: eventTheme.preset, primary: eventTheme.primary, secondary: eventTheme.secondary }} onApply={applyScheme} />
+            <div className="grid grid-cols-2 gap-2 md:max-w-md">
+                <a href={`/e/${event.slug}`} target="_blank" rel="noreferrer" className="min-h-12 rounded-xl bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] text-sm font-bold flex items-center justify-center gap-2">
+                    Launch booth <ExternalLink size={15} />
+                </a>
+                <button onClick={() => setShowQr(true)} className="min-h-12 rounded-xl border border-[var(--sw-line2)] bg-[var(--sw-surface)] text-sm font-bold flex items-center justify-center gap-2">
+                    <QrCode size={16} /> Share QR
+                </button>
+            </div>
+
+            <nav className="flex gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap -mx-4 px-4 md:mx-0 md:px-0 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Event sections">
+                {tabs.map(tab => (
+                    <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined}
+                        onClick={e => { setActiveTab(tab.id); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}
+                        className={`shrink-0 min-h-10 rounded-full border px-4 text-sm font-semibold ${activeTab === tab.id ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] border-transparent' : 'bg-[var(--sw-surface)] border-[var(--sw-line)]'}`}>
+                        {tab.label}
+                    </button>
+                ))}
+            </nav>
 
             {optimizing && (
                 <div className="rounded-2xl border border-[#ECE8DF] bg-white px-5 py-3 text-xs font-bold text-neutral-500 flex items-center gap-3">
@@ -667,63 +639,21 @@ export default function EventDetailPage() {
                 </div>
             )}
 
-            {/* Sub-Navigation: Minimal Underline Style */}
-            <nav className="flex gap-6 sm:gap-10 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-[#ECE8DF] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Event sections">
-                {(tabs as any).map((tab: any) => (
-                    <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`shrink-0 pb-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all relative ${
-                            activeTab === tab.id ? 'text-[#2A2724]' : 'text-neutral-300 hover:text-[#2A2724]/60'
-                        }`}
-                    >
-                        {tab.label}
-                        {activeTab === tab.id && (
-                            <motion.div 
-                                layoutId="tab-underline" 
-                                className="absolute bottom-0 left-0 right-0 h-0.5" 
-                                style={{ backgroundColor: boothSettings.themeColor }}
-                            />
-                        )}
-                    </button>
-                ))}
-            </nav>
-
             {/* Content Area */}
             <main className="min-h-[400px]">
                 <AnimatePresence mode="wait">
                     {activeTab === 'overview' && (
-                        <motion.div 
-                            key="overview"
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -10 }}
-                            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-8"
-                        >
-                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm hover:shadow-md transition-shadow">
-                                <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Total Captures</h3>
-                                <div className="text-6xl font-black text-[#2A2724] mb-2 tabular-nums">{photoCount ?? '—'}</div>
-                                <div className="flex items-center gap-2 text-[10px] font-bold uppercase" style={{ color: boothSettings.themeColor }}>
-                                    <ArrowUpRight size={12} /> Active Syncing
-                                </div>
-                            </Card>
-                            
-                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm">
-                                <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Visual Configs</h3>
-                                <div className="text-6xl font-black text-[#2A2724] mb-2 tabular-nums">{templates.length}</div>
-                                <p className="text-[10px] font-bold text-neutral-400 uppercase">Registered Layouts</p>
-                            </Card>
- 
-                            <Card className="p-6 sm:p-10 border-[#ECE8DF] bg-white shadow-sm">
-                                <h3 className="text-[10px] font-black text-neutral-400 uppercase tracking-[0.2em] mb-10">Sync Status</h3>
-                                <div className="flex items-center gap-4">
-                                    <div className={`w-4 h-4 rounded-full ${event.is_active ? 'bg-[#2A2724] animate-pulse' : 'bg-neutral-200'}`} />
-                                    <span className="text-3xl sm:text-4xl font-black text-[#2A2724] uppercase tracking-tight">
-                                        {event.is_active ? 'Online' : 'Offline'}
-                                    </span>
-                                </div>
-                                <p className="text-[10px] font-bold text-neutral-400 uppercase mt-4">Database Persistence</p>
-                            </Card>
+                        <motion.div key="overview" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-3">
+                                {tiles.map(tile => (
+                                    <button key={tile.tab} onClick={() => setActiveTab(tile.tab)}
+                                        className="min-h-[84px] text-left rounded-2xl bg-[var(--sw-surface)] border border-[var(--sw-line)] p-4 last:col-span-2 md:last:col-span-1">
+                                        <span className="block text-[15px] font-semibold tracking-tight">{tile.title}</span>
+                                        <span className="block mt-0.5 text-sm text-[var(--sw-muted)]">{tile.hint}</span>
+                                    </button>
+                                ))}
+                            </div>
+                            <ColorSchemeBar scheme={{ preset: eventTheme.preset, primary: eventTheme.primary, secondary: eventTheme.secondary }} onApply={applyScheme} />
                         </motion.div>
                     )}
 
@@ -735,37 +665,38 @@ export default function EventDetailPage() {
                             exit={{ opacity: 0 }}
                             className="space-y-10"
                         >
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-4">
-                                    <h2 className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Archived Media</h2>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <h2 className="sr-only">Photos</h2>
                                     <button
                                         onClick={() => {
                                             setIsRefreshing(true);
                                             fetchPhotos(0, true).finally(() => setIsRefreshing(false));
                                         }}
                                         disabled={isRefreshing || loadingPhotos}
-                                        className="flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#ECE8DF] hover:border-[#2A2724] transition-all text-neutral-400 hover:text-[#2A2724] disabled:opacity-50 group"
+                                        className="flex min-h-10 items-center gap-2 px-4 rounded-full border border-[#ECE8DF] hover:border-[#2A2724] transition-all text-neutral-500 hover:text-[#2A2724] disabled:opacity-50 group"
                                         title="Refresh Gallery"
                                     >
                                         <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'} />
-                                        <span className="text-[9px] font-black uppercase tracking-widest">Reload Gallery</span>
+                                        <span className="text-sm font-semibold">Reload</span>
                                     </button>
                                 </div>
-                                <div className="flex items-center gap-4">
-                                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{photoCount ?? boothPhotos.length} Units</span>
-                                    <div className="h-4 w-px bg-[#ECE8DF]" />
+                                <div className="flex items-center gap-2">
+                                    <button onClick={() => setShowShareMenu(true)} className="flex min-h-10 items-center gap-2 px-4 rounded-full border border-[#ECE8DF] text-sm font-semibold">
+                                        <LinkIcon size={14} /> Send link
+                                    </button>
                                     <Link 
                                         href={`/e/${event.slug}/gallery`} 
                                         target="_blank"
-                                        className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#2A2724] text-white hover:bg-[#3D3935] transition-all shadow-sm active:scale-95 border border-[#2A2724]"
+                                        className="flex min-h-10 items-center gap-2 px-4 rounded-full bg-[#2A2724] text-white hover:bg-[#3D3935] transition-all shadow-sm active:scale-95 border border-[#2A2724]"
                                     >
                                         <ExternalLink size={12} />
-                                        <span className="text-[9px] font-black uppercase tracking-widest">View Public Gallery</span>
+                                        <span className="text-sm font-semibold">View gallery</span>
                                     </Link>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6">
+                            <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 md:gap-4">
                                 {loadingPhotos && boothPhotos.length === 0 && (
                                     Array.from({ length: 12 }).map((_, i) => (
                                         <div key={i} className="aspect-[3/4.5] bg-neutral-100 rounded-lg animate-pulse" />
@@ -801,7 +732,7 @@ export default function EventDetailPage() {
                                         >
                                             <Image
                                                 src={photo.thumb_url || photo.image_url}
-                                                alt="Archived Capture"
+                                                alt="Event photo"
                                                 fill
                                                 className="object-cover transition-transform duration-700 group-hover:scale-105"
                                                 sizes="(max-width: 768px) 50vw, 20vw"
@@ -875,10 +806,10 @@ export default function EventDetailPage() {
                             exit={{ opacity: 0, x: -20 }}
                             className="max-w-2xl mx-auto"
                         >
-                            <Card className="p-12 border-[#ECE8DF] bg-white space-y-12 shadow-sm">
+                            <Card className="p-5 md:p-12 border-[#ECE8DF] bg-white space-y-8 md:space-y-12 shadow-sm">
                                 <div className="space-y-2">
-                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight sw-heading`}>Public Terminal Config</h3>
-                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Adjust the public booth behavior and aesthetic</p>
+                                    <h3 className={`text-xl font-semibold text-[#2A2724] sw-heading`}>Booth settings</h3>
+                                    <p className="text-sm text-neutral-500">How the booth behaves for your guests</p>
                                 </div>
  
                                 <div className="space-y-12">
@@ -889,7 +820,7 @@ export default function EventDetailPage() {
                                             value={boothSettings.welcomeMessage}
                                             onChange={(e) => setBoothSettings({ ...boothSettings, welcomeMessage: e.target.value })}
                                             className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
-                                            placeholder="ARCHIVE_WELCOME_SEQ"
+                                            placeholder="Welcome to the booth"
                                         />
                                     </div>                                    <div className="grid grid-cols-2 gap-10">
                                         <div className="space-y-3">
@@ -913,7 +844,7 @@ export default function EventDetailPage() {
                                         </div>
  
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Branding Tint</label>
+                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Color</label>
                                             <div className="flex items-center gap-4 p-3 bg-[#FAF8F5] rounded-lg border border-[#ECE8DF]">
                                                 <span className="w-10 h-10 rounded-md border border-black/10" style={{ background: boothSettings.themeColor }} />
                                                 <p className="text-[11px] text-neutral-500 leading-relaxed">Follows the event&apos;s color scheme. Change it in the <b>Color scheme</b> panel at the top of the page.</p>
@@ -1019,7 +950,7 @@ export default function EventDetailPage() {
                                                 boxShadow: `0 10px 20px -10px ${boothSettings.themeColor}40`
                                             }}
                                         >
-                                            {savingBooth ? 'Syncing...' : 'Update Protocol'}
+                                            {savingBooth ? 'Saving...' : 'Save settings'}
                                         </Button>
                                     </div>
                                 </div>
@@ -1035,10 +966,10 @@ export default function EventDetailPage() {
                             exit={{ opacity: 0, x: -20 }}
                             className="grid grid-cols-1 xl:grid-cols-[minmax(0,540px)_minmax(0,1fr)] gap-8 items-start"
                         >
-                            <Card className="p-8 md:p-10 border-[#ECE8DF] bg-white space-y-10 shadow-sm">
+                            <Card className="p-5 md:p-10 border-[#ECE8DF] bg-white space-y-8 md:space-y-10 shadow-sm">
                                 <div className="space-y-2">
-                                    <h3 className={`text-xl font-black text-[#2A2724] uppercase tracking-tight sw-heading`}>Gallery Aesthetic Protocol</h3>
-                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Customize the official guest-facing archive</p>
+                                    <h3 className={`text-xl font-semibold text-[#2A2724] sw-heading`}>Gallery page</h3>
+                                    <p className="text-sm text-neutral-500">How guests see the photos</p>
                                 </div>
  
                                 <div className="space-y-12">
@@ -1249,7 +1180,7 @@ export default function EventDetailPage() {
                                                 boxShadow: `0 10px 20px -10px ${boothSettings.themeColor}40`
                                             }}
                                         >
-                                            {savingBooth ? 'Syncing...' : 'Update Protocol'}
+                                            {savingBooth ? 'Saving...' : 'Save settings'}
                                         </Button>
                                     </div>
                                 </div>
@@ -1281,8 +1212,8 @@ export default function EventDetailPage() {
                             exit={{ opacity: 0 }}
                             className="space-y-10"
                         >
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Registered Layouts</h2>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h2 className="text-xl font-semibold text-[#2A2724] sw-heading">Designs</h2>
                                 <button 
                                     onClick={() => { setEditingTemplate(null); setShowEditor(true); }} 
                                     className="group relative h-11 flex items-center gap-4 pl-5 pr-7 bg-[#2A2724] rounded-full overflow-hidden transition-all hover:scale-[1.02] active:scale-[0.98] border border-[#2A2724]"
@@ -1295,7 +1226,7 @@ export default function EventDetailPage() {
                                     <div className="relative z-10 w-5 h-5 rounded-full bg-white flex items-center justify-center text-[#2A2724] group-hover:rotate-90 transition-transform duration-500">
                                         <Plus size={12} />
                                     </div>
-                                    <span className="relative z-10 text-[9px] font-black text-white uppercase tracking-[0.2em]">Add New Template</span>
+                                    <span className="relative z-10 text-sm font-semibold text-white">Add design</span>
                                 </button>
                             </div>
  
@@ -1395,8 +1326,8 @@ export default function EventDetailPage() {
                         <div className="max-w-7xl mx-auto p-8 md:p-16 space-y-16">
                             <div className="flex justify-between items-center border-b border-neutral-100 pb-12">
                                 <div className="space-y-2">
-                                    <h2 className="text-4xl font-black uppercase tracking-tight">Design Protocol</h2>
-                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-[0.2em]">Configuring visual output for automated capture</p>
+                                    <h2 className="text-2xl md:text-4xl font-semibold tracking-tight sw-heading">Designs</h2>
+                                    <p className="text-sm text-neutral-500">What the booth prints</p>
                                 </div>
                                 <button 
                                     onClick={() => setShowEditor(false)} 
@@ -1470,43 +1401,29 @@ export default function EventDetailPage() {
                         initial={{ y: 100, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 100, opacity: 0 }}
-                        className="fixed bottom-[calc(var(--sw-tabbar)+1rem)] lg:bottom-10 left-1/2 -translate-x-1/2 z-[250] bg-white border border-neutral-200 rounded-2xl shadow-2xl p-6 flex items-center gap-10"
+                        style={{ x: '-50%' }}
+                        className="fixed bottom-[calc(var(--sw-tabbar)+0.75rem)] lg:bottom-10 left-1/2 z-[250] w-[calc(100%-1.5rem)] max-w-lg bg-white border border-neutral-200 rounded-2xl shadow-2xl p-3"
                     >
-                        <div className="flex flex-col gap-1 pr-10 border-r border-neutral-100">
-                            <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Active Batch</span>
-                            <span className="text-xl font-black text-neutral-900">{selectedPhotos.length} Items</span>
-                        </div>
-                        
-                        <div className="flex items-center gap-3">
-                            <button 
-                                onClick={() => setSelectedPhotos([])}
-                                className="px-6 py-3 text-[10px] font-black text-neutral-400 uppercase tracking-widest hover:text-neutral-900 transition-colors"
-                            >
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-sm font-bold text-neutral-900">{selectedPhotos.length} selected</span>
+                            <button onClick={() => setSelectedPhotos([])} className="min-h-10 px-3 text-sm font-semibold text-neutral-500 hover:text-neutral-900">
                                 Clear
                             </button>
-                            <Button 
-                                variant="ghost"
-                                onClick={handleBulkPrint}
-                                className="px-8 h-14 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl transition-all"
-                                style={{ 
-                                    backgroundColor: boothSettings.themeColor,
-                                    color: getContrastColor(boothSettings.themeColor),
-                                    boxShadow: `0 10px 30px -10px ${boothSettings.themeColor}66`
-                                }}
-                            >
-                                <Printer size={16} className="mr-2" /> Print Batch
-                            </Button>
-                            <button 
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <button onClick={handleBulkPrint} className="min-h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
+                                style={{ backgroundColor: boothSettings.themeColor, color: getContrastColor(boothSettings.themeColor) }}>
+                                <Printer size={16} /> Print
+                            </button>
+                            <button
                                 onClick={handleBulkDelete}
                                 onMouseLeave={() => setIsConfirmingBulkDelete(false)}
-                                className={`px-6 h-11 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-lg ${
-                                    isConfirmingBulkDelete 
-                                    ? 'bg-red-600 text-white scale-105 shadow-red-500/40 ring-4 ring-red-500/20' 
-                                    : 'bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white'
+                                className={`min-h-12 rounded-xl text-sm font-bold flex items-center justify-center gap-2 ${
+                                    isConfirmingBulkDelete ? 'bg-red-600 text-white' : 'bg-red-500/10 text-red-500'
                                 }`}
                             >
-                                <Trash2 size={14} />
-                                {isConfirmingBulkDelete ? 'Confirm Permanent Delete?' : 'Delete Selection'}
+                                <Trash2 size={15} />
+                                {isConfirmingBulkDelete ? 'Tap again to delete' : 'Delete'}
                             </button>
                         </div>
                     </motion.div>
@@ -1531,8 +1448,8 @@ export default function EventDetailPage() {
                             className="bg-white rounded-3xl p-10 max-w-sm w-full shadow-2xl space-y-10"
                         >
                             <div className="space-y-2">
-                                <h3 className="text-xl font-black text-neutral-900 uppercase tracking-tight">Distribution Protocol</h3>
-                                <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-[0.2em]">Select an export channel for archive access</p>
+                                <h3 className="text-xl font-black text-neutral-900 uppercase tracking-tight">Send the gallery link</h3>
+                                <p className="text-sm text-neutral-500">Choose how to send it</p>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
@@ -1578,6 +1495,8 @@ export default function EventDetailPage() {
                     /></div>
                 )}
             </AnimatePresence>
+
+            {showQr && <ShareSheet event={{ ...event, guestCamera: event.config?.guestCamera }} onClose={() => setShowQr(false)} />}
 
             <ConfirmModal 
                 isOpen={confirmModal.isOpen}

@@ -91,10 +91,10 @@ export default function BookingsPage() {
     const settings = normalizeBookingSettings((profile as unknown as { booking_settings?: unknown }).booking_settings);
 
     return (
-        <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-8 md:px-8">
+        <div className="w-full min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
+                    <h1 className="sw-heading text-3xl md:text-4xl">Bookings</h1>
                     <p className="text-sm text-[var(--sw-muted)] mt-1">
                         {settings.enabled ? 'Online booking is on.' : 'Online booking is off. Turn it on in Availability.'}
                     </p>
@@ -109,8 +109,8 @@ export default function BookingsPage() {
                 <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-4 py-3 text-sm">
                     <span className="text-[var(--sw-muted)]">Your booking link</span>
                     <code className="rounded-lg bg-[var(--sw-surface2)] px-2 py-1 text-xs break-all">{bookUrl}</code>
-                    <button className="inline-flex items-center gap-1 text-xs font-semibold" onClick={() => navigator.clipboard?.writeText(bookUrl)}><Copy size={13} /> Copy</button>
-                    <Link href={`/u/${profile.username}/book`} target="_blank" className="inline-flex items-center gap-1 text-xs font-semibold"><ExternalLink size={13} /> Open</Link>
+                    <button className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-semibold" onClick={() => navigator.clipboard?.writeText(bookUrl)}><Copy size={13} /> Copy</button>
+                    <Link href={`/u/${profile.username}/book`} target="_blank" className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-semibold"><ExternalLink size={13} /> Open</Link>
                 </div>
             )}
 
@@ -137,10 +137,10 @@ export default function BookingsPage() {
                     </div>
 
                     <div className="min-w-0">
-                        <div className="flex gap-1 mb-4 overflow-x-auto" role="tablist">
+                        <div className="grid grid-cols-4 gap-1 p-1 mb-4 rounded-xl bg-[var(--sw-surface2)]" role="tablist">
                             {([['pending', `Pending${counts.pending ? ` (${counts.pending})` : ''}`], ['upcoming', `Upcoming${counts.upcoming ? ` (${counts.upcoming})` : ''}`], ['past', 'Past'], ['all', 'All']] as [Tab, string][]).map(([k, label]) => (
                                 <button key={k} role="tab" aria-selected={tab === k && !dayFilter} onClick={() => { setTab(k); setDayFilter(null); }}
-                                    className={`h-9 shrink-0 rounded-full px-4 text-sm font-medium transition-colors ${tab === k && !dayFilter ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]' : 'text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)]'}`}>{label}</button>
+                                    className={`min-h-10 rounded-lg px-1 text-[13px] sm:text-sm font-semibold leading-tight transition-colors ${tab === k && !dayFilter ? 'bg-[var(--sw-surface)] shadow-sm' : 'text-[var(--sw-muted)]'}`}>{label}</button>
                             ))}
                         </div>
 
@@ -157,8 +157,8 @@ export default function BookingsPage() {
                                         <button onClick={() => setOpen(r)} className="w-full min-w-0 text-left rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-4 transition-colors hover:border-[var(--sw-line2)] active:scale-[0.995]">
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0">
-                                                    <p className="font-semibold truncate">{r.client_name}</p>
-                                                    <p className="text-sm text-[var(--sw-muted)] truncate">{formatShortDate(r.event_date)}{r.service_title ? ` · ${r.service_title}` : ''}{r.event_type ? ` · ${r.event_type}` : ''}</p>
+                                                    <p className="font-semibold break-words">{r.client_name}</p>
+                                                    <p className="text-sm text-[var(--sw-muted)] line-clamp-2">{formatShortDate(r.event_date)}{r.service_title ? ` · ${r.service_title}` : ''}{r.event_type ? ` · ${r.event_type}` : ''}</p>
                                                 </div>
                                                 <Pill s={r.status} />
                                             </div>

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import {
     Camera, Plus, Trash2, ExternalLink, Loader2, Check,
     ZoomIn, ZoomOut, Copy, Star, CheckCircle2, XCircle,
-    Globe, Mail, Phone, Link as LinkIcon,
+    Globe, Mail, Phone, Link as LinkIcon, ChevronRight,
 } from 'lucide-react';
 import { InstagramIcon, FacebookIcon, TwitterIcon, YoutubeIcon, LinkedinIcon, TiktokIcon } from '@/components/SocialIcons';
 import Link from 'next/link';
@@ -52,6 +52,8 @@ export default function ProfilePage() {
 
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    // One part of the profile at a time; edits in the others are kept until you save
+    const [section, setSection] = useState<'business' | 'links' | 'packages' | 'reviews'>('business');
     const [uploadingLogo, setUploadingLogo] = useState(false);
     const [copied, setCopied] = useState(false);
 
@@ -220,26 +222,37 @@ export default function ProfilePage() {
     const reviewUrl = typeof window !== 'undefined' ? `${window.location.origin}/u/${profile.username}/review` : `/u/${profile.username}/review`;
 
     return (
-        <div className="max-w-3xl mx-auto space-y-12 pb-32">
+        <div className="max-w-3xl mx-auto space-y-5 pb-20 md:pb-8">
             {/* Header */}
-            <div className="flex items-end justify-between">
-                <div>
-                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 sw-heading`}>Profile</h1>
-                    <p className="text-neutral-500 font-medium">Your public business page at{' '}
-                        <Link href={`/u/${profile.username}`} target="_blank" className="text-[#2A2724] font-bold hover:underline inline-flex items-center gap-1">
-                            /u/{profile.username} <ExternalLink size={12} />
-                        </Link>
-                    </p>
+            <div className="flex items-center justify-between gap-3">
+                <h1 className="text-3xl md:text-4xl sw-heading">Profile</h1>
+                <div className="flex items-center gap-2">
+                    <Link href={`/u/${profile.username}`} target="_blank" className="min-h-11 inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-[var(--sw-muted)]">
+                        View my page <ExternalLink size={14} />
+                    </Link>
+                    <Button onClick={handleSave} disabled={saving}
+                        className="!hidden md:!inline-flex items-center gap-2 min-h-11 px-6 text-sm font-bold">
+                        {saving ? <Loader2 size={14} className="animate-spin" /> : saved ? <Check size={14} /> : null}
+                        {saving ? 'Saving...' : saved ? 'Saved!' : 'Save changes'}
+                    </Button>
                 </div>
-                <Button onClick={handleSave} disabled={saving}
-                    className="rounded-full px-8 h-12 font-bold text-sm flex items-center gap-2 bg-[#2A2724] text-white hover:bg-[#3D3935] disabled:opacity-50 transition-all">
-                    {saving ? <Loader2 size={14} className="animate-spin" /> : saved ? <Check size={14} /> : null}
-                    {saving ? 'Saving...' : saved ? 'Saved!' : 'Save Changes'}
-                </Button>
             </div>
 
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--sw-surface2)]" role="group" aria-label="Profile sections">
+                {([['business', 'Business'], ['links', 'Links'], ['packages', 'Packages'], ['reviews', 'Reviews']] as const).map(([value, label]) => (
+                    <button key={value} onClick={() => setSection(value)} aria-pressed={section === value}
+                        className={`relative min-h-10 rounded-lg text-[13px] sm:text-sm font-semibold ${section === value ? 'bg-[var(--sw-surface)] shadow-sm' : 'text-[var(--sw-muted)]'}`}>
+                        {label}
+                        {value === 'reviews' && submissions.length > 0 && (
+                            <span className="absolute -top-1 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] text-[10px] font-bold grid place-items-center">{submissions.length}</span>
+                        )}
+                    </button>
+                ))}
+            </div>
+
+            {section === 'business' && (<>
             {/* Business Info */}
-            <Card className="p-8 border-neutral-100 space-y-8">
+            <Card className="p-5 md:p-8 border-neutral-100 space-y-6">
                 <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Business Info</h2>
                 <div className="flex items-center gap-6">
                     <div className="w-20 h-20 rounded-2xl bg-neutral-100 border border-neutral-200 flex items-center justify-center overflow-hidden cursor-pointer hover:border-neutral-400 transition-colors relative group"
@@ -293,10 +306,20 @@ export default function ProfilePage() {
                 </div>
             </Card>
 
+            <Link href="/admin/profile/appearance" className="flex items-center gap-3 rounded-2xl bg-[var(--sw-surface)] border border-[var(--sw-line)] p-4">
+                <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold">Page design</span>
+                    <span className="block text-sm text-[var(--sw-muted)]">Themes, layout and colors, with a live preview</span>
+                </span>
+                <ChevronRight size={20} className="ml-auto shrink-0 text-[var(--sw-muted2)]" />
+            </Link>
+            </>)}
+
+            {section === 'links' && (<>
             {/* Custom Contact Links */}
             <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-48">
                         <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Contact Links</h2>
                         <p className="text-xs text-neutral-400 mt-1">Shown on your profile's contact section — add, reorder, delete. A Facebook or Instagram link also adds a message button to your page.</p>
                     </div>
@@ -338,23 +361,13 @@ export default function ProfilePage() {
                 </div>
             </div>
  
-            {/* Page Appearance */}
-            <Card className="p-8 border-[#ECE8DF] flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div>
-                    <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Page Appearance</h2>
-                    <p className="text-sm font-bold text-[#2A2724] mt-2">Design your public profile</p>
-                    <p className="text-xs text-neutral-500 mt-1 max-w-sm">Customize colors, themes, and layout with live preview.</p>
-                </div>
-                <Link href="/admin/profile/appearance"
-                    className="shrink-0 flex items-center justify-center gap-2 px-8 py-4 rounded-xl bg-[#2A2724] text-white font-bold text-sm hover:bg-[#3D3935] transition-all shadow-sm">
-                    Open Live Editor <ExternalLink size={16} />
-                </Link>
-            </Card>
+            </>)}
 
+            {section === 'packages' && (<>
             {/* Service Packages */}
             <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-48">
                         <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Service Packages</h2>
                         <p className="text-xs text-neutral-400 mt-1">Shown on your public profile page</p>
                     </div>
@@ -426,10 +439,13 @@ export default function ProfilePage() {
                 </div>
             </div>
 
+            </>)}
+
+            {section === 'reviews' && (<>
             {/* Review Requests */}
             <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-48">
                         <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">
                             Review Requests
                             {submissions.length > 0 && (
@@ -525,8 +541,8 @@ export default function ProfilePage() {
 
             {/* Testimonials */}
             <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-48">
                         <h2 className="text-xs font-black uppercase tracking-widest text-neutral-400">Published Testimonials</h2>
                         <p className="text-xs text-neutral-400 mt-1">Manually add reviews or they appear here after approval</p>
                     </div>
@@ -586,11 +602,13 @@ export default function ProfilePage() {
                 </div>
             </div>
 
+            </>)}
+
             {/* Mobile sticky save */}
             <div className="fixed bottom-[var(--sw-tabbar)] left-0 right-0 px-4 py-3 bg-white/80 backdrop-blur-md border-t border-[#ECE8DF] flex justify-end md:hidden z-30 [&>button]:w-full">
                 <Button onClick={handleSave} disabled={saving}
                     className="rounded-full px-8 h-11 font-bold text-sm bg-[#2A2724] text-white hover:bg-[#3D3935]">
-                    {saving ? 'Saving...' : 'Save Changes'}
+                    {saving ? 'Saving...' : saved ? 'Saved!' : 'Save changes'}
                 </Button>
             </div>
 

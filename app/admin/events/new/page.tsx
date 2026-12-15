@@ -107,11 +107,11 @@ export default function NewEventPage() {
     return (
         <div className="max-w-2xl mx-auto">
             <div className="mb-6">
-                <h1 className={`text-3xl font-black text-[#2A2724] mb-2 sw-heading`}>Create New Event</h1>
+                <h1 className="text-3xl md:text-4xl mb-1 sw-heading">New event</h1>
                 <p className="text-neutral-500 font-medium">Set up a new photo booth session</p>
             </div>
 
-            <Card className="p-8">
+            <Card className="p-5 md:p-8">
                 <form onSubmit={handleSubmit} className="space-y-6">
                     <div>
                         <label className="block text-sm font-bold text-[#2A2724] mb-2">
