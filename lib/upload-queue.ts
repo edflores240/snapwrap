@@ -23,6 +23,8 @@ export interface QueuedPhoto {
     eventSlug: string;
     full: Blob;
     thumb: Blob | null;
+    /** The individual shots of the session, for the GIF and video on the download page */
+    frames?: Blob[];
     /** Set for photos from the guest camera: they are saved through the guest_add_photo function */
     guest?: { sessionId: string; caption: string | null; prompt: string | null; preview?: string | null };
 }
@@ -149,6 +151,13 @@ async function uploadItem(item: StoredPhoto) {
     if (item.guest) return uploadGuestItem({ ...item, guest: item.guest });
     const imageUrl = await uploadFile(`${item.eventSlug}/${item.id}.jpg`, item.full);
     const thumbUrl = item.thumb ? await uploadFile(`${item.eventSlug}/thumbs/${item.id}.jpg`, item.thumb) : null;
+    const framePaths = (item.frames ?? []).map((_, n) => `${item.eventSlug}/frames/${item.id}-${n}.jpg`);
+    // The shots are a bonus: if one can't be sent, the strip is still saved without them
+    let frameUrls: string[] | null = null;
+    if (item.frames && item.frames.length > 1) {
+        try { frameUrls = await Promise.all(item.frames.map((b, n) => uploadFile(framePaths[n], b))); }
+        catch (err) { console.warn('Could not upload the shots:', err); frameUrls = null; }
+    }
 
     const row = {
         id: item.id,
@@ -156,9 +165,16 @@ async function uploadItem(item: StoredPhoto) {
         storage_path: `${item.eventSlug}/${item.id}.jpg`,
         image_url: imageUrl,
     };
-    let { error } = await supabase.from('photos').insert({ ...row, thumb_url: thumbUrl });
+    const missingColumn = (e: { code?: string } | null) => !!e && (e.code === '42703' || e.code === 'PGRST204');
+    let { error } = await supabase.from('photos').insert({ ...row, thumb_url: thumbUrl, ...(frameUrls ? { frames: frameUrls } : {}) });
+    // photos.frames not migrated yet (or the shots were refused): save the strip without them
+    if (error && frameUrls) {
+        console.warn('photos.frames could not be saved; run the 20261215000000_photo_frames migration');
+        ({ error } = await supabase.from('photos').insert({ ...row, thumb_url: thumbUrl }));
+        if (!error) await supabase.storage.from(BUCKET).remove(framePaths).catch(() => undefined);
+    }
     // 42703 / PGRST204 = thumb_url column not migrated yet: save the photo anyway rather than lose it
-    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+    if (missingColumn(error)) {
         console.warn('photos.thumb_url is missing; run the 20260526000000_photos_thumb_url migration');
         ({ error } = await supabase.from('photos').insert(row));
     }

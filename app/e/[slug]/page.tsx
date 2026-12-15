@@ -853,7 +853,13 @@ export default function PublicBoothPage() {
             const thumb = await makeThumbnail(full).catch(() => null);
             const id = newPhotoId();
 
-            await enqueuePhoto({ id, eventId: event.id, eventSlug: event.slug, full, thumb });
+            // Keep each shot too (small), so the guest's download page can offer a GIF and a slideshow video
+            const shots = capturedPhotos.filter(Boolean).slice(0, 8);
+            const frames = shots.length > 1
+                ? await Promise.all(shots.map(async src => makeThumbnail(await (await fetch(src)).blob(), 640, 0.72))).catch(() => undefined)
+                : undefined;
+
+            await enqueuePhoto({ id, eventId: event.id, eventSlug: event.slug, full, thumb, frames });
             return `${window.location.origin}/download/${id}`;
         } catch (err) {
             console.error('Error queueing digital copy:', err);

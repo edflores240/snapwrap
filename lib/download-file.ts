@@ -39,7 +39,11 @@ export async function downloadImage(url: string, filename: string): Promise<void
         return;
     }
 
-    const type = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+    await saveBlob(blob, filename, blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg');
+}
+
+/** Saves a file made on the device (GIF, video...) the same way: share sheet on phones, download elsewhere. */
+export async function saveBlob(blob: Blob, filename: string, type: string): Promise<void> {
     if (isPhone() && typeof navigator.share === 'function') {
         const file = new File([blob], filename, { type });
         if (navigator.canShare?.({ files: [file] })) {

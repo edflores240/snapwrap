@@ -5,7 +5,9 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import Logo from '@/components/ui/Logo';
-import { downloadImage } from '@/lib/download-file';
+import { downloadImage, saveBlob } from '@/lib/download-file';
+import { loadFrames, makeGif } from '@/lib/animated-export';
+import { Film } from 'lucide-react';
 
 interface PhotoData {
     id: string;
@@ -13,6 +15,8 @@ interface PhotoData {
     image_url: string;
     created_at: string;
     event_id: string;
+    /** The individual shots of the session, when the booth saved them */
+    frames?: string[] | null;
     events?: {
         slug: string;
     } | null;
@@ -29,6 +33,33 @@ export default function DownloadPage() {
     // A deleted photo never arrives: stop asking after a while instead of polling forever
     const [gaveUp, setGaveUp] = useState(false);
     const [attempt, setAttempt] = useState(0);
+    // The GIF is made on this phone from the session's shots
+    const [making, setMaking] = useState(false);
+    const [makerError, setMakerError] = useState<string | null>(null);
+    const [shot, setShot] = useState(0);
+    const frames = photo?.frames && photo.frames.length > 1 ? photo.frames : null;
+
+    // Preview: the shots play in a loop, like the GIF will
+    useEffect(() => {
+        if (!frames) return;
+        const t = setInterval(() => setShot(n => (n + 1) % frames.length), 700);
+        return () => clearInterval(t);
+    }, [frames]);
+
+    const handleMakeGif = async () => {
+        if (!photo || !frames || making) return;
+        setMakerError(null);
+        setMaking(true);
+        try {
+            const blob = await makeGif(await loadFrames(frames));
+            await saveBlob(blob, `snapwrap-${photo.id.slice(0, 8)}.gif`, 'image/gif');
+        } catch (err) {
+            console.error('Could not make the GIF', err);
+            setMakerError("Couldn't make the GIF on this phone. Try again.");
+        } finally {
+            setMaking(false);
+        }
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -168,6 +199,29 @@ export default function DownloadPage() {
                             '📥 Save Photo'
                         )}
                     </button>
+
+                    {frames && (
+                        <div className="mt-8 max-w-xs mx-auto text-left">
+                            <p className="text-sm font-semibold text-gray-200 mb-3">Your GIF</p>
+                            <div className="flex items-center gap-4">
+                                <div className="relative w-20 shrink-0 rounded-xl overflow-hidden border border-white/10 bg-black/40" style={{ aspectRatio: '3 / 4' }} aria-hidden>
+                                    {frames.map((src, n) => (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img key={src} src={src} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ opacity: n === shot ? 1 : 0 }} />
+                                    ))}
+                                </div>
+                                <p className="text-sm text-gray-400 leading-snug">Your shots as a looping GIF.</p>
+                            </div>
+                            <button
+                                onClick={handleMakeGif}
+                                disabled={making}
+                                className="mt-4 w-full min-h-12 px-5 rounded-2xl bg-white/10 border border-white/15 text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+                            >
+                                {making ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Making your GIF…</> : <><Film size={18} /> Save GIF</>}
+                            </button>
+                            {makerError && <p role="alert" className="mt-3 text-sm text-red-400">{makerError}</p>}
+                        </div>
+                    )}
 
                     {/* Timestamp */}
                     <p className="text-sm text-gray-600 mt-6 mb-8">

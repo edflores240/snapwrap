@@ -30,6 +30,8 @@ export async function deleteEventCompletely(event: { id: string; slug: string })
     const listAll = async () => new Set<string>([
         ...(await listFolder(event.slug)),
         ...(await listFolder(`${event.slug}/thumbs`)),
+        // The individual shots behind each booth strip (GIF and video)
+        ...(await listFolder(`${event.slug}/frames`)),
         // Template images moved out of the event settings
         ...(await listFolder(`${event.slug}/assets`)),
         // Guest camera photos and their thumbnails
