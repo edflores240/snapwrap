@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, CloudUpload, Monitor, Printer, RefreshCw, RotateCcw, Wifi, WifiOff, X } from 'lucide-react';
 import { lastUploadError, retryUploadsNow, type QueueStatus } from '@/lib/upload-queue';
 import { PAPER_LABELS, type PrintSetup } from '@/lib/print-sheet';
-import { getDesktop, type DesktopPrinter, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
+import { getDesktop, type DesktopOfflineStatus, type DesktopPrinter, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
 import { buildPrintHtml, htmlAttr } from '@/lib/print-ready';
 
 interface OperatorPanelProps {
@@ -17,6 +17,11 @@ interface OperatorPanelProps {
     printsUsed: number;
     printLimit: number;
     onResetBooth: () => void;
+    /** Desktop app: the event being run, so it can be prepared for offline use */
+    eventSlug?: string;
+    eventData?: unknown;
+    /** True when this booth opened from its saved copy because the network was down */
+    offlineCopy?: boolean;
     onClose: () => void;
 }
 
@@ -24,7 +29,7 @@ interface OperatorPanelProps {
  * Hidden status screen for whoever runs the booth: are photos uploading, is the camera live, what will
  * print. Opened by pressing and holding the booth's footer.
  */
-export default function OperatorPanel({ queue, stream, cameraLabel, printSetup, printMode, printsUsed, printLimit, onResetBooth, onClose }: OperatorPanelProps) {
+export default function OperatorPanel({ queue, stream, cameraLabel, printSetup, printMode, printsUsed, printLimit, onResetBooth, eventSlug, eventData, offlineCopy, onClose }: OperatorPanelProps) {
     const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
     const [, setTick] = useState(0);
 
@@ -110,7 +115,7 @@ export default function OperatorPanel({ queue, stream, cameraLabel, printSetup, 
                     </div>
                 </div>
 
-                <DesktopSection printSetup={printSetup} row={row} label={label} />
+                <DesktopSection printSetup={printSetup} row={row} label={label} eventSlug={eventSlug} eventData={eventData} offlineCopy={offlineCopy} />
 
                 <button
                     onClick={() => { onResetBooth(); onClose(); }}
@@ -126,7 +131,7 @@ export default function OperatorPanel({ queue, stream, cameraLabel, printSetup, 
 type Note = { kind: 'ok' | 'error'; text: string };
 
 /** Settings that only exist in the desktop app: which printer, kiosk mode and the PIN that exits it. */
-function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | null; row: string; label: string }) {
+function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineCopy }: { printSetup: PrintSetup | null; row: string; label: string; eventSlug?: string; eventData?: unknown; offlineCopy?: boolean }) {
     const desktop = getDesktop();
     const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
     const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -134,15 +139,18 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
     const [pin, setPin] = useState('');
     // Once an exit PIN is set, guests could still open this panel: every change needs the PIN
     const [unlock, setUnlock] = useState('');
+    const [offline, setOffline] = useState<DesktopOfflineStatus | null>(null);
+    const [preparing, setPreparing] = useState(false);
 
     useEffect(() => {
         if (!desktop) return;
         let cancelled = false;
+        if (eventSlug) desktop.offline.status(eventSlug).then(s => { if (!cancelled) setOffline(s); }).catch(() => { });
         Promise.all([desktop.printers.list(), desktop.settings.get()])
             .then(([list, s]) => { if (!cancelled) { setPrinters(list); setSettings(s); } })
             .catch(() => { if (!cancelled) setNote({ kind: 'error', text: 'Could not read the printers from this computer.' }); });
         return () => { cancelled = true; };
-    }, [desktop]);
+    }, [desktop, eventSlug]);
 
     if (!desktop) return null;
 
@@ -165,6 +173,20 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
         const r = await desktop!.print({ html: buildPrintHtml(body, paper.width, paper.height, { autoPrint: false }), widthMm: paper.width, heightMm: paper.height })
             .catch(() => ({ ok: false as const, message: 'The test print could not be sent.' }));
         setNote(r.ok ? { kind: 'ok', text: 'Test print sent.' } : { kind: 'error', text: r.message });
+    }
+
+    async function prepare() {
+        if (!eventSlug || !eventData || preparing) return;
+        setPreparing(true);
+        setNote(null);
+        try {
+            const r = await desktop!.offline.prepareEvent(eventSlug, eventData);
+            setOffline({ prepared: true, ready: r.ready, preparedAt: Date.now(), bytes: r.bytes, failed: r.failed });
+        } catch {
+            setNote({ kind: 'error', text: 'Could not prepare this event. Check the internet connection and try again.' });
+        } finally {
+            setPreparing(false);
+        }
     }
 
     async function savePin() {
@@ -204,6 +226,28 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
                         <Printer size={13} /> Test print
                     </button>
                 </div>
+
+                {eventSlug && !!eventData && (
+                    <div>
+                        <p className="text-xs font-bold text-white/70">Offline</p>
+                        <p className="text-sm font-bold mt-1">
+                            {offline?.prepared
+                                ? offline.ready
+                                    ? `Ready for offline · ${(offline.bytes / (1024 * 1024)).toFixed(1)} MB · ${offline.preparedAt ? new Date(offline.preparedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}`
+                                    : 'Not ready for offline'
+                                : 'Not prepared yet'}
+                        </p>
+                        {offline?.prepared && !offline.ready && offline.failed.length > 0 && (
+                            <ul className="mt-1 text-xs text-red-300 break-all space-y-0.5">
+                                {offline.failed.map(f => <li key={f}>{f}</li>)}
+                            </ul>
+                        )}
+                        <button onClick={() => void prepare()} disabled={preparing || !!offlineCopy} className="mt-2 px-4 py-2 rounded-full bg-white text-black text-xs font-black flex items-center gap-2 disabled:opacity-40">
+                            <RefreshCw size={13} className={preparing ? 'animate-spin' : ''} /> {preparing ? 'Preparing…' : 'Prepare for offline'}
+                        </button>
+                        <p className="text-xs text-white/50 mt-1">{offlineCopy ? 'This booth is running from its saved copy. Connect to the internet to prepare again.' : 'Do this with the internet on, before the event: it saves the templates, fonts and images.'}</p>
+                    </div>
+                )}
 
                 <label className="flex items-center gap-3 text-sm font-bold">
                     <input type="checkbox" className="w-5 h-5" checked={settings?.kiosk ?? true} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />

@@ -1,0 +1,10 @@
+'use client';
+import { useEffect } from 'react';
+import { backupPhotoToDisk } from '@/lib/booth-data';
+
+export default function Page() {
+    useEffect(() => {
+        (window as unknown as { __run: (slug: string, id: string) => Promise<void> }).__run = (slug, id) => backupPhotoToDisk(slug, id, new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1, 2])], { type: 'image/jpeg' }));
+    }, []);
+    return <p id="ok">ready</p>;
+}

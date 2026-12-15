@@ -3,7 +3,6 @@
 import { shotGroups, groupOfSlot } from '@/lib/template-shots';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
 import { TemplateConfig, PRESET_TEMPLATES } from '@/components/templates/TemplateDesigner';
 import TemplatePreview from '@/components/templates/TemplatePreview';
 import PrintStudio from '@/components/PrintStudio';
@@ -12,6 +11,7 @@ import OperatorPanel from '@/components/booth/OperatorPanel';
 import { readPrintSetup } from '@/lib/print-sheet';
 import QRCode from 'react-qr-code';
 import { enqueuePhoto, initUploadQueue, newPhotoId, useUploadQueue } from '@/lib/upload-queue';
+import { backupPhotoToDisk, loadBoothEvent, NotPreparedError } from '@/lib/booth-data';
 import { applyCssFilterByHand, makeThumbnail } from '@/lib/image-utils';
 import { drawTextElement, loadTextFonts } from '@/lib/template-text';
 import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
@@ -97,6 +97,9 @@ export default function PublicBoothPage() {
     const params = useParams();
     const [event, setEvent] = useState<Event | null>(null);
     const [loading, setLoading] = useState(true);
+    // Desktop app: the event came from the saved copy because the network was not reachable
+    const [fromPack, setFromPack] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [templates, setTemplates] = useState<TemplateConfig[]>([]);
     const [boothSettings, setBoothSettings] = useState<BoothSettings>(DEFAULT_BOOTH_SETTINGS);
 
@@ -257,13 +260,8 @@ export default function PublicBoothPage() {
 
     const fetchEvent = async () => {
         try {
-            const { data, error } = await supabase
-                .from('events')
-                .select('*')
-                .eq('slug', params.slug)
-                .eq('is_active', true)
-                .single();
-            if (error) throw error;
+            const { event: data, source } = await loadBoothEvent(String(params.slug));
+            setFromPack(source === 'pack');
             setEvent(data);
 
             // Load booth settings from config
@@ -287,6 +285,7 @@ export default function PublicBoothPage() {
             }
         } catch (error) {
             console.error('Error:', error);
+            if (error instanceof NotPreparedError) setLoadError(error.message);
         } finally {
             setLoading(false);
         }
@@ -872,6 +871,7 @@ export default function PublicBoothPage() {
                 : undefined;
 
             await enqueuePhoto({ id, eventId: event.id, eventSlug: event.slug, full, thumb, frames });
+            void backupPhotoToDisk(event.slug, id, full);
             return `${window.location.origin}/download/${id}`;
         } catch (err) {
             console.error('Error queueing digital copy:', err);
@@ -1205,7 +1205,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                 <div className="text-center max-w-md px-6">
                     <div className="w-16 h-1 bg-white/10 mx-auto mb-8 rounded-full" />
                     <h1 className="text-2xl font-black uppercase tracking-widest mb-2">Access Denied</h1>
-                    <p className="text-gray-400">This event may have ended or the link is incorrect.</p>
+                    <p className="text-gray-400">{loadError ?? 'This event may have ended or the link is incorrect.'}</p>
                 </div>
             </div>
         );
@@ -1224,6 +1224,13 @@ const handleFallbackDownload = (dataUrl: string) => {
             )}
 
             <canvas ref={canvasRef} className="hidden" />
+
+            {/* Running without the internet: say so, and that nothing is lost */}
+            {(fromPack || uploadQueue.status === 'offline') && (
+                <div role="status" className="fixed top-2 left-1/2 -translate-x-1/2 z-[90] px-3 py-1 rounded-full bg-amber-500/90 text-black text-[11px] font-bold pointer-events-none">
+                    Offline · photos upload when the connection returns
+                </div>
+            )}
 
             <style jsx>{`
                 @keyframes flash {
@@ -1521,6 +1528,9 @@ const handleFallbackDownload = (dataUrl: string) => {
                         printsUsed={printsUsed}
                         printLimit={printLimit}
                         onResetBooth={resetSession}
+                        eventSlug={event.slug}
+                        eventData={event}
+                        offlineCopy={fromPack}
                         onClose={() => setOperatorOpen(false)}
                     />
                 )}
