@@ -7,7 +7,8 @@ export type DesktopPrintResult =
     | { ok: true }
     | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
 
-export interface DesktopPrinter { name: string; isDefault: boolean }
+/** displayName is what people recognise; name is what the system (and a print job) needs */
+export interface DesktopPrinter { name: string; displayName: string }
 export interface DesktopSettings { printer: string | null; kiosk: boolean; hasExitPin: boolean }
 export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null };
 
