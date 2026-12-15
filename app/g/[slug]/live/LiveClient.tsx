@@ -21,7 +21,8 @@ export default function LiveClient({ event }: { event: GuestEvent }) {
     const [chromeVisible, setChromeVisible] = useState(true);
     const playQueue = useRef<SlideshowPhoto[]>([]);
     const seen = useRef<Set<string>>(new Set());
-    const cursor = useRef(0);
+    const primed = useRef(false);
+    const cursor = useRef(-1);
     const photosRef = useRef<SlideshowPhoto[]>([]);
 
     // The origin only exists in the browser
@@ -38,8 +39,10 @@ export default function LiveClient({ event }: { event: GuestEvent }) {
                 setAvailable(!!res.available);
                 const fresh = res.photos.filter(p => !seen.current.has(p.id));
                 fresh.forEach(p => seen.current.add(p.id));
-                // Oldest of the new ones first, so they appear in the order they were taken
-                playQueue.current.push(...[...fresh].reverse());
+                // The first poll is the starting loop. Only photos that arrive after it jump the queue,
+                // oldest of them first so they appear in the order they were taken.
+                if (primed.current) playQueue.current.push(...[...fresh].reverse());
+                if (res.available) primed.current = true;
                 // Drop queued photos the host hid or deleted since they were queued
                 const live = new Set(res.photos.map(p => p.id));
                 playQueue.current = playQueue.current.filter(p => live.has(p.id));

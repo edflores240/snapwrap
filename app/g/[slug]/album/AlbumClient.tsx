@@ -66,6 +66,13 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
 
     useEffect(() => { void load(true); }, [load]);
 
+    // First load failed: keep trying quietly as well as offering the button
+    useEffect(() => {
+        if (!error || first) return;
+        const t = setTimeout(() => void load(true), 8000);
+        return () => clearTimeout(t);
+    }, [error, first, load]);
+
     // The "most loved" strip is its own query so it ignores the current filters
     useEffect(() => {
         if (!visitorId || !first?.revealed) return;
@@ -83,11 +90,33 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
     const revealAtMs = first?.revealAt ? new Date(first.revealAt).getTime() : null;
     const lastUnlockTry = useRef(0);
     useEffect(() => {
-        if (first && !first.revealed && revealAtMs && now >= revealAtMs && Date.now() - lastUnlockTry.current > 3000) {
+        if (!first || first.revealed) return;
+        // Past the reveal time ask every 3 s; with no time set (host releases by hand) or a far-off one, check every 10 s
+        const gap = revealAtMs && now >= revealAtMs ? 3000 : 10000;
+        if (Date.now() - lastUnlockTry.current > gap) {
             lastUnlockTry.current = Date.now();
             void load(true);
         }
     }, [first, revealAtMs, now, load]);
+
+    // Once open, quietly pick up new photos (first page only, appended in front)
+    useEffect(() => {
+        if (!first?.revealed || !visitorId || sort !== 'new' || guest || prompt) return;
+        const t = setInterval(async () => {
+            if (document.hidden) return;
+            try {
+                const res = await getAlbum(event.id, visitorId, { sort: 'new', guest: null, prompt: null, limit: PAGE, offset: 0 });
+                if (!res.revealed) return;
+                setTotal(res.total ?? 0);
+                setPhotos(prev => {
+                    const known = new Set(prev.map(p => p.id));
+                    const fresh = (res.photos ?? []).filter(p => !known.has(p.id));
+                    return fresh.length ? [...fresh, ...prev] : prev;
+                });
+            } catch { /* try again next time */ }
+        }, 20000);
+        return () => clearInterval(t);
+    }, [first?.revealed, visitorId, sort, guest, prompt, event.id]);
 
     const heart = async (photo: AlbumPhoto) => {
         if (!visitorId) return;
@@ -145,7 +174,12 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
         return <div className="min-h-[100dvh] flex items-center justify-center" style={{ background: secondary, color: primary }}><Loader2 className="animate-spin opacity-40" /></div>;
     }
     if (error && !first) {
-        return <div className="min-h-[100dvh] flex items-center justify-center p-8 text-center text-sm" style={{ background: secondary, color: primary }}>{error}</div>;
+        return (
+            <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-5 p-8 text-center text-sm" style={{ background: secondary, color: primary }}>
+                <p>{error}</p>
+                <button onClick={() => void load(true)} className="px-7 py-3 rounded-full text-xs font-bold uppercase tracking-widest" style={{ background: primary, color: onPrimary }}>Try again</button>
+            </div>
+        );
     }
     if (!first?.enabled) {
         return <div className="min-h-[100dvh] flex items-center justify-center p-8 text-center text-sm" style={{ background: secondary, color: primary }}>This album isn&apos;t available.</div>;
