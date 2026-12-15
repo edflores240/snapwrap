@@ -4,7 +4,8 @@
  * The sheet is laid out in the paper's chosen orientation (portrait by default, or landscape for paper that
  * feeds sideways like 6×4) and the photo is turned to fit, so nobody has to pick portrait/landscape. The whole sheet is rendered to one image so the printout matches the preview exactly.
  */
-import { PRINT_WHEN_READY, htmlAttr } from './print-ready';
+import { buildPrintHtml, htmlAttr } from './print-ready';
+import { getDesktop, type DesktopPrintResult } from './desktop';
 
 export interface PaperSize { name: string; width: number; height: number; /** Page fed sideways (wider than tall) */ landscape?: boolean }
 
@@ -224,19 +225,25 @@ export function cellImageCss(cell: SheetCell, aspect: number, fit: PrintSetup['f
 }
 
 /** Prints whole pages of photos laid out by planSheet and paginate */
-export function printPages(pages: string[][], plan: SheetPlan, fit: PrintSetup['fit'], aspects: Record<string, number>) {
+export function printPages(pages: string[][], plan: SheetPlan, fit: PrintSetup['fit'], aspects: Record<string, number>): Promise<DesktopPrintResult> {
     const body = pages.map(page => `<div class="page">${page.map((url, i) => {
         const c = plan.cells[i];
         return `<div style="position:absolute;overflow:hidden;left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm"><img src="${htmlAttr(url)}" style="${cellImageCss(c, aspects[url], fit)}"></div>`;
     }).join('')}</div>`).join('');
-    printDocument(body, plan.width, plan.height);
+    return printDocument(body, plan.width, plan.height);
 }
 
 /**
- * Prints pages from a hidden frame (no pop-up to be blocked). Each page is the exact paper size with no
- * margins, so the browser preselects the right paper; with Chrome's --kiosk-printing there's no dialog at all.
+ * Prints pages. In the desktop app they go straight to the chosen printer with no dialog; in a browser they
+ * print from a hidden frame (no pop-up to be blocked). Each page is the exact paper size with no margins, so
+ * the browser preselects the right paper; with Chrome's --kiosk-printing there's no dialog at all.
  */
-function printDocument(body: string, width: number, height: number) {
+function printDocument(body: string, width: number, height: number): Promise<DesktopPrintResult> {
+    const desktop = getDesktop();
+    if (desktop) {
+        return desktop.print({ html: buildPrintHtml(body, width, height, { autoPrint: false }), widthMm: width, heightMm: height })
+            .catch((): DesktopPrintResult => ({ ok: false, error: 'failed', message: 'The print could not be sent. Try again.' }));
+    }
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -244,22 +251,17 @@ function printDocument(body: string, width: number, height: number) {
     const doc = frame.contentDocument!;
     // PRINT_WHEN_READY closes the window afterwards; in a frame that's a no-op, so remove the frame ourselves
     doc.open();
-    doc.write(`<!doctype html><html><head><title>Print</title><style>
-        @page { size: ${width}mm ${height}mm; margin: 0 }
-        * { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact }
-        .page { position: relative; width: ${width}mm; height: ${height}mm; overflow: hidden; page-break-after: always; break-after: page }
-        .page:last-of-type { page-break-after: auto; break-after: auto }
-        .full { display: block; width: 100%; height: 100% }
-    </style></head><body>${body}${PRINT_WHEN_READY}</body></html>`);
+    doc.write(buildPrintHtml(body, width, height, { autoPrint: true }));
     doc.close();
     // Some browsers keep printing after print() returns; tidy up once the dialog is done (or after 10 minutes)
     const cleanup = () => frame.remove();
     frame.contentWindow?.addEventListener('afterprint', () => setTimeout(cleanup, 1000));
     setTimeout(cleanup, 600_000);
+    return Promise.resolve({ ok: true });
 }
 
 /** Prints one already-rendered sheet, `copies` times */
-export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1) {
+export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1): Promise<DesktopPrintResult> {
     const page = `<div class="page"><img class="full" src="${htmlAttr(sheetUrl)}"></div>`;
-    printDocument(page.repeat(Math.max(1, copies)), plan.width, plan.height);
+    return printDocument(page.repeat(Math.max(1, copies)), plan.width, plan.height);
 }

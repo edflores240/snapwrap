@@ -45,6 +45,7 @@ export default function PrintStudio({ selectedPhotos, allPhotos, setup: designSe
         () => [...allPhotos, ...selectedPhotos.filter(p => !allPhotos.some(a => a.id === p.id))],
         [allPhotos, selectedPhotos],
     );
+    const [printError, setPrintError] = useState<string | null>(null);
     const [ticked, setTicked] = useState(() => new Set(selectedPhotos.map(p => p.id)));
     const [setup, setSetup] = useState(() => readPrintSetup(designSetup));
     const [custom, setCustom] = useState({ width: String(setup.paper.width), height: String(setup.paper.height) });
@@ -213,9 +214,10 @@ export default function PrintStudio({ selectedPhotos, allPhotos, setup: designSe
                         {pages.length > 0 && `${pages.length} page${pages.length === 1 ? '' : 's'} of ${paperName} paper`}
                         {broken > 0 && ` · ${broken} photo${broken === 1 ? '' : 's'} couldn’t be loaded`}
                     </p>
-                    <button type="button" className={s.print} disabled={loading || pages.length === 0} onClick={() => printPages(pages, plan, setup.fit, aspects)}>
+                    <button type="button" className={s.print} disabled={loading || pages.length === 0} onClick={() => { setPrintError(null); void printPages(pages, plan, setup.fit, aspects).then(r => { if (!r.ok) setPrintError(r.message); }); }}>
                         <Printer size={18} /> {pages.length > 1 ? `Print ${pages.length} pages` : 'Print'}
                     </button>
+                    {printError && <p role="alert" style={{ color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>{printError}</p>}
                     <button type="button" className={s.more} onClick={() => setMore(m => !m)} aria-expanded={more}>
                         {more ? 'Fewer options' : 'More options: fit, border, copies'}
                     </button>

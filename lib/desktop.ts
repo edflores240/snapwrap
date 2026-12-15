@@ -1,0 +1,28 @@
+/**
+ * The bridge the SnapWrap desktop app adds to the page (window.snapwrapDesktop). In a normal browser it does
+ * not exist, so everything that uses it goes through getDesktop() and keeps a browser fallback.
+ * The desktop package keeps its own copy of these shapes (desktop/src/validate.ts): change both together.
+ */
+export type DesktopPrintResult =
+    | { ok: true }
+    | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
+
+export interface DesktopPrinter { name: string; isDefault: boolean }
+export interface DesktopSettings { printer: string | null; kiosk: boolean; hasExitPin: boolean }
+export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null };
+
+export interface SnapwrapDesktop {
+    app: { version: string };
+    printers: { list(): Promise<DesktopPrinter[]> };
+    print(job: { html: string; widthMm: number; heightMm: number }): Promise<DesktopPrintResult>;
+    settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
+}
+
+declare global {
+    interface Window { snapwrapDesktop?: SnapwrapDesktop }
+}
+
+/** The desktop bridge, or null in a browser (and on the server). */
+export function getDesktop(): SnapwrapDesktop | null {
+    return typeof window === 'undefined' ? null : window.snapwrapDesktop ?? null;
+}

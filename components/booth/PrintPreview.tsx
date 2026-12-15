@@ -29,6 +29,7 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
     const [failed, setFailed] = useState(false);
     const [copies, setCopies] = useState(1);
     const [sent, setSent] = useState(false);
+    const [printError, setPrintError] = useState<string | null>(null);
 
     useEffect(() => {
         // Mounted fresh for each photo (the booth clears the photo between guests), so no reset needed here
@@ -37,7 +38,12 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
             .then(result => {
                 if (cancelled) return;
                 setSheet(result);
-                if (instant && copiesLeft !== 0) { printSheet(result.url, result.plan, 1); onPrinted?.(1); setSent(true); }
+                if (instant && copiesLeft !== 0) {
+                    void printSheet(result.url, result.plan, 1).then(r => {
+                        if (cancelled) return;
+                        if (r.ok) { onPrinted?.(1); setSent(true); } else setPrintError(r.message);
+                    });
+                }
             })
             .catch(() => { if (!cancelled) setFailed(true); });
         return () => { cancelled = true; };
@@ -49,10 +55,13 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
     const print = () => {
         if (!sheet || maxCopies <= 0) return;
         const n = Math.min(copies, maxCopies);
-        printSheet(sheet.url, sheet.plan, n);
-        onPrinted?.(n);
-        setCopies(1);
-        setSent(true);
+        setPrintError(null);
+        void printSheet(sheet.url, sheet.plan, n).then(r => {
+            if (!r.ok) { setPrintError(r.message); return; }
+            onPrinted?.(n);
+            setCopies(1);
+            setSent(true);
+        });
     };
 
     const perSheet = sheet?.plan.cells.length ?? 1;
@@ -101,6 +110,7 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
                                 <button onClick={() => setCopies(c => Math.min(maxCopies, c + 1))} className="w-10 h-10 flex items-center justify-center" aria-label="More copies"><Plus size={16} /></button>
                             </div>
                         </div>
+                        {printError && <p role="alert" className="text-sm font-bold text-red-300 text-center">{printError}</p>}
                         <button
                             onClick={print}
                             disabled={!sheet || maxCopies <= 0}
