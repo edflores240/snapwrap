@@ -1,0 +1,18 @@
+'use client';
+import { useEffect, useState } from 'react';
+import PrintPreview from '@/components/booth/PrintPreview';
+import { readPrintSetup } from '@/lib/print-sheet';
+
+export default function Page() {
+    const [photo, setPhoto] = useState<string | null>(null);
+    const [open, setOpen] = useState(true);
+    useEffect(() => {
+        const c = document.createElement('canvas'); c.width = 400; c.height = 600;
+        const x = c.getContext('2d')!; x.fillStyle = '#e66'; x.fillRect(0, 0, 400, 600);
+        setPhoto(c.toDataURL('image/jpeg'));
+    }, []);
+    if (!photo || !open) return <p id="gone">closed</p>;
+    const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    return <PrintPreview photoUrl={photo} setup={readPrintSetup(undefined)} themeColor="#1a1" instant={q.get('instant') === '1'} copiesLeft={q.get('left') ? Number(q.get('left')) : undefined}
+        onPrinted={(n) => { (window as unknown as { __printed: number[] }).__printed.push(n); }} onClose={() => setOpen(false)} />;
+}

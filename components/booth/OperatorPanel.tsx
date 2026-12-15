@@ -132,6 +132,8 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
     const [settings, setSettings] = useState<DesktopSettings | null>(null);
     const [note, setNote] = useState<Note | null>(null);
     const [pin, setPin] = useState('');
+    // Once an exit PIN is set, guests could still open this panel: every change needs the PIN
+    const [unlock, setUnlock] = useState('');
 
     useEffect(() => {
         if (!desktop) return;
@@ -147,10 +149,10 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
     // A rejected change leaves the controls as they were
     async function apply(patch: DesktopSettingsPatch): Promise<boolean> {
         try {
-            setSettings(await desktop!.settings.set(patch));
+            setSettings(await desktop!.settings.set(settings?.hasExitPin ? { ...patch, currentPin: unlock } : patch));
             return true;
         } catch {
-            setNote({ kind: 'error', text: 'Could not save that setting. Try again.' });
+            setNote({ kind: 'error', text: settings?.hasExitPin ? 'Could not save. Check the operator PIN, then try again.' : 'Could not save that setting. Try again.' });
             return false;
         }
     }
@@ -167,9 +169,10 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
 
     async function savePin() {
         if (!/^\d{4}$/.test(pin)) { setNote({ kind: 'error', text: 'The PIN is 4 digits.' }); return; }
-        if (await apply({ exitPin: pin })) { setPin(''); setNote({ kind: 'ok', text: 'Exit PIN saved.' }); }
+        if (await apply({ exitPin: pin })) { setPin(''); setUnlock(pin); setNote({ kind: 'ok', text: 'Exit PIN saved.' }); }
     }
 
+    const locked = !!settings?.hasExitPin && unlock.length !== 4;
     const saved = settings?.printer ?? '';
     const known = printers.some(p => p.name === saved);
     const field = 'h-11 rounded-xl bg-white/10 border border-white/15 px-3 text-sm font-bold text-white outline-none';
@@ -183,9 +186,16 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
                     <p className="text-xs text-white/50 mt-1">SnapWrap Booth {desktop.app.version}</p>
                 </div>
 
+                {settings?.hasExitPin && (
+                    <div>
+                        <label htmlFor="op-unlock" className="text-xs font-bold text-white/70">Operator PIN (to change these settings)</label>
+                        <input id="op-unlock" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={unlock} onChange={e => setUnlock(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 mt-1 tracking-[0.3em] block`} />
+                    </div>
+                )}
+
                 <div>
                     <label htmlFor="op-printer" className="text-xs font-bold text-white/70">Printer</label>
-                    <select id="op-printer" value={saved} onChange={e => void apply({ printer: e.target.value || null })} className={`${field} w-full mt-1`}>
+                    <select id="op-printer" value={saved} disabled={locked} onChange={e => void apply({ printer: e.target.value || null })} className={`${field} w-full mt-1`}>
                         <option value="">Use system default</option>
                         {saved && !known && <option value={saved}>{saved} (not found)</option>}
                         {printers.map(p => <option key={p.name} value={p.name}>{p.displayName}</option>)}
@@ -196,15 +206,15 @@ function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | n
                 </div>
 
                 <label className="flex items-center gap-3 text-sm font-bold">
-                    <input type="checkbox" className="w-5 h-5" checked={settings?.kiosk ?? true} onChange={e => void apply({ kiosk: e.target.checked })} />
+                    <input type="checkbox" className="w-5 h-5" checked={settings?.kiosk ?? true} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />
                     <span>Run fullscreen kiosk<span className="block text-xs font-normal text-white/50">Applies the next time the app starts.</span></span>
                 </label>
 
                 <div>
                     <label htmlFor="op-pin" className="text-xs font-bold text-white/70">Exit PIN (4 digits)</label>
                     <div className="flex gap-2 mt-1">
-                        <input id="op-pin" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 tracking-[0.3em]`} />
-                        <button onClick={() => void savePin()} className="px-4 h-11 rounded-xl bg-white/10 border border-white/15 text-xs font-black">Save PIN</button>
+                        <input id="op-pin" type="password" disabled={locked} inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 tracking-[0.3em]`} />
+                        <button onClick={() => void savePin()} disabled={locked} className="px-4 h-11 rounded-xl bg-white/10 border border-white/15 text-xs font-black">Save PIN</button>
                     </div>
                     <p className="text-xs text-white/50 mt-1">{settings?.hasExitPin ? 'An exit PIN is set.' : 'No exit PIN yet: the exit shortcut quits straight away.'}</p>
                 </div>

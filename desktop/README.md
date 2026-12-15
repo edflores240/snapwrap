@@ -17,7 +17,7 @@ Development runs (`npm start`) are never locked into kiosk mode; the installed a
 ## What the app adds to the website
 
 - **Silent printing.** The operator panel (inside the booth page) has a "This computer" section: pick the printer, send a test print, turn kiosk on or off, set the exit PIN. Prints go straight to the chosen printer at the exact paper size. If the saved printer cannot be found the guest sees "Printer not found" instead of the job going to another printer.
-- **Kiosk.** Fullscreen, the window cannot be closed, reload and developer-tool shortcuts are off, the screen never sleeps. Exit with **Ctrl+Shift+Q**: with no PIN set the app quits at once; with a PIN it asks for it (5 wrong tries lock it for 30 seconds). The kiosk setting applies the next time the app starts.
+- **Kiosk.** Fullscreen, the window cannot be closed, reload and developer-tool shortcuts are off, the screen never sleeps. Exit with **Ctrl+Shift+Q**: with no PIN set the app quits at once; with a PIN it asks for it (5 wrong tries lock it for 30 seconds). **Set an exit PIN on every booth you hand over:** the operator panel opens with a long press on the "Powered by SnapWrap" footer, so without a PIN a guest could change the printer, turn kiosk off, or set their own PIN. Once a PIN is set, every desktop setting asks for it. Printers that save to a file or open a dialog (Print to PDF, XPS, OneNote) are never offered. The kiosk setting applies the next time the app starts.
 - **No connection.** If the site cannot be reached the app shows a "No connection" page and opens the booth by itself when the connection returns.
 
 Settings live in `settings.json` in the app's user-data folder (Windows: `%APPDATA%\SnapWrap Booth`). The PIN is stored only as a salted hash.
@@ -35,13 +35,20 @@ SNAPWRAP_APP_PATH="release/mac-arm64/SnapWrap Booth.app/Contents/MacOS/SnapWrap 
 
 The installer is **not signed** (no certificate yet). On a PC that downloaded it, Windows SmartScreen shows "Windows protected your PC": click *More info*, then *Run anyway*. Boxes you install and ship yourself do not hit this.
 
+## Making a Windows booth guest-proof
+
+The app locks its own window, but Windows still lets a guest leave by touch (edge swipes open the notification centre and Settings) or with a keyboard (Win key, Alt+Tab, Ctrl+Alt+Del). For an unattended booth also set up **Windows Assigned Access** (kiosk mode, running only SnapWrap Booth) or turn off edge swipes with the policy `AllowEdgeSwipe = 0`, and give the booth account no admin rights. Install the printer driver and pick the printer in the operator panel before leaving the booth. If no printer is chosen, jobs go to the Windows default printer: make sure that is the photo printer, not "Print to PDF".
+
+Automatic shutdown and logoff: the app lets Windows end the session, but this has not been tested on a real PC yet.
+
 ## On-hardware checklist (needs a real Windows PC, printer and touchscreen)
 
 1. Install, open, sign in, and open an event booth.
 2. Operator panel, This computer: pick the real printer, press **Test print**. Check the paper size and that there are no margins or cut-off edges on a 4×6.
 3. Run a full guest session and print for real. Print twice quickly: two prints come out, one after the other.
-4. Unplug the printer (or rename it) and print: the message says "Printer not found: <name>", nothing prints.
+4. Rename or remove the printer in Windows and print: the message says "Printer not found: <name>", nothing prints. Then just unplug the USB cable: Windows keeps the printer listed as offline, so the app may still say "Sent" and the job waits in the Windows queue. Note what you see; this case is not detected yet.
 5. Turn Wi-Fi off and start the app: the "No connection" page shows. Turn Wi-Fi on: the booth opens within a few seconds.
 6. Touchscreen: tap through the booth; pinch-zoom must do nothing.
 7. Press Ctrl+Shift+Q with no PIN set: the app quits. Set a PIN, restart, press it again: wrong PIN is refused, right PIN quits.
-8. Leave it idle for 10 minutes: the screen must not sleep.
+8. Restart the PC from the Start menu while the booth runs: it must restart without a "preventing shutdown" message. Start the app twice: the second start must just bring the first forward.
+9. Leave it idle for 10 minutes: the screen must not sleep.

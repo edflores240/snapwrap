@@ -6,8 +6,9 @@ export const MAX_PRINT_HTML_BYTES = 40 * 1024 * 1024;
 const MIN_MM = 20;
 const MAX_MM = 1000;
 
-export interface PrintJob { html: string; widthMm: number; heightMm: number }
-export interface SettingsPatch { printer?: string | null; kiosk?: boolean; exitPin?: string | null }
+export interface PrintJob { html: string; widthMm: number; heightMm: number; copies: number }
+/** currentPin proves the operator is the one changing settings once an exit PIN exists */
+export interface SettingsPatch { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const validMm = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_MM && v <= MAX_MM;
@@ -15,9 +16,11 @@ const validMm = (v: unknown): v is number => typeof v === 'number' && Number.isF
 export function parsePrintJob(raw: unknown): PrintJob | null {
     if (!isObject(raw)) return null;
     const { html, widthMm, heightMm } = raw;
-    if (typeof html !== 'string' || html.length === 0 || html.length > MAX_PRINT_HTML_BYTES) return null;
+    const copies = raw.copies === undefined ? 1 : raw.copies;
+    if (typeof html !== 'string' || html.length === 0 || Buffer.byteLength(html) > MAX_PRINT_HTML_BYTES) return null;
     if (!validMm(widthMm) || !validMm(heightMm)) return null;
-    return { html, widthMm, heightMm };
+    if (typeof copies !== 'number' || !Number.isInteger(copies) || copies < 1 || copies > 99) return null;
+    return { html, widthMm, heightMm, copies };
 }
 
 export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
@@ -33,6 +36,9 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
         } else if (key === 'exitPin') {
             if (value !== null && !(typeof value === 'string' && /^\d{4}$/.test(value))) return null;
             out.exitPin = value as string | null;
+        } else if (key === 'currentPin') {
+            if (!(typeof value === 'string' && /^\d{4}$/.test(value))) return null;
+            out.currentPin = value;
         } else {
             return null;
         }

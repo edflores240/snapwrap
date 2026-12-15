@@ -10,12 +10,13 @@ export type DesktopPrintResult =
 /** displayName is what people recognise; name is what the system (and a print job) needs */
 export interface DesktopPrinter { name: string; displayName: string }
 export interface DesktopSettings { printer: string | null; kiosk: boolean; hasExitPin: boolean }
-export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null };
+/** currentPin is required for any change once an exit PIN is set */
+export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string };
 
 export interface SnapwrapDesktop {
     app: { version: string };
     printers: { list(): Promise<DesktopPrinter[]> };
-    print(job: { html: string; widthMm: number; heightMm: number }): Promise<DesktopPrintResult>;
+    print(job: { html: string; widthMm: number; heightMm: number; copies?: number }): Promise<DesktopPrintResult>;
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }
 

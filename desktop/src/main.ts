@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isAllowedUrl, isExternalUrl } from './security.ts';
@@ -6,6 +6,7 @@ import { createSettingsStore } from './settings-store.ts';
 import { parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
+import { isVirtualPrinter } from './printers.ts';
 
 const START_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
 const ALLOWED_ORIGINS = [new URL(START_URL).origin];
@@ -16,7 +17,8 @@ function openExternally(url: string) {
     if (!isExternalUrl(url, ALLOWED_ORIGINS)) return;
     const log = process.env.SNAPWRAP_TEST_EXTERNAL_LOG;
     if (log) appendFileSync(log, url + '\n');
-    else void shell.openExternal(url);
+    // A kiosk never hands the screen to a browser: a guest could wander off from there
+    else if (!kioskActive) void shell.openExternal(url);
 }
 
 /** Bridge calls are only honoured for our own pages. */
@@ -31,10 +33,14 @@ function showOfflinePage(win: BrowserWindow) {
 /** Kiosk mode: the operator's setting, but only in the installed app (or when a test forces it) */
 const kioskAllowed = () => app.isPackaged || process.env.SNAPWRAP_KIOSK === '1';
 
+/** Set once at start-up; read by openExternally and the download block */
+let kioskActive = false;
 let exiting = false;
 const quitNow = () => { exiting = true; app.quit(); };
 // Any quit (OS shutdown, installer update, the PIN exit) must get through the close block below
 app.on('before-quit', () => { exiting = true; });
+// Windows logoff/shutdown does not send before-quit; without this the close block holds the shutdown up
+powerMonitor.on('shutdown', () => { exiting = true; });
 
 /** Keys that would let a guest reload, close or inspect the booth */
 function isBlockedKioskKey(input: Input): boolean {
@@ -58,7 +64,8 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void) {
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
-            devTools: !kiosk,
+            // Developer tools give full access to the bridge: development runs only
+            devTools: !app.isPackaged,
         },
     });
     win.once('ready-to-show', () => win.show());
@@ -79,9 +86,16 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void) {
         showOfflinePage(win);
     });
 
+    // A renderer crash (out of memory on a small PC, GPU trouble) would leave a blank window nobody can fix
+    wc.on('render-process-gone', (_e, details) => {
+        if (details.reason === 'clean-exit' || win.isDestroyed()) return;
+        setTimeout(() => { if (!win.isDestroyed()) void win.loadURL(START_URL); }, 1000);
+    });
+
     if (kiosk) {
         // A guest can't close it; only the PIN-protected shortcut (or a restart) can
         win.on('close', (e) => { if (!exiting) e.preventDefault(); });
+        win.on('session-end', () => { exiting = true; });
         wc.on('before-input-event', (event, input) => {
             if (input.type !== 'keyDown') return;
             const mod = input.control || input.meta;
@@ -94,6 +108,16 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void) {
     return win;
 }
 
+// A second copy would fight over the camera and the settings file: bring the first one forward instead
+if (!app.requestSingleInstanceLock()) {
+    app.quit();
+} else {
+    app.on('second-instance', () => {
+        const win = BrowserWindow.getAllWindows().find((w) => !w.isModal());
+        if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    });
+}
+
 app.whenReady().then(() => {
     // The camera is for our pages only; every other permission is refused
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
@@ -102,6 +126,9 @@ app.whenReady().then(() => {
     session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
         return permission === 'media' && isAllowedUrl(requestingOrigin, ALLOWED_ORIGINS);
     });
+
+    // No dialogs over the kiosk: a download (e.g. a saved photo) is refused rather than opening Save As
+    session.defaultSession.on('will-download', (e) => { if (kioskActive) e.preventDefault(); });
 
     const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
     const printer = createPrinter({
@@ -112,13 +139,15 @@ app.whenReady().then(() => {
         getPrinterName: () => settings.get().printer,
         pdfDir: process.env.SNAPWRAP_PRINT_TO_PDF_DIR,
     });
+    const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
     const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, hasExitPin: s.exitPinHash !== null }; };
 
     ipcMain.on('app:version', (event) => { event.returnValue = app.getVersion(); });
     ipcMain.handle('printers:list', async (event) => {
         if (!fromOurPage(event)) throw new Error('invalid');
         const win = BrowserWindow.fromWebContents(event.sender);
-        return win ? (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, displayName: p.displayName })) : [];
+        // Printers that save a file or open a dialog are never offered
+        return win ? (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, displayName: p.displayName })).filter((p) => !isVirtualPrinter(p)) : [];
     });
     ipcMain.handle('print:run', async (event, raw: unknown) => {
         const job = fromOurPage(event) ? parsePrintJob(raw) : null;
@@ -132,6 +161,12 @@ app.whenReady().then(() => {
     ipcMain.handle('settings:set', (event, raw: unknown) => {
         const patch = fromOurPage(event) ? parseSettingsPatch(raw) : null;
         if (!patch) throw new Error('invalid');
+        // Once an exit PIN exists, every change needs it: the operator panel is reachable by guests
+        const hash = settings.get().exitPinHash;
+        if (hash) {
+            const ok = patch.currentPin !== undefined && verifyPin(patch.currentPin, hash);
+            if (!throttle.attempt(ok).allowed || !ok) throw new Error('pin');
+        }
         settings.update({
             ...(patch.printer !== undefined ? { printer: patch.printer } : {}),
             ...(patch.kiosk !== undefined ? { kiosk: patch.kiosk } : {}),
@@ -142,7 +177,7 @@ app.whenReady().then(() => {
     });
 
     const kiosk = settings.get().kiosk && kioskAllowed();
-    const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
+    kioskActive = kiosk;
     let pinWindow: BrowserWindow | null = null;
 
     // Ctrl+Shift+Q: no PIN set means quit; otherwise ask for it in a small window of its own
@@ -174,8 +209,9 @@ app.whenReady().then(() => {
         ipcMain.once('pin:cancel', () => { if (!win.isDestroyed()) win.close(); });
     };
 
+    // The default menu has Reload, Toggle Developer Tools and links to the web: never in the installed app
+    if (app.isPackaged) Menu.setApplicationMenu(null);
     if (kiosk) {
-        Menu.setApplicationMenu(null);
         // The screen must never go to sleep in the middle of an event
         powerSaveBlocker.start('prevent-display-sleep');
     }

@@ -30,6 +30,8 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
     const [copies, setCopies] = useState(1);
     const [sent, setSent] = useState(false);
     const [printError, setPrintError] = useState<string | null>(null);
+    // A desktop print takes seconds; until it is done Print must not be tappable again (each tap would queue more copies)
+    const [printing, setPrinting] = useState(false);
 
     useEffect(() => {
         // Mounted fresh for each photo (the booth clears the photo between guests), so no reset needed here
@@ -40,8 +42,10 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
                 setSheet(result);
                 if (instant && copiesLeft !== 0) {
                     void printSheet(result.url, result.plan, 1).then(r => {
+                        // Counted even if the guest closed the screen meanwhile: the print did go out
+                        if (r.ok) onPrinted?.(1);
                         if (cancelled) return;
-                        if (r.ok) { onPrinted?.(1); setSent(true); } else setPrintError(r.message);
+                        if (r.ok) setSent(true); else setPrintError(r.message);
                     });
                 }
             })
@@ -53,10 +57,12 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
 
     const maxCopies = Math.min(10, copiesLeft ?? 10);
     const print = () => {
-        if (!sheet || maxCopies <= 0) return;
+        if (!sheet || maxCopies <= 0 || printing) return;
         const n = Math.min(copies, maxCopies);
         setPrintError(null);
+        setPrinting(true);
         void printSheet(sheet.url, sheet.plan, n).then(r => {
+            setPrinting(false);
             if (!r.ok) { setPrintError(r.message); return; }
             onPrinted?.(n);
             setCopies(1);
@@ -113,11 +119,11 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
                         {printError && <p role="alert" className="text-sm font-bold text-red-300 text-center">{printError}</p>}
                         <button
                             onClick={print}
-                            disabled={!sheet || maxCopies <= 0}
+                            disabled={!sheet || maxCopies <= 0 || printing}
                             className="w-full h-14 rounded-2xl text-base font-black flex items-center justify-center gap-3 shadow-2xl disabled:opacity-40"
                             style={{ background: themeColor, color: '#fff' }}
                         >
-                            <Printer size={20} /> Print
+                            {printing ? <Loader2 size={20} className="animate-spin" /> : <Printer size={20} />} {printing ? 'Printing…' : 'Print'}
                         </button>
                         {copiesLeft !== undefined && (
                             <p className="text-[11px] font-bold text-white/50">{maxCopies > 0 ? `${maxCopies} cop${maxCopies === 1 ? 'y' : 'ies'} left for this guest` : 'This guest has used their prints'}</p>

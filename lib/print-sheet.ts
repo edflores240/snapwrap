@@ -238,10 +238,11 @@ export function printPages(pages: string[][], plan: SheetPlan, fit: PrintSetup['
  * print from a hidden frame (no pop-up to be blocked). Each page is the exact paper size with no margins, so
  * the browser preselects the right paper; with Chrome's --kiosk-printing there's no dialog at all.
  */
-function printDocument(body: string, width: number, height: number): Promise<DesktopPrintResult> {
+function printDocument(body: string, width: number, height: number, copies = 1): Promise<DesktopPrintResult> {
     const desktop = getDesktop();
     if (desktop) {
-        return desktop.print({ html: buildPrintHtml(body, width, height, { autoPrint: false }), widthMm: width, heightMm: height })
+        // The job holds the pages once; the printer makes the copies (repeating big photos in the job hits the size limit)
+        return desktop.print({ html: buildPrintHtml(body, width, height, { autoPrint: false }), widthMm: width, heightMm: height, copies })
             .catch((): DesktopPrintResult => ({ ok: false, error: 'failed', message: 'The print could not be sent. Try again.' }));
     }
     const frame = document.createElement('iframe');
@@ -251,7 +252,7 @@ function printDocument(body: string, width: number, height: number): Promise<Des
     const doc = frame.contentDocument!;
     // PRINT_WHEN_READY closes the window afterwards; in a frame that's a no-op, so remove the frame ourselves
     doc.open();
-    doc.write(buildPrintHtml(body, width, height, { autoPrint: true }));
+    doc.write(buildPrintHtml(body.repeat(copies), width, height, { autoPrint: true }));
     doc.close();
     // Some browsers keep printing after print() returns; tidy up once the dialog is done (or after 10 minutes)
     const cleanup = () => frame.remove();
@@ -263,5 +264,5 @@ function printDocument(body: string, width: number, height: number): Promise<Des
 /** Prints one already-rendered sheet, `copies` times */
 export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1): Promise<DesktopPrintResult> {
     const page = `<div class="page"><img class="full" src="${htmlAttr(sheetUrl)}"></div>`;
-    return printDocument(page.repeat(Math.max(1, copies)), plan.width, plan.height);
+    return printDocument(page, plan.width, plan.height, Math.max(1, copies));
 }

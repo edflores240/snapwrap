@@ -13,12 +13,15 @@ const tmp = mkdtempSync(join(tmpdir(), 'snapwrap-print-'));
 const pdfDir = join(tmp, 'pdf');
 const userData = join(tmp, 'userdata');
 
-const server = http.createServer((_q, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>t</title><p id="ready">x</p>'); });
+const server = http.createServer((q, res) => {
+    if (q.url === '/hang') return; // never answers: a photo that will not load
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>t</title><p id="ready">x</p>');
+});
 await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
 
 const app = await electron.launch({
     args: [root, `--user-data-dir=${userData}`],
-    env: { ...process.env, SNAPWRAP_URL: `http://localhost:${PORT}`, SNAPWRAP_PRINT_TO_PDF_DIR: pdfDir },
+    env: { ...process.env, SNAPWRAP_URL: `http://localhost:${PORT}`, SNAPWRAP_PRINT_TO_PDF_DIR: pdfDir, SNAPWRAP_TEST_PRINT_DEADLINE_MS: '4000' },
 });
 const page = await app.firstWindow();
 await page.waitForSelector('#ready');
@@ -92,9 +95,21 @@ await check('a saved printer that does not exist gives "printer_missing" and pri
     await page.evaluate(() => window.snapwrapDesktop.settings.set({ printer: null }));
 });
 
+await check('a job whose photo never loads is cancelled, and the next job still prints', async () => {
+    const before = pdfs().length;
+    const stuck = doc(1, 101.6, 152.4, `<img src="http://127.0.0.1:${PORT}/hang">`);
+    const [a, b] = await page.evaluate(([s, ok]) => Promise.all([
+        window.snapwrapDesktop.print({ html: s, widthMm: 101.6, heightMm: 152.4 }),
+        window.snapwrapDesktop.print({ html: ok, widthMm: 101.6, heightMm: 152.4 }),
+    ]), [stuck, doc(1, 101.6, 152.4)]);
+    assert.equal(a.ok, false); assert.equal(a.error, 'failed'); assert.match(a.message, /too long/i);
+    assert.deepEqual(b, { ok: true });
+    assert.equal(pdfs().length, before + 1);
+});
+
 await check('malformed jobs are refused as "invalid"', async () => {
     const before = pdfs().length;
-    for (const bad of [{ html: 5, widthMm: 100, heightMm: 100 }, { html: 'x', widthMm: NaN, heightMm: 100 }, { html: 'x', widthMm: 100, heightMm: -4 }, null]) {
+    for (const bad of [{ html: 5, widthMm: 100, heightMm: 100 }, { html: 'x', widthMm: NaN, heightMm: 100 }, { html: 'x', widthMm: 100, heightMm: -4 }, { html: 'x', widthMm: 100, heightMm: 100, copies: 0 }, { html: 'x', widthMm: 100, heightMm: 100, copies: 1.5 }, null]) {
         const r = await print(bad);
         assert.equal(r.ok, false); assert.equal(r.error, 'invalid');
     }

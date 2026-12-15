@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PrintJob } from './validate.ts';
+import { isVirtualPrinter } from './printers.ts';
+import { withDeadline } from './deadline.ts';
 
 export interface PrinterInfo { name: string; displayName: string }
 export type PrintResult = { ok: true } | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
@@ -16,6 +18,8 @@ export interface PrinterDeps {
 }
 
 const LOAD_TIMEOUT_MS = 30_000;
+/** One job, from first byte to the printer accepting it. A stuck job must not block the ones behind it. */
+const JOB_DEADLINE_MS = Number(process.env.SNAPWRAP_TEST_PRINT_DEADLINE_MS) || 90_000;
 
 const failed = (message: string): PrintResult => ({ ok: false, error: 'failed', message });
 
@@ -27,10 +31,10 @@ export function createPrinter(deps: PrinterDeps) {
     let chain: Promise<unknown> = Promise.resolve();
     let counter = 0;
 
-    async function run(job: PrintJob): Promise<PrintResult> {
+    async function run(job: PrintJob, win: BrowserWindow): Promise<PrintResult> {
         const wanted = deps.getPrinterName();
         if (wanted) {
-            const known = await deps.listPrinters();
+            const known = (await deps.listPrinters()).filter((p) => !isVirtualPrinter(p));
             // Never fall back to another printer: a photo on the wrong printer is worse than an error
             if (!known.some((p) => p.name === wanted)) {
                 return { ok: false, error: 'printer_missing', message: `Printer not found: ${wanted}. Choose another in the operator panel.` };
@@ -39,7 +43,6 @@ export function createPrinter(deps: PrinterDeps) {
 
         // A file, not a data: URL, so a job of many megabytes loads reliably
         const dir = mkdtempSync(join(tmpdir(), 'snapwrap-job-'));
-        const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
         try {
             const file = join(dir, 'job.html');
             writeFileSync(file, job.html);
@@ -62,6 +65,7 @@ export function createPrinter(deps: PrinterDeps) {
                 win.webContents.print({
                     silent: true,
                     deviceName: wanted ?? '',
+                    copies: job.copies,
                     printBackground: true,
                     margins: { marginType: 'none' },
                     // Microns: 1 mm = 1000
@@ -72,13 +76,22 @@ export function createPrinter(deps: PrinterDeps) {
             return failed(e instanceof Error ? e.message : 'The print failed.');
         } finally {
             if (!win.isDestroyed()) win.destroy();
-            rmSync(dir, { recursive: true, force: true });
+            // Antivirus can hold the file for a moment on Windows; a leftover temp file is not a failed print
+            try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* ignore */ }
         }
+    }
+
+    function runWithDeadline(job: PrintJob): Promise<PrintResult> {
+        const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+        return withDeadline(run(job, win), JOB_DEADLINE_MS, () => {
+            if (!win.isDestroyed()) win.destroy();
+            return failed('The print took too long and was cancelled. Try again.');
+        }).finally(() => { if (!win.isDestroyed()) win.destroy(); });
     }
 
     return {
         print(job: PrintJob): Promise<PrintResult> {
-            const result = chain.then(() => run(job));
+            const result = chain.then(() => runWithDeadline(job));
             chain = result.catch(() => undefined);
             return result;
         },

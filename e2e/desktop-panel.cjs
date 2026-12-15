@@ -7,12 +7,12 @@ let fails = 0;
 const check = (name, ok, extra = '') => { if (!ok) fails++; log(ok ? 'PASS' : 'FAIL', name, extra); };
 const bridge = (opts = {}) => `(() => {
   const calls = []; window.__calls = calls;
-  const st = { printer: ${JSON.stringify(opts.saved ?? null)}, kiosk: true, hasExitPin: false };
+  const st = { printer: ${JSON.stringify(opts.saved ?? null)}, kiosk: true, hasExitPin: ${opts.pinSet ? 'true' : 'false'} };
   window.snapwrapDesktop = {
     app: { version: '0.1.0' },
     printers: { list: async () => [{ name: 'DNP_DS620', displayName: 'DNP DS620' }, { name: 'Canon_SELPHY', displayName: 'Canon SELPHY' }] },
     print: async (job) => { calls.push(['print', job]); return ${JSON.stringify(opts.printResult ?? { ok: true })}; },
-    settings: { get: async () => ({ ...st }), set: async (p) => { calls.push(['set', p]); if (${opts.setFails ? 'true' : 'false'}) throw new Error('invalid'); Object.assign(st, p); st.hasExitPin = p.exitPin ? true : st.hasExitPin; return { ...st }; } },
+    settings: { get: async () => ({ ...st }), set: async (p) => { calls.push(['set', p]); if (st.hasExitPin && p.currentPin !== '4321') throw new Error('pin'); if (${opts.setFails ? 'true' : 'false'}) throw new Error('invalid'); Object.assign(st, p); st.hasExitPin = p.exitPin ? true : st.hasExitPin; return { ...st }; } },
   };
 })();`;
 (async () => {
@@ -49,7 +49,7 @@ const bridge = (opts = {}) => `(() => {
   await p.waitForTimeout(200);
   c = await calls(p);
   check('kiosk toggle saves', c.some(x => x[0] === 'set' && x[1].kiosk === false));
-  await p.locator('input[inputmode="numeric"]').fill('1234');
+  await p.locator('#op-pin').fill('1234');
   await p.getByRole('button', { name: /save pin/i }).click();
   await p.waitForTimeout(200);
   c = await calls(p);
@@ -68,6 +68,16 @@ const bridge = (opts = {}) => `(() => {
   check('a rejected setting shows a message and keeps the old value', (await p.getByText(/Could not save/i).count()) > 0 && (await p.locator('select').inputValue()) === '');
   p = await mk({ saved: 'Gone_Printer' });
   check('a saved printer that is no longer there is shown as not found', (await p.locator('select').locator('option').allInnerTexts()).some(o => /Gone_Printer.*not found/i.test(o)));
+
+  // 3b. With an exit PIN, settings are locked until the PIN is typed
+  p = await mk({ pinSet: true });
+  check('PIN set: printer picker is disabled until the PIN is entered', await p.locator('#op-printer').isDisabled());
+  await p.locator('#op-unlock').fill('9999'); await p.locator('#op-printer').selectOption({ label: 'DNP DS620' }); await p.waitForTimeout(300);
+  check('PIN set: a wrong PIN shows the PIN message', (await p.getByText(/Check the operator PIN/i).count()) > 0);
+  await p.locator('#op-unlock').fill('4321'); await p.locator('#op-printer').selectOption({ label: 'DNP DS620' }); await p.waitForTimeout(300);
+  c = await calls(p);
+  check('PIN set: the right PIN lets the change through and is sent with it', c.some(x => x[0] === 'set' && x[1].printer === 'DNP_DS620' && x[1].currentPin === '4321'));
+  check('PIN fields hide what is typed', (await p.locator('#op-pin').getAttribute('type')) === 'password' && (await p.locator('#op-unlock').getAttribute('type')) === 'password');
 
   // 4. Layout
   p = await mk({}, { width: 1280, height: 800 });
