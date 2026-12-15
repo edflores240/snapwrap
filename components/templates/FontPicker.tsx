@@ -55,15 +55,15 @@ export default function FontPicker({ value, currentWeight, onChange }: Props) {
             <button
                 type="button"
                 onClick={() => setOpen(o => !o)}
-                className="w-full flex items-center justify-between bg-neutral-900 border border-white/5 rounded-xl px-4 py-3 text-sm text-white hover:border-blue-500/50 transition-colors"
+                className="w-full flex items-center justify-between bg-white border border-neutral-200 rounded-xl px-4 py-3 text-sm text-neutral-900 hover:border-blue-500/50 transition-colors"
             >
                 <span style={{ fontFamily: value }} className="truncate">{currentLabel}</span>
                 <ChevronDown size={14} className="text-neutral-500 shrink-0" />
             </button>
 
             {open && (
-                <div className="absolute z-50 mt-2 w-full bg-neutral-950 border border-white/10 rounded-xl shadow-2xl overflow-hidden">
-                    <div className="p-3 space-y-3 border-b border-white/5">
+                <div className="absolute z-50 mt-2 w-full bg-white border border-neutral-200 rounded-xl shadow-xl overflow-hidden">
+                    <div className="p-3 space-y-3 border-b border-neutral-200">
                         <div className="relative">
                             <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
                             <input
@@ -71,7 +71,7 @@ export default function FontPicker({ value, currentWeight, onChange }: Props) {
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
                                 placeholder={`Search ${FONT_LIBRARY.length} fonts`}
-                                className="w-full bg-neutral-900 border border-white/5 rounded-lg pl-8 pr-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500/50"
+                                className="w-full bg-neutral-100 border border-neutral-200 rounded-lg pl-8 pr-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-blue-500/50"
                             />
                         </div>
                         <div className="flex flex-wrap gap-1">
@@ -81,7 +81,7 @@ export default function FontPicker({ value, currentWeight, onChange }: Props) {
                                     type="button"
                                     onClick={() => setCategory(c.value)}
                                     className={`px-2 py-1 rounded-md text-[8px] font-black uppercase tracking-widest transition-colors ${
-                                        category === c.value ? 'bg-white text-neutral-900' : 'text-neutral-500 hover:text-white'
+                                        category === c.value ? 'bg-neutral-900 text-white' : 'text-neutral-500 hover:text-neutral-900'
                                     }`}
                                 >
                                     {c.label}
@@ -96,7 +96,7 @@ export default function FontPicker({ value, currentWeight, onChange }: Props) {
                                 key={f.value}
                                 type="button"
                                 onClick={() => { onChange(f.value, currentWeight); setOpen(false); }}
-                                className="w-full text-left px-4 py-2 text-sm text-neutral-300 hover:bg-white/5"
+                                className="w-full text-left px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100"
                                 style={{ fontFamily: f.value }}
                             >
                                 {f.label}
@@ -111,9 +111,9 @@ export default function FontPicker({ value, currentWeight, onChange }: Props) {
                                     onChange(fontStack(f), closestWeight(f, currentWeight));
                                     setOpen(false);
                                 }}
-                                className={`w-full flex items-center justify-between px-4 py-2 text-left hover:bg-white/5 ${current?.family === f.family ? 'bg-white/10' : ''}`}
+                                className={`w-full flex items-center justify-between px-4 py-2 text-left hover:bg-neutral-100 ${current?.family === f.family ? 'bg-neutral-100' : ''}`}
                             >
-                                <span className="text-lg text-white truncate" style={{ fontFamily: fontStack(f) }}>{f.family}</span>
+                                <span className="text-lg text-neutral-900 truncate" style={{ fontFamily: fontStack(f) }}>{f.family}</span>
                                 <span className="text-[8px] font-black uppercase tracking-widest text-neutral-600 ml-3 shrink-0">{f.category}</span>
                             </button>
                         ))}

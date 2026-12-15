@@ -48,7 +48,8 @@ export default function TemplatePreview({
                     className="absolute inset-0 w-full h-full"
                     style={{
                         background: tpl.background,
-                        backgroundImage: tpl.backgroundImage ? `url(${tpl.backgroundImage})` : undefined,
+                        // Only when there is a picture: an empty value would erase a gradient set just above
+                        ...(tpl.backgroundImage && { backgroundImage: `url(${tpl.backgroundImage})` }),
                         ...backgroundImageCss(tpl, tpl.width, tpl.height),
                         padding: tpl.padding * scale,
                         border: tpl.borderWidth ? `${tpl.borderWidth * scale}px solid ${tpl.borderColor}` : 'none',
@@ -60,17 +61,16 @@ export default function TemplatePreview({
                 {tpl.slots.map((slot, i) => (
                     <div
                         key={slot.id}
-                        className="absolute overflow-hidden flex items-center justify-center border transition-all duration-300"
+                        className="absolute overflow-hidden flex items-center justify-center"
                         style={{
                             left: `${slot.x}%`,
                             top: `${slot.y}%`,
                             width: `${slot.width}%`,
                             height: `${slot.height}%`,
                             transform: `rotate(${slot.rotation || 0}deg)`,
-                            background: tpl.backgroundImage ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)',
-                            borderRadius: Math.min((tpl.borderRadius / 4) * scale, 8),
-                            borderColor: `${tpl.borderColor}40`,
-                            borderStyle: 'dashed',
+                            background: 'linear-gradient(160deg, rgba(128,128,136,0.55), rgba(128,128,136,0.3))',
+                            borderRadius: slot.clipShape === 'circle' ? '50%' : (slot.borderRadius ?? tpl.borderRadius) * scale,
+                            zIndex: slot.zIndex ?? 0,
                         }}
                     >
                         {showLabels && (
@@ -78,8 +78,7 @@ export default function TemplatePreview({
                                 className="text-[7px] font-black uppercase tracking-tighter"
                                 style={{
                                     fontSize: Math.max(6 * scale, 5),
-                                    color: tpl.borderColor,
-                                    opacity: 0.4,
+                                    color: '#fff',
                                 }}
                             >
                                 P{i + 1}
@@ -98,9 +97,25 @@ export default function TemplatePreview({
                 />
             ) : (
                 <>
+                    {(tpl.shapes || []).map((shp) => (
+                        <div key={shp.id} className="pointer-events-none" style={{
+                            position: 'absolute', left: `${shp.x}%`, top: `${shp.y}%`, width: `${shp.width}%`,
+                            height: `${shp.height}%`, transform: `rotate(${shp.rotation || 0}deg)`, opacity: shp.opacity ?? 1, zIndex: shp.zIndex ?? 0,
+                            ...(shp.shapeType === 'rect' || shp.shapeType === 'circle' ? {
+                                background: shp.fillColor,
+                                borderRadius: shp.shapeType === 'circle' ? '50%' : shp.borderRadius * scale,
+                                border: shp.strokeWidth ? `${shp.strokeWidth * scale}px solid ${shp.strokeColor}` : undefined,
+                            } : shp.shapeType === 'line' ? { height: Math.max(1, shp.strokeWidth * scale), background: shp.strokeColor } : {
+                                background: shp.fillColor,
+                                clipPath: shp.shapeType === 'triangle' ? 'polygon(50% 0, 100% 100%, 0 100%)'
+                                    : 'polygon(50% 0, 61% 37%, 98% 37%, 68% 60%, 79% 96%, 50% 74%, 21% 96%, 32% 60%, 2% 37%, 39% 37%)',
+                            }),
+                        }} />
+                    ))}
+
                     {/* Text elements */}
                     {tpl.textElements.map((el) => (
-                        <div key={el.id} className="pointer-events-none" style={textElementStyle(el, n => `${n * scale}px`)}>
+                        <div key={el.id} className="pointer-events-none" style={textElementStyle(el, n => `${n * scale}px`, el.zIndex)}>
                             <TemplateTextBody el={el} len={n => `${n * scale}px`} />
                         </div>
                     ))}
