@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Camera, CloudUpload, Printer, RefreshCw, RotateCcw, Wifi, WifiOff, X } from 'lucide-react';
+import { Camera, CloudUpload, Monitor, Printer, RefreshCw, RotateCcw, Wifi, WifiOff, X } from 'lucide-react';
 import { lastUploadError, retryUploadsNow, type QueueStatus } from '@/lib/upload-queue';
 import { PAPER_LABELS, type PrintSetup } from '@/lib/print-sheet';
+import { getDesktop, type DesktopPrinter, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
+import { buildPrintHtml, htmlAttr } from '@/lib/print-ready';
 
 interface OperatorPanelProps {
     queue: { pending: number; status: QueueStatus };
@@ -108,12 +110,106 @@ export default function OperatorPanel({ queue, stream, cameraLabel, printSetup, 
                     </div>
                 </div>
 
+                <DesktopSection printSetup={printSetup} row={row} label={label} />
+
                 <button
                     onClick={() => { onResetBooth(); onClose(); }}
                     className="w-full h-12 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-200 text-sm font-black flex items-center justify-center gap-2"
                 >
                     <RotateCcw size={16} /> Reset booth to the welcome screen
                 </button>
+            </div>
+        </div>
+    );
+}
+
+type Note = { kind: 'ok' | 'error'; text: string };
+
+/** Settings that only exist in the desktop app: which printer, kiosk mode and the PIN that exits it. */
+function DesktopSection({ printSetup, row, label }: { printSetup: PrintSetup | null; row: string; label: string }) {
+    const desktop = getDesktop();
+    const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
+    const [settings, setSettings] = useState<DesktopSettings | null>(null);
+    const [note, setNote] = useState<Note | null>(null);
+    const [pin, setPin] = useState('');
+
+    useEffect(() => {
+        if (!desktop) return;
+        let cancelled = false;
+        Promise.all([desktop.printers.list(), desktop.settings.get()])
+            .then(([list, s]) => { if (!cancelled) { setPrinters(list); setSettings(s); } })
+            .catch(() => { if (!cancelled) setNote({ kind: 'error', text: 'Could not read the printers from this computer.' }); });
+        return () => { cancelled = true; };
+    }, [desktop]);
+
+    if (!desktop) return null;
+
+    // A rejected change leaves the controls as they were
+    async function apply(patch: DesktopSettingsPatch): Promise<boolean> {
+        try {
+            setSettings(await desktop!.settings.set(patch));
+            return true;
+        } catch {
+            setNote({ kind: 'error', text: 'Could not save that setting. Try again.' });
+            return false;
+        }
+    }
+
+    async function testPrint() {
+        const paper = printSetup?.paper ?? { width: 101.6, height: 152.4 };
+        const chosen = settings?.printer ? printers.find(p => p.name === settings.printer)?.displayName ?? settings.printer : 'System default printer';
+        const body = `<div class="page" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font:600 5mm sans-serif;gap:3mm"><div>SnapWrap test print</div><div style="font-weight:400;font-size:3.5mm">${htmlAttr(chosen)}</div><div style="font-weight:400;font-size:3.5mm">${htmlAttr(new Date().toLocaleString())}</div></div>`;
+        setNote(null);
+        const r = await desktop!.print({ html: buildPrintHtml(body, paper.width, paper.height, { autoPrint: false }), widthMm: paper.width, heightMm: paper.height })
+            .catch(() => ({ ok: false as const, message: 'The test print could not be sent.' }));
+        setNote(r.ok ? { kind: 'ok', text: 'Test print sent.' } : { kind: 'error', text: r.message });
+    }
+
+    async function savePin() {
+        if (!/^\d{4}$/.test(pin)) { setNote({ kind: 'error', text: 'The PIN is 4 digits.' }); return; }
+        if (await apply({ exitPin: pin })) { setPin(''); setNote({ kind: 'ok', text: 'Exit PIN saved.' }); }
+    }
+
+    const saved = settings?.printer ?? '';
+    const known = printers.some(p => p.name === saved);
+    const field = 'h-11 rounded-xl bg-white/10 border border-white/15 px-3 text-sm font-bold text-white outline-none';
+
+    return (
+        <div className={row}>
+            <Monitor size={18} className="mt-0.5 text-white/70" />
+            <div className="flex-1 min-w-0 space-y-4">
+                <div>
+                    <p className={label}>This computer</p>
+                    <p className="text-xs text-white/50 mt-1">SnapWrap Booth {desktop.app.version}</p>
+                </div>
+
+                <div>
+                    <label htmlFor="op-printer" className="text-xs font-bold text-white/70">Printer</label>
+                    <select id="op-printer" value={saved} onChange={e => void apply({ printer: e.target.value || null })} className={`${field} w-full mt-1`}>
+                        <option value="">Use system default</option>
+                        {saved && !known && <option value={saved}>{saved} (not found)</option>}
+                        {printers.map(p => <option key={p.name} value={p.name}>{p.displayName}</option>)}
+                    </select>
+                    <button onClick={() => void testPrint()} className="mt-3 px-4 py-2 rounded-full bg-white text-black text-xs font-black flex items-center gap-2">
+                        <Printer size={13} /> Test print
+                    </button>
+                </div>
+
+                <label className="flex items-center gap-3 text-sm font-bold">
+                    <input type="checkbox" className="w-5 h-5" checked={settings?.kiosk ?? true} onChange={e => void apply({ kiosk: e.target.checked })} />
+                    <span>Run fullscreen kiosk<span className="block text-xs font-normal text-white/50">Applies the next time the app starts.</span></span>
+                </label>
+
+                <div>
+                    <label htmlFor="op-pin" className="text-xs font-bold text-white/70">Exit PIN (4 digits)</label>
+                    <div className="flex gap-2 mt-1">
+                        <input id="op-pin" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 tracking-[0.3em]`} />
+                        <button onClick={() => void savePin()} className="px-4 h-11 rounded-xl bg-white/10 border border-white/15 text-xs font-black">Save PIN</button>
+                    </div>
+                    <p className="text-xs text-white/50 mt-1">{settings?.hasExitPin ? 'An exit PIN is set.' : 'No exit PIN yet: the exit shortcut quits straight away.'}</p>
+                </div>
+
+                {note && <p role="status" className={`text-xs font-bold break-words ${note.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}
             </div>
         </div>
     );

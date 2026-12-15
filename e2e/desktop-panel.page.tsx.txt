@@ -1,0 +1,19 @@
+'use client';
+import OperatorPanel from '@/components/booth/OperatorPanel';
+import { readPrintSetup } from '@/lib/print-sheet';
+
+export default function Page() {
+    return (
+        <OperatorPanel
+            queue={{ pending: 0, status: 'idle' } as never}
+            stream={null}
+            cameraLabel="Test cam"
+            printSetup={readPrintSetup(undefined)}
+            printMode="preview"
+            printsUsed={0}
+            printLimit={0}
+            onResetBooth={() => {}}
+            onClose={() => {}}
+        />
+    );
+}
