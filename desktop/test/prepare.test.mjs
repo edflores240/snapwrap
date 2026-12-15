@@ -56,3 +56,11 @@ test('the reported size is what is really on disk when the app can say so', asyn
     assert.equal(r.bytes, 12345);
     assert.equal(d.packs.status('ev').bytes, 12345);
 });
+
+test('a booth page that loaded but was not saved to disk (404/500/redirect) is not ready', async () => {
+    const d = deps({ boothPageSaved: () => false });
+    const r = await prepareEvent(d, 'ev', event);
+    assert.equal(r.ready, false);
+    assert.ok(r.failed.includes('booth page'));
+    assert.equal(d.packs.status('ev').ready, false);
+});

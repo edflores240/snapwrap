@@ -10,6 +10,8 @@ export interface PrepareDeps {
     warmBoothPage(slug: string): Promise<{ ok: boolean }>;
     /** What is really on disk for offline use (the booth page and scripts are not in the per-file sizes) */
     totalBytes?(): number;
+    /** The booth page's own HTML is really on disk (a loaded 404/500 page is not saved) */
+    boothPageSaved?(slug: string): boolean;
 }
 
 export interface PrepareResult { ready: boolean; bytes: number; failed: string[] }
@@ -38,7 +40,7 @@ export async function prepareEvent(deps: PrepareDeps, slug: string, event: Recor
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, urls.length) }, worker));
 
     const warm = await deps.warmBoothPage(slug).catch(() => ({ ok: false }));
-    if (!warm.ok) failed.push('booth page');
+    if (!warm.ok || (deps.boothPageSaved && !deps.boothPageSaved(slug))) failed.push('booth page');
 
     if (deps.totalBytes) bytes = deps.totalBytes();
     const ready = failed.length === 0;

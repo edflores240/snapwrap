@@ -218,7 +218,7 @@ app.whenReady().then(() => {
     ipcMain.handle('offline:prepare', async (event, raw: unknown) => {
         const req = fromOurPage(event) ? parsePrepareRequest(raw) : null;
         if (!req) throw new Error('invalid');
-        return prepareEvent({ packs, fetchUrl: fetchForPrepare, warmBoothPage, totalBytes: () => diskCache.sizeBytes() }, req.slug, req.event);
+        return prepareEvent({ packs, fetchUrl: fetchForPrepare, warmBoothPage, totalBytes: () => diskCache.sizeBytes(), boothPageSaved: (slug) => diskCache.get(cacheKey(`${ourOrigin}/e/${slug}`)) !== null }, req.slug, req.event);
     });
     ipcMain.handle('offline:status', (event, slug: unknown) => {
         if (!fromOurPage(event) || typeof slug !== 'string') throw new Error('invalid');
