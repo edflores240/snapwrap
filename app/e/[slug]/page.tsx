@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { TemplateConfig, PRESET_TEMPLATES } from '@/components/templates/TemplateDesigner';
 import TemplatePreview from '@/components/templates/TemplatePreview';
-import PrintDesigner from '@/components/PrintDesigner';
+import PrintStudio from '@/components/PrintStudio';
 import PrintPreview from '@/components/booth/PrintPreview';
 import OperatorPanel from '@/components/booth/OperatorPanel';
 import { readPrintSetup } from '@/lib/print-sheet';
@@ -1452,11 +1452,11 @@ const handleFallbackDownload = (dataUrl: string) => {
                 )}
                 {printView === 'studio' && printCompositeUrl && (
                     <div className="fixed inset-0 z-[300]">
-                        <PrintDesigner
+                        <PrintStudio
                             key={printCompositeUrl}
                             selectedPhotos={[{ id: 'composite', url: printCompositeUrl }]}
                             allPhotos={[{ id: 'composite', url: printCompositeUrl }]}
-                            templates={[]}
+                            setup={printSetup}
                             onClose={() => { setPrintView(null); if (downloadUrl) setStep('qr'); }}
                             themeColor={tc}
                         />

@@ -147,29 +147,68 @@ export async function renderSheet(photoUrl: string, setup: PrintSetup, dpi = 300
     return { url: canvas.toDataURL('image/jpeg', 0.92), plan };
 }
 
+/* ── Print studio: many photos, several pages ── */
+
 /**
- * Prints the rendered sheet from a hidden frame. The page is the exact paper size with no margins, so the
- * browser preselects the right paper; with Chrome started with --kiosk-printing there's no dialog at all.
+ * Which photo goes in which space. One photo fills its page (two 2×6 strips on a 4×6), so copies means pages;
+ * several photos run one after another, each printed `copies` times.
  */
-export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1) {
+export function paginate(photos: string[], copies: number, perPage: number): string[][] {
+    if (!photos.length || perPage < 1) return [];
+    if (photos.length === 1) return Array.from({ length: copies }, () => Array<string>(perPage).fill(photos[0]));
+    const all = photos.flatMap(photo => Array<string>(copies).fill(photo));
+    const pages: string[][] = [];
+    for (let i = 0; i < all.length; i += perPage) pages.push(all.slice(i, i + perPage));
+    return pages;
+}
+
+/** Where the picture sits inside its space, as CSS. Turned 90° when that shows it clearly bigger. */
+export function cellImageCss(cell: SheetCell, aspect: number, fit: PrintSetup['fit']): string {
+    const shown = (a: number) => { const w = Math.min(cell.w, cell.h * a); return w * (w / a); };
+    const turn = shown(1 / aspect) * 0.98 > shown(aspect);
+    const box = turn
+        ? `left:50%;top:50%;width:${(cell.h / cell.w) * 100}%;height:${(cell.w / cell.h) * 100}%;transform:translate(-50%,-50%) rotate(90deg)`
+        : 'left:0;top:0;width:100%;height:100%';
+    return `position:absolute;display:block;max-width:none;max-height:none;${box};object-fit:${fit === 'fill' ? 'cover' : 'contain'}`;
+}
+
+/** Prints whole pages of photos laid out by planSheet and paginate */
+export function printPages(pages: string[][], plan: SheetPlan, fit: PrintSetup['fit'], aspects: Record<string, number>) {
+    const body = pages.map(page => `<div class="page">${page.map((url, i) => {
+        const c = plan.cells[i];
+        return `<div style="position:absolute;overflow:hidden;left:${c.x}mm;top:${c.y}mm;width:${c.w}mm;height:${c.h}mm"><img src="${htmlAttr(url)}" style="${cellImageCss(c, aspects[url], fit)}"></div>`;
+    }).join('')}</div>`).join('');
+    printDocument(body, plan.width, plan.height);
+}
+
+/**
+ * Prints pages from a hidden frame (no pop-up to be blocked). Each page is the exact paper size with no
+ * margins, so the browser preselects the right paper; with Chrome's --kiosk-printing there's no dialog at all.
+ */
+function printDocument(body: string, width: number, height: number) {
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(frame);
     const doc = frame.contentDocument!;
-    const pages = Array.from({ length: Math.max(1, copies) }, () => `<div class="page"><img src="${htmlAttr(sheetUrl)}"></div>`).join('');
     // PRINT_WHEN_READY closes the window afterwards; in a frame that's a no-op, so remove the frame ourselves
     doc.open();
     doc.write(`<!doctype html><html><head><title>Print</title><style>
-        @page { size: ${plan.width}mm ${plan.height}mm; margin: 0 }
+        @page { size: ${width}mm ${height}mm; margin: 0 }
         * { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact }
-        .page { width: ${plan.width}mm; height: ${plan.height}mm; overflow: hidden; page-break-after: always; break-after: page }
-        .page:last-child { page-break-after: auto; break-after: auto }
-        img { display: block; width: 100%; height: 100% }
-    </style></head><body>${pages}${PRINT_WHEN_READY}</body></html>`);
+        .page { position: relative; width: ${width}mm; height: ${height}mm; overflow: hidden; page-break-after: always; break-after: page }
+        .page:last-of-type { page-break-after: auto; break-after: auto }
+        .full { display: block; width: 100%; height: 100% }
+    </style></head><body>${body}${PRINT_WHEN_READY}</body></html>`);
     doc.close();
     // Some browsers keep printing after print() returns; tidy up once the dialog is done (or after 10 minutes)
     const cleanup = () => frame.remove();
     frame.contentWindow?.addEventListener('afterprint', () => setTimeout(cleanup, 1000));
     setTimeout(cleanup, 600_000);
+}
+
+/** Prints one already-rendered sheet, `copies` times */
+export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1) {
+    const page = `<div class="page"><img class="full" src="${htmlAttr(sheetUrl)}"></div>`;
+    printDocument(page.repeat(Math.max(1, copies)), plan.width, plan.height);
 }

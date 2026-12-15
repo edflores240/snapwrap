@@ -8,7 +8,8 @@ import {
     Save, Trash2, Users, X, Sparkles, MonitorPlay, Images, Settings2, ShieldCheck, Unlock,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import PrintDesigner from '@/components/PrintDesigner';
+import PrintStudio from '@/components/PrintStudio';
+import type { PrintSetup } from '@/lib/print-sheet';
 import { externalizeDataUrls } from '@/lib/config-assets';
 import { eventFontFamilies, resolveEventTheme } from '@/lib/event-theme';
 import {
@@ -26,7 +27,8 @@ interface AdminEvent {
 interface Props {
     event: AdminEvent;
     accent: string;
-    printTemplates: React.ComponentProps<typeof PrintDesigner>['templates'];
+    /** Where the print studio starts */
+    printSetup: PrintSetup;
     onConfigSaved: (config: Record<string, unknown>) => void;
 }
 
@@ -75,7 +77,7 @@ function Toggle({ on, onChange, accent, title, hint }: { on: boolean; onChange: 
     );
 }
 
-export default function GuestCameraAdmin({ event, accent, printTemplates, onConfigSaved }: Props) {
+export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSaved }: Props) {
     const [tab, setTab] = useState<SubTab>('setup');
     const [cfg, setCfg] = useState<GuestConfig>(() => readGuestConfig((event.config as { guestCamera?: unknown } | null)?.guestCamera));
     const [saving, setSaving] = useState(false);
@@ -606,10 +608,10 @@ export default function GuestCameraAdmin({ event, accent, printTemplates, onConf
             )}
 
             {printing && (
-                <PrintDesigner
-                    selectedPhotos={selectedRows.map(p => ({ id: p.id, url: p.image_url }))}
+                <PrintStudio
+                    selectedPhotos={printable}
                     allPhotos={photos.filter(p => p.guest_status === 'approved' || selected.includes(p.id)).map(p => ({ id: p.id, url: p.image_url }))}
-                    templates={printTemplates}
+                    setup={printSetup}
                     onClose={() => setPrinting(false)}
                     themeColor={accent}
                 />

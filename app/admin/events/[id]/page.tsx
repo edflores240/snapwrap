@@ -46,7 +46,8 @@ import ColorSchemeBar from '@/components/admin/ColorSchemeBar';
 import { applyColorScheme, resolveEventTheme, type ColorScheme } from '@/lib/event-theme';
 import ImageViewer, { viewerButton, viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import { applyReplacements, externalizeDataUrls, hasDataUrls, uploadDataUrls } from '@/lib/config-assets';
-import PrintDesigner from '@/components/PrintDesigner';
+import PrintStudio from '@/components/PrintStudio';
+import { readPrintSetup } from '@/lib/print-sheet';
 import { downloadImage } from '@/lib/download-file';
 import GalleryPreview from '@/components/admin/GalleryPreview';
 import Segmented from '@/components/admin/Segmented';
@@ -287,6 +288,8 @@ export default function EventDetailPage() {
     const [selectedPhotos, setSelectedPhotos] = useState<string[]>([]);
     const [showPrintDesigner, setShowPrintDesigner] = useState(false);
     const [singlePrint, setSinglePrint] = useState<{ id: string; url: string } | null>(null);
+    // The studio starts on the first design's paper, showing each guest photo whole
+    const studioSetup = { ...readPrintSetup(templates[0]?.print), fit: 'fit' as const };
     const [isConfirmingBulkDelete, setIsConfirmingBulkDelete] = useState(false);
 
     useEffect(() => {
@@ -1264,15 +1267,7 @@ export default function EventDetailPage() {
                             <GuestCameraAdmin
                                 event={{ id: event.id, name: event.name, slug: event.slug, config: event.config }}
                                 accent={boothSettings.themeColor}
-                                printTemplates={templates.map(t => ({
-                                    id: t.id,
-                                    name: t.name,
-                                    preview: t.backgroundImage || '',
-                                    layout: t.layout,
-                                    gap: t.gap,
-                                    padding: t.padding,
-                                    background: t.background
-                                }))}
+                                printSetup={studioSetup}
                                 onConfigSaved={(config) => setEvent(prev => (prev ? { ...prev, config } : prev))}
                             />
                         </motion.div>
@@ -1568,7 +1563,7 @@ export default function EventDetailPage() {
                     </motion.div>
                 )}
                 {showPrintDesigner && (
-                    <div className="sw-keep contents"><PrintDesigner 
+                    <div className="sw-keep contents"><PrintStudio 
                         selectedPhotos={singlePrint ? [singlePrint] : boothPhotos.filter(p => selectedPhotos.includes(p.id)).map(p => ({
                             id: p.id,
                             url: p.image_url
@@ -1577,15 +1572,7 @@ export default function EventDetailPage() {
                             id: p.id,
                             url: p.image_url
                         }))}
-                        templates={templates.map(t => ({
-                            id: t.id,
-                            name: t.name,
-                            preview: t.backgroundImage || '',
-                            layout: t.layout,
-                            gap: t.gap,
-                            padding: t.padding,
-                            background: t.background
-                        }))}
+                        setup={studioSetup}
                         onClose={() => { setShowPrintDesigner(false); setSinglePrint(null); }}
                         themeColor={boothSettings.themeColor}
                     /></div>
