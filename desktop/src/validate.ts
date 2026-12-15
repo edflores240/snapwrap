@@ -2,6 +2,8 @@
  * Everything the web page sends to the app is untrusted: it is checked here before anything happens.
  * The shapes mirror lib/desktop.ts in the website (change both together).
  */
+import { safeEventFolder } from './photo-backup.ts';
+
 export const MAX_PRINT_HTML_BYTES = 40 * 1024 * 1024;
 const MIN_MM = 20;
 const MAX_MM = 1000;
@@ -44,4 +46,23 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
         }
     }
     return out;
+}
+
+const MAX_EVENT_JSON_BYTES = 5 * 1024 * 1024;
+
+export function parsePrepareRequest(raw: unknown): { slug: string; event: Record<string, unknown> } | null {
+    if (!isObject(raw)) return null;
+    const slug = safeEventFolder(raw.slug);
+    const event = raw.event;
+    if (!slug || !isObject(event) || event.slug !== raw.slug) return null;
+    let size: number;
+    try { size = Buffer.byteLength(JSON.stringify(event)); } catch { return null; }
+    return size > MAX_EVENT_JSON_BYTES ? null : { slug, event };
+}
+
+export function parsePhotoBackup(raw: unknown): { slug: string; fileName: string; bytes: Uint8Array } | null {
+    if (!isObject(raw) || typeof raw.slug !== 'string' || typeof raw.fileName !== 'string') return null;
+    const b = raw.bytes;
+    const bytes = b instanceof Uint8Array ? b : b instanceof ArrayBuffer ? new Uint8Array(b) : null;
+    return bytes ? { slug: raw.slug, fileName: raw.fileName, bytes } : null;
 }

@@ -54,3 +54,29 @@ test('currentPin must be 4 digits and is passed along with the patch', () => {
     assert.deepEqual(parseSettingsPatch({ printer: 'X', currentPin: '1234' }), { printer: 'X', currentPin: '1234' });
     for (const bad of ['12', 'abcd', 1234, null]) assert.equal(parseSettingsPatch({ printer: 'X', currentPin: bad }), null, String(bad));
 });
+
+import { parsePrepareRequest, parsePhotoBackup } from '../src/validate.ts';
+
+test('a prepare request needs a plain slug and an event object for that slug', () => {
+    const ev = { slug: 'my-event', name: 'My Event' };
+    assert.deepEqual(parsePrepareRequest({ slug: 'my-event', event: ev }), { slug: 'my-event', event: ev });
+    for (const bad of [null, 'x', { slug: '../x', event: { slug: '../x' } }, { slug: 'a', event: null }, { slug: 'a', event: [] }, { slug: 'a', event: { slug: 'b' } }, { slug: 5, event: {} }, { event: ev }]) {
+        assert.equal(parsePrepareRequest(bad), null, JSON.stringify(bad));
+    }
+});
+
+test('a prepare request over 5 MB is refused', () => {
+    assert.equal(parsePrepareRequest({ slug: 'a', event: { slug: 'a', blob: 'x'.repeat(5 * 1024 * 1024 + 1) } }), null);
+});
+
+test('a photo backup accepts Uint8Array or ArrayBuffer bytes with a plain slug and .jpg name', () => {
+    const r = parsePhotoBackup({ slug: 'my-event', fileName: 'p_1.jpg', bytes: new Uint8Array([1, 2, 3]) });
+    assert.equal(r.slug, 'my-event'); assert.equal(r.fileName, 'p_1.jpg'); assert.deepEqual([...r.bytes], [1, 2, 3]);
+    assert.deepEqual([...parsePhotoBackup({ slug: 'a', fileName: 'p.jpg', bytes: new Uint8Array([9]).buffer }).bytes], [9]);
+});
+
+test('a photo backup with wrong types is refused', () => {
+    for (const bad of [null, { slug: 'a', fileName: 'p.jpg', bytes: 'text' }, { slug: 'a', fileName: 'p.jpg', bytes: [1, 2] }, { slug: 'a', fileName: 5, bytes: new Uint8Array(1) }, { slug: 5, fileName: 'p.jpg', bytes: new Uint8Array(1) }]) {
+        assert.equal(parsePhotoBackup(bad), null, JSON.stringify(bad));
+    }
+});

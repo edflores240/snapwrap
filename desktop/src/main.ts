@@ -3,12 +3,16 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isAllowedUrl, isExternalUrl } from './security.ts';
 import { createSettingsStore } from './settings-store.ts';
-import { parsePrintJob, parseSettingsPatch } from './validate.ts';
+import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
 import { isVirtualPrinter } from './printers.ts';
 import { createDiskCache } from './disk-cache.ts';
 import { installNetCache } from './net-cache.ts';
+import { createPackStore } from './offline-pack.ts';
+import { prepareEvent } from './prepare.ts';
+import { backupPhoto } from './photo-backup.ts';
+import { cacheKey, classifyRequest } from './cache-policy.ts';
 
 const START_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
 // The public project address (the same one the website uses); only its public storage is ever recorded
@@ -124,7 +128,10 @@ if (!app.requestSingleInstanceLock()) {
 
 app.whenReady().then(() => {
     // Keeps a copy of the booth's public files so it still opens when the network is down
-    installNetCache({ session: session.defaultSession, ourOrigin: new URL(START_URL).origin, supabaseOrigin: SUPABASE_ORIGIN, cache: createDiskCache(join(app.getPath('userData'), 'net-cache')) });
+    const diskCache = createDiskCache(join(app.getPath('userData'), 'net-cache'));
+    installNetCache({ session: session.defaultSession, ourOrigin: new URL(START_URL).origin, supabaseOrigin: SUPABASE_ORIGIN, cache: diskCache });
+    const packs = createPackStore(join(app.getPath('userData'), 'packs'));
+    const photoRoot = process.env.SNAPWRAP_TEST_DOCUMENTS_DIR || join(app.getPath('documents'), 'SnapWrap');
 
     // The camera is for our pages only; every other permission is refused
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
@@ -161,6 +168,60 @@ app.whenReady().then(() => {
         if (!job) return { ok: false, error: 'invalid', message: 'The print request was not valid.' };
         return printer.print(job);
     });
+    // ── Offline ───────────────────────────────────────────────────────────
+    const ourOrigin = new URL(START_URL).origin;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const fetchForPrepare = async (url: string): Promise<{ ok: boolean; bytes: number }> => {
+        // Addresses that are never kept (other sites) cannot be made offline; they are not counted as failures
+        if (classifyRequest(url, 'GET', ourOrigin, SUPABASE_ORIGIN) === 'bypass') return { ok: true, bytes: 0 };
+        const res = await session.defaultSession.fetch(url, { signal: AbortSignal.timeout(20_000) });
+        const bytes = (await res.arrayBuffer()).byteLength;
+        if (!res.ok) return { ok: false, bytes: 0 };
+        // The copy is written just after the answer; ready means it is really on disk
+        const key = cacheKey(url);
+        for (let i = 0; i < 20; i++) { if (diskCache.get(key)) return { ok: true, bytes }; await sleep(100); }
+        return { ok: false, bytes: 0 };
+    };
+    const warmBoothPage = async (slug: string): Promise<{ ok: boolean }> => {
+        const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        try {
+            const loaded = new Promise<boolean>((resolve) => {
+                win.webContents.once('did-finish-load', () => resolve(true));
+                win.webContents.once('did-fail-load', () => resolve(false));
+            });
+            void win.loadURL(`${ourOrigin}/e/${slug}`);
+            if (!(await Promise.race([loaded, sleep(40_000).then(() => false)]))) return { ok: false };
+            await sleep(2000); // let scripts and styles settle
+            // Every font the page declared is downloaded now, not only the ones on screen
+            await win.webContents.executeJavaScript('Promise.all([...document.fonts].map((f) => f.load().catch(() => null))).then(() => true)').catch(() => false);
+            await sleep(500);
+            return { ok: true };
+        } finally {
+            if (!win.isDestroyed()) win.destroy();
+        }
+    };
+    ipcMain.handle('offline:prepare', async (event, raw: unknown) => {
+        const req = fromOurPage(event) ? parsePrepareRequest(raw) : null;
+        if (!req) throw new Error('invalid');
+        return prepareEvent({ packs, fetchUrl: fetchForPrepare, warmBoothPage }, req.slug, req.event);
+    });
+    ipcMain.handle('offline:status', (event, slug: unknown) => {
+        if (!fromOurPage(event) || typeof slug !== 'string') throw new Error('invalid');
+        return packs.status(slug);
+    });
+    ipcMain.handle('offline:load', (event, slug: unknown) => {
+        if (!fromOurPage(event) || typeof slug !== 'string') throw new Error('invalid');
+        const pack = packs.load(slug);
+        // A pack that is not ready is never used: half an event is worse than a clear message
+        return pack && pack.ready ? pack.event : null;
+    });
+    ipcMain.handle('photos:backup', (event, raw: unknown) => {
+        const req = fromOurPage(event) ? parsePhotoBackup(raw) : null;
+        if (!req) return { ok: false };
+        return { ok: backupPhoto(photoRoot, req.slug, req.fileName, req.bytes).ok };
+    });
+
     ipcMain.handle('settings:get', (event) => {
         if (!fromOurPage(event)) throw new Error('invalid');
         return publicSettings();
