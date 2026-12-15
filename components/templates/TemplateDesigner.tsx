@@ -293,7 +293,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
     // The background image lives only in the template (one source of truth, so undo/save/preview agree)
     const backgroundImage = template.backgroundImage || null;
-    const [userStickers, setUserStickers] = useState<{ id: string; image_url: string }[]>([]);
+    const [userStickers, setUserStickers] = useState<{ id: string; image_url: string; storage_path?: string }[]>([]);
     // Background removal: runs in the browser; the first run downloads the model
     const [autoRemoveBg, setAutoRemoveBg] = useState(false);
     const [bgRemoval, setBgRemoval] = useState<{ busy: boolean; message: string; error: string | null }>({ busy: false, message: '', error: null });
@@ -548,7 +548,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
 
             const { data, error } = await supabase
                 .from('user_stickers')
-                .select('id, image_url')
+                .select('id, image_url, storage_path')
                 .eq('user_id', user.id)
                 .order('created_at', { ascending: false });
 
@@ -1472,9 +1472,41 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         }
     };
 
-    /** Stores an image in the user's sticker library and returns its public URL (or null when not signed in). */
-    const saveToLibrary = async (blob: Blob, fileName: string): Promise<string | null> => {
+    /**
+     * Shrinks an uploaded sticker without a visible change: caps the longest side at 1600px (a sticker is never
+     * printed larger) and re-encodes as high-quality WebP (keeps transparency). Keeps the original if that is not smaller.
+     */
+    const compressSticker = async (file: Blob): Promise<Blob> => {
+        if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.type === 'image/svg+xml') return file;
         try {
+            const bmp = await createImageBitmap(file);
+            const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+            const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            if (!ctx) return file;
+            ctx.drawImage(bmp, 0, 0, w, h);
+            bmp.close?.();
+            const out = await new Promise<Blob | null>(res => c.toBlob(res, 'image/webp', 0.92));
+            return out && out.type === 'image/webp' && out.size < file.size ? out : file;
+        } catch {
+            return file;
+        }
+    };
+
+    const deleteLibrarySticker = async (stk: { id: string; storage_path?: string }) => {
+        setUserStickers(prev => prev.filter(s => s.id !== stk.id));
+        const { error } = await supabase.from('user_stickers').delete().eq('id', stk.id);
+        if (error) { console.error('Could not delete sticker:', error); return; }
+        if (stk.storage_path) await supabase.storage.from('booth-photos').remove([stk.storage_path]).catch(() => {});
+    };
+
+    /** Stores an image in the user's sticker library and returns its public URL (or null when not signed in). */
+    const saveToLibrary = async (blobIn: Blob, fileNameIn: string): Promise<string | null> => {
+        try {
+            const blob = await compressSticker(blobIn);
+            const fileName = blob.type === 'image/webp' ? fileNameIn.replace(/\.[^.]+$/, '') + '.webp' : fileNameIn;
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return null;
             const path = `stickers/${user.id}/${Date.now()}_${fileName}`;
@@ -1484,7 +1516,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             const { data: row, error: insertError } = await supabase
                 .from('user_stickers')
                 .insert({ user_id: user.id, storage_path: path, image_url: publicUrl })
-                .select('id, image_url')
+                .select('id, image_url, storage_path')
                 .single();
             if (!insertError && row) setUserStickers(prev => [row, ...prev]);
             return publicUrl;
@@ -1535,58 +1567,12 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             return;
         }
 
-        // Read and add to current template immediately
-        const reader = new FileReader();
-        reader.onload = async (ev) => {
-            const dataUrl = ev.target?.result as string;
-            if (!dataUrl) return;
-
-            // Add to template
-            addSticker(dataUrl);
-
-            // Save to database for reuse
-            try {
-                const { data: { user } } = await supabase.auth.getUser();
-                if (!user) return; // Not logged in, skip DB save
-
-                // Upload to storage
-                const fileName = `stickers/${user.id}/${Date.now()}_${file.name}`;
-                const { error: uploadError } = await supabase.storage
-                    .from('booth-photos')
-                    .upload(fileName, file, { contentType: file.type, upsert: false });
-
-                if (uploadError) {
-                    console.error('Sticker upload error:', uploadError);
-                    return;
-                }
-
-                // Get public URL
-                const { data: urlData } = supabase.storage
-                    .from('booth-photos')
-                    .getPublicUrl(fileName);
-
-                const publicUrl = urlData.publicUrl;
-
-                // Insert into user_stickers table
-                const { data: newSticker, error: insertError } = await supabase
-                    .from('user_stickers')
-                    .insert({
-                        user_id: user.id,
-                        storage_path: fileName,
-                        image_url: publicUrl,
-                    })
-                    .select('id, image_url')
-                    .single();
-
-                if (!insertError && newSticker) {
-                    // Add to local state
-                    setUserStickers(prev => [newSticker, ...prev]);
-                }
-            } catch (err) {
-                console.error('Error saving sticker:', err);
-            }
-        };
-        reader.readAsDataURL(file);
+        e.target.value = '';
+        const small = await compressSticker(file);
+        const base = file.name.replace(/\.[^.]+$/, '');
+        const ext = small.type === 'image/webp' ? 'webp' : (file.name.split('.').pop() || 'png');
+        const saved = await saveToLibrary(small, `${base}.${ext}`);
+        addSticker(saved ?? (await blobToDataUrl(small)));
     };
 
     const handleBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2705,9 +2691,15 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                     ) : userStickers.length > 0 ? (
                                         <div data-list className="grid grid-cols-3 gap-2">
                                             {userStickers.map(stk => (
-                                                <button key={stk.id} onClick={() => addSticker(stk.image_url)} className="aspect-square bg-white border border-neutral-200 rounded-xl p-2 hover:border-blue-500/50 transition-all flex items-center justify-center group overflow-hidden">
-                                                    <Image src={stk.image_url} alt="" width={60} height={60} className="object-contain transition-transform group-hover:scale-110" />
-                                                </button>
+                                                <div key={stk.id} className="relative aspect-square group">
+                                                    <button onClick={() => addSticker(stk.image_url)} className="w-full h-full bg-white border border-neutral-200 rounded-xl p-2 hover:border-blue-500/50 transition-all flex items-center justify-center overflow-hidden" aria-label="Add sticker">
+                                                        <Image src={stk.image_url} alt="" width={60} height={60} className="object-contain transition-transform group-hover:scale-110" />
+                                                    </button>
+                                                    <button type="button" onClick={() => deleteLibrarySticker(stk)} aria-label="Delete this sticker from my library" title="Delete from my stickers"
+                                                        className="absolute -top-1.5 -right-1.5 grid place-items-center w-7 h-7 rounded-full bg-white border border-neutral-200 text-red-500 shadow-sm opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-red-50">
+                                                        <Trash2 size={13} />
+                                                    </button>
+                                                </div>
                                             ))}
                                         </div>
                                     ) : (

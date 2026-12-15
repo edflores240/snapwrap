@@ -195,6 +195,9 @@ html[data-sw-theme="dark"] .sw-app {
 .sw-app .bg-neutral-900:not(.sw-keep, .sw-keep *){background-color:var(--sw-primary);color:var(--sw-primary-ink)}
 .sw-app .bg-\[\#3D3935\]:not(.sw-keep, .sw-keep *){background-color:var(--sw-primary-hover);color:var(--sw-primary-ink)}
 .sw-app .bg-neutral-800:not(.sw-keep, .sw-keep *){background-color:var(--sw-primary-hover);color:var(--sw-primary-ink)}
+.sw-app .bg-\[\#2A2724\]:not(.sw-keep, .sw-keep *) .text-white,.sw-app .bg-neutral-900:not(.sw-keep, .sw-keep *) .text-white,.sw-app .bg-\[\#3D3935\]:not(.sw-keep, .sw-keep *) .text-white,.sw-app .bg-neutral-800:not(.sw-keep, .sw-keep *) .text-white{color:var(--sw-primary-ink)}
+.sw-app .bg-\[\#2A2724\]:not(.sw-keep, .sw-keep *) .bg-white,.sw-app .bg-neutral-900:not(.sw-keep, .sw-keep *) .bg-white{background-color:var(--sw-primary-ink)}
+.sw-app .bg-\[\#2A2724\]:not(.sw-keep, .sw-keep *) .text-\[\#2A2724\],.sw-app .bg-neutral-900:not(.sw-keep, .sw-keep *) .text-\[\#2A2724\]{color:var(--sw-primary)}
 .sw-app .text-\[\#2A2724\]:not(.sw-keep, .sw-keep *){color:var(--sw-ink)}
 .sw-app .text-neutral-900:not(.sw-keep, .sw-keep *){color:var(--sw-ink)}
 .sw-app .text-neutral-800:not(.sw-keep, .sw-keep *){color:var(--sw-ink)}

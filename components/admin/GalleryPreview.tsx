@@ -5,6 +5,9 @@ import { Monitor, Smartphone } from 'lucide-react';
 
 interface Props {
     slug: string;
+    /** Controlled device and no header: the parent draws the controls and gives the preview its room */
+    device?: 'desktop' | 'mobile';
+    bare?: boolean;
     /** Current, possibly unsaved, public page settings */
     settings: Record<string, unknown>;
 }
@@ -18,9 +21,11 @@ const DEVICES = {
  * Live preview of the public gallery. It embeds the real page, so fonts, layouts and photos match
  * exactly, and pushes unsaved settings into it with postMessage — no save or reload needed.
  */
-export default function GalleryPreview({ slug, settings }: Props) {
-    const [device, setDevice] = useState<keyof typeof DEVICES>('desktop');
+export default function GalleryPreview({ slug, settings, device: deviceProp, bare }: Props) {
+    const [deviceState, setDevice] = useState<keyof typeof DEVICES>('desktop');
+    const device = deviceProp ?? deviceState;
     const [boxWidth, setBoxWidth] = useState(0);
+    const [boxHeight, setBoxHeight] = useState(0);
     const boxRef = useRef<HTMLDivElement>(null);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const settingsRef = useRef(settings);
@@ -49,13 +54,31 @@ export default function GalleryPreview({ slug, settings }: Props) {
 
     useEffect(() => {
         if (!boxRef.current) return;
-        const ro = new ResizeObserver(([entry]) => setBoxWidth(entry.contentRect.width));
+        const ro = new ResizeObserver(([entry]) => { setBoxWidth(entry.contentRect.width); setBoxHeight(entry.contentRect.height); });
         ro.observe(boxRef.current);
         return () => ro.disconnect();
     }, []);
 
     const { width, height } = DEVICES[device];
-    const scale = boxWidth > 0 ? Math.min(1, boxWidth / width) : 1;
+    const scale = boxWidth > 0
+        ? Math.min(1, boxWidth / width, bare && boxHeight > 0 ? boxHeight / height : 1)
+        : 1;
+
+    if (bare) {
+        return (
+            <div ref={boxRef} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: width * scale, height: height * scale, overflow: 'hidden', borderRadius: 12, background: '#fff', boxShadow: '0 18px 50px -18px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.08)' }}>
+                    <iframe
+                        ref={frameRef}
+                        src={`/e/${slug}/gallery?preview=1`}
+                        title="Gallery preview"
+                        onLoad={send}
+                        style={{ width, height, border: 0, transform: `scale(${scale})`, transformOrigin: 'top left', background: 'white' }}
+                    />
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="xl:sticky xl:top-6 space-y-4">

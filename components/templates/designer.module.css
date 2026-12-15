@@ -6,7 +6,7 @@
 .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 14px; background: var(--s); border-bottom: 1px solid var(--line); }
 .square { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; }
 .square:disabled { opacity: .35; }
-.name { min-width: 0; width: 240px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; font-weight: 700; background: transparent; }
+.name { min-width: 0; width: 240px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; font-weight: 700; background: transparent; color: var(--ink); }
 .name:hover, .name:focus { border-color: var(--line); }
 .spacer { margin-left: auto; }
 .save { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 20px; border-radius: 99px; background: var(--ink); color: #fff; font-weight: 700; font-size: 13px; }

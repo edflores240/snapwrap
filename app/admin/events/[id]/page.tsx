@@ -25,10 +25,6 @@ import {
     Link as LinkIcon,
     RefreshCw,
     ExternalLink,
-    LayoutGrid,
-    Columns,
-    StretchHorizontal,
-    Tally4,
     Eye,
     Lock,
     QrCode
@@ -42,10 +38,8 @@ import { applyReplacements, externalizeDataUrls, hasDataUrls, uploadDataUrls } f
 import PrintStudio from '@/components/PrintStudio';
 import { readPrintSetup } from '@/lib/print-sheet';
 import { downloadImage } from '@/lib/download-file';
-import GalleryPreview from '@/components/admin/GalleryPreview';
-import Segmented from '@/components/admin/Segmented';
-import { MOTION_OPTIONS, PATTERN_OPTIONS } from '@/lib/gallery-effects';
-import { GALLERY_THEME_KEYS, THEME_PALETTES, resolveGalleryColors } from '@/lib/gallery-themes';
+import GalleryEditor from '@/components/admin/GalleryEditor';
+import { THEME_PALETTES, resolveGalleryColors } from '@/lib/gallery-themes';
 import ShareSheet from '@/components/admin/ShareSheet';
 import { daysUntil, fetchCover, formatDay, soonLabel } from '@/lib/admin-events';
 import Select from '@/components/ui/Select';
@@ -965,239 +959,25 @@ export default function EventDetailPage() {
                     )}
 
                     {activeTab === 'gallery-config' && (
-                        <motion.div 
+                        <motion.div
                             key="gallery-config"
-                            initial={{ opacity: 0, x: 20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: -20 }}
-                            className="grid grid-cols-1 xl:grid-cols-[minmax(0,540px)_minmax(0,1fr)] gap-8 items-start"
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
                         >
-                            <Card className="p-5 md:p-10 border-[#ECE8DF] bg-white space-y-8 md:space-y-10 shadow-sm">
-                                <div className="space-y-2">
-                                    <h3 className={`text-xl font-semibold text-[#2A2724] sw-heading`}>Gallery page</h3>
-                                    <p className="text-sm text-neutral-500">How guests see the photos</p>
-                                    <button type="button" onClick={() => document.getElementById('gallery-preview')?.scrollIntoView({ behavior: 'smooth' })} className="xl:hidden min-h-11 px-4 rounded-full border border-[#ECE8DF] text-sm font-semibold">See the preview</button>
-                                </div>
- 
-                                <div className="space-y-12">
-                                    <div className="space-y-8">
-                                        <div className="space-y-3">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Design Style</label>
-                                            <div className="grid grid-cols-2 gap-4">
-                                                {GALLERY_THEME_KEYS.map(t => (
-                                                    <button 
-                                                        key={t}
-                                                        onClick={() => setGallerySettings({ ...gallerySettings, themeStyle: t })}
-                                                        className={`p-4 rounded-xl border-2 transition-all text-left group ${
-                                                            gallerySettings.themeStyle === t 
-                                                            ? 'border-[#2A2724] bg-[#2A2724] text-white shadow-sm scale-[1.02]' 
-                                                            : 'border-[#ECE8DF] hover:border-neutral-200 bg-[#FAF8F5]'
-                                                        }`}
-                                                    >
-                                                        <p className="text-[10px] font-black uppercase tracking-widest mb-1">{t}</p>
-                                                        <div className={`h-1 w-8 rounded-full ${t === 'dark' || gallerySettings.themeStyle === t ? 'bg-white/20' : 'bg-neutral-200'}`} />
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-3">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Gallery Architecture</label>
-                                            <div className="grid grid-cols-4 gap-4">
-                                                {[
-                                                    { id: 'carousel', label: 'Carousel', icon: StretchHorizontal },
-                                                    { id: 'grid', label: 'Modern Grid', icon: LayoutGrid },
-                                                    { id: 'sidebar', label: 'Sidebar Split', icon: Columns },
-                                                    { id: 'mosaic', label: 'Mosaic Flow', icon: Tally4 }
-                                                ].map(l => (
-                                                    <button 
-                                                        key={l.id}
-                                                        onClick={() => setGallerySettings({ ...gallerySettings, layoutType: l.id })}
-                                                        className={`flex flex-col items-center gap-3 p-4 rounded-xl border-2 transition-all group ${
-                                                            gallerySettings.layoutType === l.id 
-                                                            ? 'border-[#2A2724] bg-[#2A2724] text-white shadow-sm' 
-                                                            : 'border-[#ECE8DF] hover:border-neutral-200 bg-[#FAF8F5]'
-                                                        }`}
-                                                    >
-                                                        <l.icon size={18} />
-                                                        <span className="text-[8px] font-black uppercase tracking-widest">{l.label}</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Colors</label>
-                                            <div className="flex items-center gap-4 p-3 bg-[#FAF8F5] rounded-lg border border-[#ECE8DF]">
-                                                <span className="flex rounded-md overflow-hidden border border-black/10 h-10 w-16 shrink-0">
-                                                    <span className="flex-1" style={{ background: gallerySettings.secondaryColor }} />
-                                                    <span className="flex-1" style={{ background: gallerySettings.primaryColor }} />
-                                                </span>
-                                                <p className="text-[11px] text-neutral-500 leading-relaxed">Shared with every page. Change them in the <b>Color scheme</b> panel at the top of the page.</p>
-                                            </div>
-                                        </div>
- 
-                                        <div className="space-y-3">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Headline Title</label>
-                                            <input
-                                                type="text"
-                                                value={gallerySettings.title}
-                                                onChange={(e) => setGallerySettings({ ...gallerySettings, title: e.target.value })}
-                                                className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
-                                                placeholder={event.name}
-                                            />
-                                        </div>
- 
-                                        <div className="space-y-3">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Subtext Description</label>
-                                            <textarea
-                                                value={gallerySettings.subtitle}
-                                                onChange={(e) => setGallerySettings({ ...gallerySettings, subtitle: e.target.value })}
-                                                className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724] h-32"
-                                                placeholder="Capturing moments, creating memories."
-                                            />
-                                        </div>
- 
-                                        <div className="space-y-3">
-                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Handwritten Note</label>
-                                            <input
-                                                type="text"
-                                                value={gallerySettings.handwrittenNote}
-                                                onChange={(e) => setGallerySettings({ ...gallerySettings, handwrittenNote: e.target.value })}
-                                                className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
-                                                placeholder="All yours!"
-                                            />
-                                        </div>
-                                    </div>
- 
-                                    <details className="pt-6 border-t border-[#ECE8DF] group">
-                                        <summary className="min-h-11 flex items-center justify-between cursor-pointer list-none text-base font-semibold text-[#2A2724]">More style options <span className="text-sm font-medium text-neutral-500 group-open:hidden">Fonts, spacing, patterns</span></summary>
-                                        <div className="space-y-8 pt-6">
-
-                                        <Segmented label="Headline Font" value={gallerySettings.headingFont}
-                                            onChange={(v) => setGallery({ headingFont: v })}
-                                            options={[
-                                                { value: 'theme', label: 'Theme' }, { value: 'playfair', label: 'Playfair' }, { value: 'inter', label: 'Clean' },
-                                                { value: 'anton', label: 'Bold' }, { value: 'bodoni', label: 'Fashion' }, { value: 'caveat', label: 'Script' },
-                                            ]} />
-
-                                        <Segmented label="Header Alignment" value={gallerySettings.textAlign}
-                                            onChange={(v) => setGallery({ textAlign: v })}
-                                            options={[{ value: 'center', label: 'Center' }, { value: 'left', label: 'Left' }]} />
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                                            <Segmented label="Photo Size" value={gallerySettings.photoSize}
-                                                onChange={(v) => setGallery({ photoSize: v })}
-                                                options={[{ value: 'theme', label: 'Auto' }, { value: 'small', label: 'S' }, { value: 'medium', label: 'M' }, { value: 'large', label: 'L' }]} />
-                                            <Segmented label="Spacing" value={gallerySettings.spacing}
-                                                onChange={(v) => setGallery({ spacing: v })}
-                                                options={[{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }]} />
-                                            <Segmented label="Corners" value={gallerySettings.corners}
-                                                onChange={(v) => setGallery({ corners: v })}
-                                                options={[{ value: 'theme', label: 'Theme' }, { value: 'sharp', label: 'Sharp' }, { value: 'soft', label: 'Soft' }, { value: 'round', label: 'Round' }]} />
-                                            <Segmented label="Photo Frame" value={gallerySettings.frame}
-                                                onChange={(v) => setGallery({ frame: v })}
-                                                options={[{ value: 'theme', label: 'Theme' }, { value: 'none', label: 'None' }, { value: 'thin', label: 'Thin' }, { value: 'thick', label: 'Polaroid' }]} />
-                                        </div>
-
-                                        {gallerySettings.layoutType === 'carousel' && (
-                                            <Segmented label="Carousel Speed" value={gallerySettings.scrollSpeed}
-                                                onChange={(v) => setGallery({ scrollSpeed: v })}
-                                                options={[{ value: 'slow', label: 'Slow' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }]} />
-                                        )}
-
-                                        <div className="space-y-6 pt-6 border-t border-[#ECE8DF]">
-                                            <p className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Patterns &amp; Animation</p>
-
-                                            <Segmented label="Background Pattern" value={gallerySettings.bgPattern}
-                                                onChange={(v) => setGallery({ bgPattern: v })}
-                                                options={PATTERN_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
-
-                                            {gallerySettings.bgPattern !== 'none' && (
-                                                <Segmented label="Pattern Strength" value={gallerySettings.patternStrength}
-                                                    onChange={(v) => setGallery({ patternStrength: v })}
-                                                    options={[{ value: 'subtle', label: 'Subtle' }, { value: 'medium', label: 'Medium' }, { value: 'bold', label: 'Bold' }]} />
-                                            )}
-
-                                            <Segmented label="Background Motion" value={gallerySettings.bgMotion}
-                                                onChange={(v) => setGallery({ bgMotion: v })}
-                                                options={MOTION_OPTIONS.map(o => ({ value: o.value, label: o.label }))} />
-                                            {gallerySettings.bgMotion === 'drift' && gallerySettings.bgPattern === 'none' && (
-                                                <p className="text-[9px] font-bold text-amber-600 uppercase tracking-widest">Drift moves the pattern — pick a pattern above</p>
-                                            )}
-
-                                            <Segmented label="Photo Entrance" value={gallerySettings.entrance}
-                                                onChange={(v) => setGallery({ entrance: v })}
-                                                options={[
-                                                    { value: 'theme', label: 'Theme' }, { value: 'fade', label: 'Fade' }, { value: 'rise', label: 'Rise' },
-                                                    { value: 'pop', label: 'Pop' }, { value: 'slide', label: 'Slide' }, { value: 'flip', label: 'Flip' }, { value: 'none', label: 'None' },
-                                                ]} />
-
-                                            <Segmented label="Hover Effect" value={gallerySettings.hover}
-                                                onChange={(v) => setGallery({ hover: v })}
-                                                options={[{ value: 'theme', label: 'Zoom' }, { value: 'lift', label: 'Lift' }, { value: 'tilt', label: 'Tilt' }, { value: 'none', label: 'None' }]} />
-                                        </div>
-
-                                        <div className="space-y-3">
-                                            <label className="text-[8px] font-bold text-neutral-400 uppercase tracking-widest">Show on page</label>
-                                            <div className="flex flex-wrap gap-3">
-                                                {([['showDate', 'Event date'], ['showNote', 'Handwritten note'], ['showRefresh', 'Refresh button']] as const).map(([key, label]) => (
-                                                    <label key={key} className="flex items-center gap-2 px-4 py-3 bg-[#FAF8F5] border border-[#ECE8DF] rounded-xl cursor-pointer text-[10px] font-black uppercase tracking-widest text-[#2A2724]">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={gallerySettings[key]}
-                                                            onChange={(e) => setGallery({ [key]: e.target.checked })}
-                                                            className="accent-[#2A2724]"
-                                                        />
-                                                        {label}
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-3">
-                                            <label className="text-[8px] font-bold text-neutral-400 uppercase tracking-widest">Call-to-action button (optional)</label>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                <input
-                                                    type="text"
-                                                    value={gallerySettings.ctaLabel}
-                                                    onChange={(e) => setGallery({ ctaLabel: e.target.value })}
-                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-5 py-4 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
-                                                    placeholder="Book us for your event"
-                                                />
-                                                <input
-                                                    type="text"
-                                                    value={gallerySettings.ctaUrl}
-                                                    onChange={(e) => setGallery({ ctaUrl: e.target.value })}
-                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-5 py-4 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
-                                                    placeholder="yourwebsite.com or mailto:you@email.com"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                    </details>
-
-
-                                    <div className="sticky bottom-[calc(var(--sw-tabbar)+0.5rem)] lg:bottom-4 z-20 pt-4 flex justify-end [&>button]:w-full md:[&>button]:w-auto">
-                                        <Button 
-                                            variant="ghost"
-                                            onClick={handleSaveBoothSettings} 
-                                            disabled={savingBooth}
-                                            className="px-12 h-12 font-semibold text-sm rounded-full shadow-lg transition-all"
-                                            style={{ 
-                                                backgroundColor: boothSettings.themeColor,
-                                                color: getContrastColor(boothSettings.themeColor),
-                                                boxShadow: `0 10px 20px -10px ${boothSettings.themeColor}40`
-                                            }}
-                                        >
-                                            {savingBooth ? 'Saving...' : 'Save settings'}
-                                        </Button>
-                                    </div>
-                                </div>
-                            </Card>
-                            <div id="gallery-preview" className="scroll-mt-4"><GalleryPreview slug={event.slug} settings={gallerySettings} /></div>
+                            <div className="sw-keep contents">
+                                <GalleryEditor
+                                    slug={event.slug}
+                                    eventName={event.name}
+                                    settings={gallerySettings}
+                                    onChange={setGallery}
+                                    onSave={handleSaveBoothSettings}
+                                    saving={savingBooth}
+                                />
+                            </div>
                         </motion.div>
                     )}
+
                     {activeTab === 'guest' && (
                         <motion.div
                             key="guest"
