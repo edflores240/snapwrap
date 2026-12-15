@@ -1,0 +1,77 @@
+/* Camera screen. Upright: top bar, viewfinder, filters, controls. Sideways: controls move to the right. */
+.screen {
+    flex: 1; min-height: 0; display: grid; width: 100%; height: 100%;
+    grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+    grid-template-areas: 'top' 'stage' 'filters' 'controls';
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.screen button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.screen button:disabled { opacity: .45; cursor: default; }
+.screen button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
+.tools { display: flex; gap: 8px; }
+.round { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: rgb(255 255 255 / .12); color: #fff; }
+.round[aria-pressed='true'] { background: #fff; color: #111; }
+.pill { padding: 8px 14px; border-radius: 99px; background: rgb(255 255 255 / .12); font-size: 13px; font-weight: 700; white-space: nowrap; user-select: none; -webkit-touch-callout: none; }
+.wideOnly { display: contents; }
+
+.stage { grid-area: stage; position: relative; overflow: hidden; container-type: size; display: grid; place-items: center; min-height: 0; background: #000; }
+.frame { position: relative; border-radius: 18px; }
+.live { position: absolute; max-width: none; object-fit: cover; }
+.frame > img, .lens { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.frame > img, .lens { z-index: 1; }
+/* Dims everything outside the window; solid once a photo is taken */
+.shade { position: absolute; inset: 0; border-radius: 18px; box-shadow: 0 0 0 100vmax rgb(6 6 10 / .62), 0 0 0 2px rgb(255 255 255 / .85); pointer-events: none; }
+.shade[data-solid] { box-shadow: 0 0 0 100vmax #000; }
+.zoom { position: absolute; bottom: 10px; left: 50%; translate: -50% 0; z-index: 2; min-width: 48px; height: 34px; padding: 0 10px; border-radius: 99px; background: rgb(0 0 0 / .55); color: #fff; font-size: 13px; font-weight: 700; }
+.count { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font-size: min(48cqh, 56cqw); font-weight: 800; color: #fff; text-shadow: 0 0 40px var(--accent), 0 6px 30px rgb(0 0 0 / .6); animation: pop .7s ease-out; }
+@keyframes pop { from { transform: scale(1.5); opacity: 0; } 40% { opacity: 1; } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .count { animation: none; } }
+.error { border-radius: 18px; position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; background: #15151a; text-align: center; font-size: 14px; }
+.error button { padding: 12px 22px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; }
+
+.filters { grid-area: filters; display: flex; gap: 12px; overflow-x: auto; padding: 10px 14px 6px; scrollbar-width: none; justify-content: safe center; }
+.filters button { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: rgb(255 255 255 / .6); }
+.filters i { display: block; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #ffe3c9 0%, #f4a98a 22%, transparent 23%), linear-gradient(135deg, #ff7eb3 0%, #ffd27a 45%, #5ec8ff 100%); }
+.filters button[aria-pressed='true'] { color: #fff; }
+.filters button[aria-pressed='true'] i { outline: 2px solid #fff; outline-offset: 2px; }
+
+.controls { grid-area: controls; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 6px 20px 14px; min-height: 108px; }
+.mini { justify-self: start; height: 84px; width: calc(84px * var(--ratio)); flex: none; }
+.shutter { grid-column: 2; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; border: 4px solid #fff; padding: 5px; color: #fff; }
+.shutter i { width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .1s; }
+.shutter:active i { transform: scale(.88); }
+.timer { grid-column: 3; justify-self: end; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: rgb(255 255 255 / .12); font-size: 12px; font-weight: 800; }
+.choice { grid-column: 1 / -1; display: flex; gap: 10px; width: 100%; max-width: 520px; justify-self: center; }
+.choice button { flex: 1; height: 60px; border-radius: 99px; font-size: 16px; font-weight: 800; }
+.retake { background: rgb(255 255 255 / .14); color: #fff; }
+.keep { position: relative; overflow: hidden; background: #fff; color: #111; }
+.keep span { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 32%, transparent); }
+.keep b { position: relative; }
+
+@media (max-width: 599px) {
+    .wideOnly { display: none; }
+    .filters { justify-content: flex-start; }
+}
+
+/* Sideways (tablet, laptop, phone on its side) */
+@media (orientation: landscape) and (min-width: 640px) {
+    .screen { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(150px, 24vw, 320px); grid-template-areas: 'top controls' 'stage controls' 'filters controls'; }
+    .controls { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; align-content: stretch; gap: 14px; padding: 14px; background: rgb(255 255 255 / .05); min-height: 0; }
+    .mini { justify-self: center; align-self: center; width: auto; height: min(100%, calc((clamp(150px, 24vw, 320px) - 40px) / var(--ratio))); aspect-ratio: var(--ratio); }
+    .shutter, .timer { grid-column: 1; justify-self: center; }
+    .shutter { width: 92px; height: 92px; }
+    .choice { grid-row: 1 / -1; flex-direction: column; align-self: center; }
+    .choice button { flex: none; width: 100%; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    .top { padding: 4px 8px; }
+    .round { width: 38px; height: 38px; }
+    .filters { padding: 4px 10px; }
+    .filters i { width: 30px; height: 30px; }
+    .controls { gap: 6px; padding: 8px; }
+    .shutter { width: 64px; height: 64px; }
+    .timer { width: 40px; height: 40px; flex-direction: row; font-size: 11px; }
+    .timer svg { display: none; }
+}

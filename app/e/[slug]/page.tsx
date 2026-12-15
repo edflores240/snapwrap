@@ -13,18 +13,17 @@ import { readPrintSetup } from '@/lib/print-sheet';
 import QRCode from 'react-qr-code';
 import { enqueuePhoto, initUploadQueue, newPhotoId, useUploadQueue } from '@/lib/upload-queue';
 import { applyCssFilterByHand, makeThumbnail } from '@/lib/image-utils';
-import { drawTextElement, loadTextFonts, textElementStyle } from '@/lib/template-text';
-import TemplateTextBody from '@/components/templates/TemplateTextBody';
+import { drawTextElement, loadTextFonts } from '@/lib/template-text';
+import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
+import CameraScreen from '@/components/booth/CameraScreen';
 import { useTemplateFonts } from '@/lib/fonts';
-import { backgroundImageCss, drawSticker, drawTemplateBackground, overlayStyle, stickerBoxStyle, stickerImageStyle } from '@/lib/template-render';
+import { drawSticker, drawTemplateBackground } from '@/lib/template-render';
 
-import FisheyeView from '@/components/booth/FisheyeView';
 import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
 import { usePhonePairing, type PhoneCmd, type BoothPhase } from '@/lib/phone-pair';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
-    FlipHorizontal, Video, ZoomIn, ZoomOut,
-    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Aperture
+    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Download, Share2
 } from 'lucide-react';
 
 interface Event {
@@ -37,7 +36,9 @@ interface Event {
     config: any;
 }
 
-type BoothStep = 'welcome' | 'select-template' | 'mirror' | 'capture' | 'review' | 'qr' | 'done';
+type BoothStep = 'welcome' | 'select-template' | 'capture' | 'review' | 'qr' | 'done';
+
+const ZOOM_STEPS = [1, 1.5, 2, 2.5, 3];
 
 interface BoothSettings {
     welcomeMessage: string;
@@ -150,6 +151,23 @@ export default function PublicBoothPage() {
     const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
     const [isMirrored, setIsMirrored] = useState(true);
     const [zoom, setZoom] = useState(1);
+    /** Front or back camera on phones and tablets; null = use the chosen device */
+    const facingRef = useRef<'user' | 'environment' | null>(null);
+    const [cameraError, setCameraError] = useState(false);
+    const [touch, setTouch] = useState(false);
+    /** A guest on their own phone: they keep the photo right there instead of scanning a code */
+    const [handheld, setHandheld] = useState(false);
+    useEffect(() => {
+        const coarse = window.matchMedia('(pointer: coarse)');
+        const small = window.matchMedia('(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)');
+        const update = () => { setTouch(coarse.matches); setHandheld(small.matches); };
+        update();
+        small.addEventListener('change', update);
+        return () => small.removeEventListener('change', update);
+    }, []);
+    /** The guest's countdown choice; null = the event's setting */
+    const [timerChoice, setTimerChoice] = useState<number | null>(null);
+    const timer = timerChoice ?? (boothSettings.countdownSeconds || 3);
 
     // Movable Photos State (for Review step)
     const [photoTransforms, setPhotoTransforms] = useState<any[]>([]);
@@ -200,6 +218,9 @@ export default function PublicBoothPage() {
                 const savedId = localStorage.getItem('cameraInfo.deviceId');
                 if (savedId && videoDevices.find(d => d.deviceId === savedId)) {
                     setSelectedDeviceId(savedId);
+                } else if (window.matchMedia('(pointer: coarse)').matches) {
+                    // The first listed camera on a phone is often the back one: ask for the selfie camera instead
+                    facingRef.current = 'user';
                 } else if (videoDevices.length > 0) {
                     setSelectedDeviceId(videoDevices[0].deviceId);
                 }
@@ -210,10 +231,20 @@ export default function PublicBoothPage() {
         getDevices();
     }, []);
 
-    const handleDeviceChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const newId = e.target.value;
-        setSelectedDeviceId(newId);
-        localStorage.setItem('cameraInfo.deviceId', newId);
+    const switchCamera = () => {
+        if (touch) {
+            const now = streamRef.current?.getVideoTracks()[0]?.getSettings().facingMode ?? facingRef.current ?? 'user';
+            facingRef.current = now === 'environment' ? 'user' : 'environment';
+            // The back camera shows the world, not a mirror
+            setIsMirrored(facingRef.current === 'user');
+            void startCamera();
+            return;
+        }
+        const at = devices.findIndex(d => d.deviceId === selectedDeviceId);
+        const next = devices[(at + 1) % devices.length]?.deviceId;
+        if (!next) return;
+        setSelectedDeviceId(next);
+        localStorage.setItem('cameraInfo.deviceId', next);
     };
 
     useEffect(() => {
@@ -265,6 +296,7 @@ export default function PublicBoothPage() {
 
     const startCamera = async () => {
         stopCamera(); // Ensure previous stream stops
+        setCameraError(false);
         const gen = ++cameraGenRef.current;
         // A paired phone is the camera until it disconnects
         if (remoteRef.current) {
@@ -279,8 +311,8 @@ export default function PublicBoothPage() {
                 video: {
                     width: { ideal: 1280 },
                     height: { ideal: 720 },
-                    deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined,
-                    facingMode: selectedDeviceId ? undefined : 'user'
+                    deviceId: !facingRef.current && selectedDeviceId ? { exact: selectedDeviceId } : undefined,
+                    facingMode: facingRef.current ?? (selectedDeviceId ? undefined : 'user')
                 },
                 audio: false,
             };
@@ -300,20 +332,20 @@ export default function PublicBoothPage() {
         } catch (err) {
             if (gen !== cameraGenRef.current) return;
             console.error('Camera error:', err);
-            alert('Could not access camera. Please allow camera permissions.');
+            setCameraError(true);
         }
     };
 
     // Restart camera when device changes
     useEffect(() => {
-        if ((step === 'mirror' || step === 'capture') && selectedDeviceId) {
+        if (step === 'capture' && selectedDeviceId) {
             startCamera();
         }
     }, [selectedDeviceId]);
 
     // Re-attach stream when step changes (because video element remounts)
     useEffect(() => {
-        if ((step === 'mirror' || step === 'capture') && streamRef.current) {
+        if (step === 'capture' && streamRef.current) {
             if (videoRef.current) videoRef.current.srcObject = streamRef.current;
         }
     }, [step]);
@@ -333,7 +365,7 @@ export default function PublicBoothPage() {
     const adoptRemoteStream = (remote: MediaStream | null) => {
         if (!remote) {
             remoteRef.current = null;
-            if (step === 'mirror' || step === 'capture') startCamera();
+            if (step === 'capture') startCamera();
             return;
         }
         cameraGenRef.current++;
@@ -437,13 +469,18 @@ export default function PublicBoothPage() {
         })));
         setCurrentSlotIndex(shotGroups(tpl.slots)[0]?.[0] ?? 0);
         setCaptureSubState('live');
-        setStep('mirror');
+        setStep('capture');
         await startCamera();
     };
 
-    const handleMirrorReady = () => {
-        setStep('capture');
-        setCaptureSubState('live');
+    const startBooth = () => {
+        if (templates.length === 1) void handleSelectTemplate(templates[0]);
+        else setStep('select-template');
+    };
+
+    const leaveCamera = () => {
+        stopCamera();
+        setStep(templates.length === 1 ? 'welcome' : 'select-template');
     };
 
     // ── One-by-One Capture ─────────────────────────────────────────────
@@ -459,7 +496,7 @@ export default function PublicBoothPage() {
         if (captureSubState !== 'live') return;
         setCaptureSubState('countdown');
 
-        const cdSeconds = seconds ?? (boothSettings.countdownSeconds || 3);
+        const cdSeconds = seconds ?? timer;
         setCountdown(cdSeconds);
 
         let remaining = cdSeconds - 1;
@@ -490,7 +527,7 @@ export default function PublicBoothPage() {
         };
 
         countdownRef.current = setTimeout(tick, 1000);
-    }, [captureSubState, boothSettings.countdownSeconds, takePhoto, currentSlotIndex, selectedTemplate]);
+    }, [captureSubState, timer, takePhoto, currentSlotIndex, selectedTemplate]);
 
     /** The Snap button. In burst mode the first tap also starts the run through every remaining shot. */
     const burstRef = useRef(false);
@@ -587,13 +624,11 @@ export default function PublicBoothPage() {
     // ── Paired phone as remote: it sees what the booth is doing and can press the buttons ──
     // The booth stays in charge: a command only counts in the phase it belongs to, so double taps do nothing.
     phoneCmdRef.current = (c) => {
-        if (c === 'start' && step === 'mirror') handleMirrorReady();
-        else if (c === 'shutter' && step === 'capture' && captureSubState === 'live' && remoteReady) handleSnapSlot();
+        if (c === 'shutter' && step === 'capture' && captureSubState === 'live' && remoteReady) handleSnapSlot();
         else if (c === 'retake' && step === 'capture' && captureSubState === 'preview') handleRetakeSlot();
         else if (c === 'keep' && step === 'capture' && captureSubState === 'preview') handleKeepSlot();
     };
-    const phonePhase: BoothPhase = step === 'mirror' ? 'ready'
-        : step === 'capture' ? captureSubState
+    const phonePhase: BoothPhase = step === 'capture' ? captureSubState
         : (step === 'review' || step === 'qr' || step === 'done') ? 'done'
         : 'pick-template';
     const phoneGroups = selectedTemplate ? shotGroups(selectedTemplate.slots) : [];
@@ -652,6 +687,85 @@ export default function PublicBoothPage() {
         setGeneratingPrint(false);
     };
 
+    /** Redo one shot from the keep screen */
+    const retakeShot = (index: number) => {
+        const group = groupOfSlot(shotGroups(selectedTemplate?.slots), index);
+        setCapturedPhotos(prev => prev.map((ph, i) => group.includes(i) ? '' : ph));
+        setCurrentSlotIndex(group[0]);
+        setDownloadUrl(null);
+        setStep('capture');
+        setCaptureSubState('live');
+        // The camera was switched off for the review
+        void startCamera();
+    };
+
+    /** Which slot the guest tapped on the keep screen, to confirm before retaking */
+    const [retakeAsk, setRetakeAsk] = useState<number | null>(null);
+    const pressRef = useRef({ x: 0, y: 0 });
+
+    // On a phone the picture file is made ahead of time: the share sheet only opens straight from a tap
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    useEffect(() => {
+        if (step !== 'review' || !handheld) return;
+        let live = true;
+        const t = setTimeout(async () => {
+            const url = await generateComposite({ scale: 3, quality: 0.9 });
+            if (!url || !live) return;
+            const blob = await (await fetch(url)).blob();
+            if (live) setPhotoFile(new File([blob], `${event?.slug || 'snapwrap'}.jpg`, { type: 'image/jpeg' }));
+        }, 250);
+        return () => { live = false; clearTimeout(t); setPhotoFile(null); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [step, handheld, capturedPhotos, photoTransforms]);
+
+    /** Sends the copy to the event gallery once, however many times the guest saves or shares */
+    const copyRef = useRef<Promise<string | null> | null>(null);
+    useEffect(() => { copyRef.current = null; }, [capturedPhotos, photoTransforms]);
+    const ensureCopy = () => {
+        copyRef.current ??= queueDigitalCopy({ fallbackDownload: false }).then(url => {
+            if (url) setDownloadUrl(url); else copyRef.current = null;
+            return url;
+        });
+        return copyRef.current;
+    };
+
+    const [saved, setSaved] = useState(false);
+    const saveToPhone = async () => {
+        if (!photoFile) return;
+        void ensureCopy();
+        if (navigator.canShare?.({ files: [photoFile] })) {
+            try {
+                await navigator.share({ files: [photoFile] });
+                setSaved(true);
+                return;
+            } catch (err) {
+                if ((err as Error).name === 'AbortError') return;
+            }
+        }
+        const href = URL.createObjectURL(photoFile);
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = photoFile.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(href), 10_000);
+        setSaved(true);
+    };
+
+    const shareLink = async () => {
+        const url = downloadUrl ?? await ensureCopy();
+        if (!url) return;
+        try {
+            if (navigator.share) await navigator.share({ url, title: event?.name });
+            else { await navigator.clipboard.writeText(url); alert('Link copied.'); }
+        } catch { /* the guest closed the share sheet */ }
+    };
+
+    const newPhoto = () => {
+        resetSession();
+        if (templates.length === 1) void handleSelectTemplate(templates[0]);
+        else setStep(templates.length > 0 ? 'select-template' : 'welcome');
+    };
+
     // ── Session lifecycle ─────────────────────────────────────────────
 
     /** Copies this guest has printed; the event can cap it */
@@ -677,6 +791,9 @@ export default function PublicBoothPage() {
         setPrintCompositeUrl(null);
         setContextMenu(null);
         setPrintsUsed(0);
+        setRetakeAsk(null);
+        setSaved(false);
+        setTimerChoice(null);
         setStep('welcome');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -684,20 +801,21 @@ export default function PublicBoothPage() {
     // Idle reset: a guest who walks away doesn't leave their photos (or a half-finished session) on screen
     const idleSeconds = boothSettings.idleResetSeconds ?? 60;
     useEffect(() => {
-        // Never mid-countdown, and the welcome screen is already the idle state
-        if (!idleSeconds || step === 'welcome' || captureSubState === 'countdown' || generatingPrint) return;
+        // Never mid-countdown, never on a guest's own phone, and the welcome screen is already the idle state
+        if (handheld || !idleSeconds || step === 'welcome' || captureSubState === 'countdown' || generatingPrint) return;
         let timer = setTimeout(resetSession, idleSeconds * 1000);
         const bump = () => { clearTimeout(timer); timer = setTimeout(resetSession, idleSeconds * 1000); };
         const events = ['pointerdown', 'keydown', 'touchstart'] as const;
         events.forEach(ev => window.addEventListener(ev, bump, { passive: true }));
         return () => { clearTimeout(timer); events.forEach(ev => window.removeEventListener(ev, bump)); };
-    }, [idleSeconds, step, captureSubState, generatingPrint, resetSession]);
+    }, [handheld, idleSeconds, step, captureSubState, generatingPrint, resetSession]);
 
     // Skip review / print automatically: carry on by themselves once every photo is taken
     const autoAdvancedRef = useRef(false);
     useEffect(() => {
         if (step !== 'review') { autoAdvancedRef.current = false; return; }
-        if (autoAdvancedRef.current || !(boothSettings.skipReview || boothSettings.autoPrint)) return;
+        // On a guest's own phone the keep screen is the destination, so only automatic printing moves on
+        if (autoAdvancedRef.current || !((boothSettings.skipReview && !handheld) || boothSettings.autoPrint)) return;
         autoAdvancedRef.current = true;
         // Let the review screen mount first so the composite renders from the final photos
         const t = setTimeout(() => {
@@ -1017,19 +1135,20 @@ const handleFallbackDownload = (dataUrl: string) => {
             photoX: transform.x,
             photoY: transform.y
         });
-        
-        // Bring to front on click
-        const maxZ = Math.max(...photoTransforms.map(p => p.zIndex || 0), 10);
-        updatePhotoTransform(index, { zIndex: maxZ + 1 });
     };
 
     const handleWorkspaceMouseMove = (e: React.MouseEvent) => {
         if (!isDragging || dragTarget === null) return;
         
-        const deltaX = ((e.clientX - dragStart.x) / window.innerWidth) * 100;
-        const deltaY = ((e.clientY - dragStart.y) / window.innerHeight) * 100;
+        // Positions are percentages of the picture, so measure the drag against the picture
+        const box = e.currentTarget.getBoundingClientRect();
+        const deltaX = ((e.clientX - dragStart.x) / box.width) * 100;
+        const deltaY = ((e.clientY - dragStart.y) / box.height) * 100;
         
+        // A dragged photo comes to the front. Not on a plain click: moving the node would swallow the click
+        if (Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) < 6) return;
         updatePhotoTransform(dragTarget, {
+            zIndex: Math.max(10, ...photoTransforms.filter((_, i) => i !== dragTarget).map(p => p.zIndex || 0)) + 1,
             x: dragStart.photoX + deltaX,
             y: dragStart.photoY + deltaY
         });
@@ -1077,7 +1196,7 @@ const handleFallbackDownload = (dataUrl: string) => {
     // ── Render ────────────────────────────────────────────────────────
 
     return (
-        <div className="h-screen bg-gray-950 text-white relative overflow-hidden">
+        <div className="h-dvh bg-gray-950 text-white relative overflow-hidden">
             {/* Subtle gradient bg */}
             <div className="fixed inset-0 pointer-events-none" style={{ background: themeBgSubtle }} />
 
@@ -1114,830 +1233,191 @@ const handleFallbackDownload = (dataUrl: string) => {
             <div className="relative z-10 h-full flex flex-col overflow-y-auto">
                 {/* ── STEP: Welcome ─────────────────────────────────────── */}
                 {step === 'welcome' && (
-                    <div className="flex-1 flex items-center justify-center px-6 animate-slideUp">
-                        <div className="text-center max-w-2xl">
-                            <div className="mb-8 flex justify-center">
-                                <div className="w-16 h-1 w-24 bg-white/10 rounded-full" />
-                            </div>
-                            <h1
-                                className="text-5xl md:text-6xl font-bold mb-4 bg-clip-text text-transparent"
-                                style={{ backgroundImage: themeGradient }}
-                            >
-                                {event.name}
-                            </h1>
-                            {boothSettings.welcomeMessage && (
-                                <p className="text-2xl text-gray-300 mb-4 font-medium">
-                                    {boothSettings.welcomeMessage}
-                                </p>
-                            )}
-                            <p className="text-xl text-gray-400 mb-2">
-                                {new Date(event.date).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                    <div className="flex-1 flex flex-col items-center px-6 animate-slideUp">
+                        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl py-8 short:py-2">
+                            <p className="text-xs font-semibold text-white/50 uppercase tracking-[0.25em] mb-4 short:mb-1">
+                                {new Date(event.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                             </p>
-                            {event.description && (
-                                <p className="text-gray-500 mb-8 max-w-md mx-auto">{event.description}</p>
-                            )}
-
+                            <h1 className="text-4xl sm:text-6xl short:text-3xl font-bold leading-tight text-balance mb-4 short:mb-1">{event.name}</h1>
+                            {boothSettings.welcomeMessage && <p className="text-lg sm:text-2xl text-white/80 mb-2">{boothSettings.welcomeMessage}</p>}
+                            {event.description && <p className="text-white/50 max-w-md short:hidden">{event.description}</p>}
+                        </div>
+                        <div className="w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1">
                             <button
-                                onClick={() => setStep(templates.length > 0 ? 'select-template' : 'capture')}
-                                className="px-12 py-5 text-xl font-bold rounded-2xl text-white shadow-xl transition-all hover:scale-105 active:scale-95"
+                                onClick={startBooth}
+                                className="w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform"
                                 style={{ background: themeGradient, boxShadow: themeShadow }}
                             >
-                                Start Photo Booth →
+                                Take photos
                             </button>
-
-                            <div className="mt-20 grid grid-cols-3 gap-12 text-center max-w-xl mx-auto">
-                                <div className="space-y-3">
-                                    <p className="text-[10px] font-black text-white uppercase tracking-[0.3em]">01. Protocol</p>
-                                    <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Select Layout</p>
-                                </div>
-                                <div className="space-y-3">
-                                    <p className="text-[10px] font-black text-white uppercase tracking-[0.3em]">02. Execute</p>
-                                    <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Capture Phase</p>
-                                </div>
-                                <div className="space-y-3">
-                                    <p className="text-[10px] font-black text-white uppercase tracking-[0.3em]">03. Distribute</p>
-                                    <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Digital Transfer</p>
-                                </div>
-                            </div>
+                            {handheld && <a href={`/e/${event.slug}/gallery`} className="text-sm text-white/60 underline underline-offset-4 py-2">See the event gallery</a>}
                         </div>
                     </div>
                 )}
 
                 {/* ── STEP: Select Template ─────────────────────────────── */}
                 {step === 'select-template' && (
-                    <div className="flex-1 flex flex-col px-6 py-12 animate-slideUp">
-                        <div className="text-center mb-10">
-                            <h2 className="text-3xl font-bold mb-2">Choose Your Layout</h2>
-                            <p className="text-gray-400">Pick a template for your photos</p>
+                    <div className="flex-1 flex flex-col px-4 sm:px-6 py-6 sm:py-10 animate-slideUp">
+                        <div className="flex items-center gap-3 w-full max-w-5xl mx-auto mb-6">
+                            <button onClick={() => setStep('welcome')} aria-label="Back" className="w-11 h-11 rounded-full bg-white/10 text-xl">‹</button>
+                            <h2 className="text-2xl sm:text-3xl font-bold">Pick a style</h2>
                         </div>
-
-                        <div className="flex-1 flex items-center justify-center">
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 max-w-5xl">
-                                {templates.map((tpl) => (
-                                    <button
-                                        key={tpl.id}
-                                        onClick={() => handleSelectTemplate(tpl)}
-                                        className="group p-4 rounded-2xl border-2 border-white/10 bg-white/5 hover:bg-white/10 transition-all hover:scale-105 active:scale-95"
-                                        style={{ '--hover-border': `${tc}80` } as any}
-                                        onMouseEnter={(e) => (e.currentTarget.style.borderColor = `${tc}80`)}
-                                        onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)')}
-                                    >
-                                        <div className="flex justify-center mb-3">
-                                            <TemplatePreview template={tpl} width={140} />
-                                        </div>
-                                        <p className="font-semibold text-sm text-white">{tpl.name}</p>
-                                        <p className="text-xs text-gray-500">
-                                            {tpl.slots.length} photo{tpl.slots.length !== 1 ? 's' : ''}
-                                        </p>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="text-center mt-8">
-                            <button onClick={() => setStep('welcome')} className="text-gray-500 hover:text-white transition-colors text-sm">
-                                ← Back
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {/* ── STEP: Mirror (Preparation) ────────────────────────── */}
-                {step === 'mirror' && (
-                    <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:px-3 short:py-2 animate-slideUp">
-                        <div className="w-full max-w-2xl text-center mb-8 short:hidden">
-                            <h2 className="text-4xl font-black text-white uppercase tracking-tight mb-3">Calibration Phase</h2>
-                            <p className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.3em]">Adjust your position and verify optical feed</p>
-                        </div>
-
-                        <div className="relative w-full max-w-2xl aspect-video short:w-auto short:h-[62dvh] short:max-w-full rounded-2xl overflow-hidden bg-black border-2 border-white/10 shadow-2xl">
-                            <video
-                                ref={videoRef}
-                                autoPlay
-                                playsInline
-                                muted
-                                className="w-full h-full object-cover"
-                                style={{ transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})` }}
-                            />
-
-                            {/* Camera Switcher */}
-                            {devices.length > 0 && (
-                                <div className="absolute top-4 right-4 z-20">
-                                    <select
-                                        className="bg-black/50 backdrop-blur-md border border-white/20 rounded-full px-4 py-2 text-sm text-white focus:outline-none hover:bg-black/70 cursor-pointer appearance-none text-center"
-                                        value={selectedDeviceId}
-                                        onChange={handleDeviceChange}
-                                        title="Switch Camera"
-                                    >
-                                        {devices.map((d, i) => (
-                                            <option key={d.deviceId} value={d.deviceId} className="bg-gray-900">
-                                                {d.label || `Camera ${i + 1}`}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
-
-                            {/* Mirror Toggle Button */}
-                            <div className="absolute top-4 left-4 z-20 flex gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 w-full max-w-5xl mx-auto">
+                            {templates.map((tpl) => (
                                 <button
-                                    onClick={() => setIsMirrored(!isMirrored)}
-                                    className="bg-black/50 backdrop-blur-md border border-white/20 rounded-full p-3 text-white hover:bg-black/70 transition-all flex items-center justify-center group"
-                                    title={isMirrored ? "Disable Mirror" : "Enable Mirror"}
+                                    key={tpl.id}
+                                    onClick={() => handleSelectTemplate(tpl)}
+                                    className="flex flex-col items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 hover:border-white/40 active:scale-95 transition"
                                 >
-                                    {isMirrored ? (
-                                        <FlipHorizontal size={18} className="group-hover:scale-110 transition-transform" />
-                                    ) : (
-                                        <Video size={18} className="group-hover:scale-110 transition-transform" />
-                                    )}
+                                    <span className="flex h-48 items-center justify-center">
+                                        <TemplatePreview template={tpl} width={Math.round(Math.min(128, 190 * tpl.width / tpl.height))} showLabels={false} />
+                                    </span>
+                                    <span className="text-center">
+                                        <span className="block font-semibold text-sm">{tpl.name}</span>
+                                        <span className="block text-xs text-white/50">{shotGroups(tpl.slots).length} photo{shotGroups(tpl.slots).length !== 1 ? 's' : ''}</span>
+                                    </span>
                                 </button>
-                                <PhoneCameraPanel pairing={phonePairing} />
-                            </div>
-                        </div>
-
-                        <div className="mt-8 short:mt-2 flex gap-4">
-                            <button
-                                onClick={() => { setStep('select-template'); stopCamera(); }}
-                                className="px-6 py-3 rounded-xl border border-white/20 text-gray-400 hover:text-white hover:bg-white/10 transition-all text-sm"
-                            >
-                                ← Back
-                            </button>
-
-                            <button
-                                onClick={handleMirrorReady}
-                                className="px-16 py-6 rounded-full text-white font-black text-sm uppercase tracking-[0.4em] shadow-2xl transition-all hover:scale-105 active:scale-95 flex items-center gap-4"
-                                style={{ background: themeGradient, boxShadow: themeShadow }}
-                            >
-                                Initiate Sequence
-                            </button>
+                            ))}
                         </div>
                     </div>
                 )}
 
                 {/* ── STEP: Capture (One-by-One) ────────────────────────── */}
-                {step === 'capture' && selectedTemplate && (() => {
-                    const W = selectedTemplate.width;
-                    const H = selectedTemplate.height;
-
-                    return (
-                        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 short:grid short:grid-cols-[auto_minmax(12rem,1fr)] short:auto-rows-min short:content-start short:justify-center short:gap-x-3 short:gap-y-2 short:p-2 short:h-dvh short:overflow-y-auto short:[&>*]:col-start-2">
-                            {/* Header + progress bar */}
-                            <div className="w-full max-w-2xl mb-4 short:hidden">
-                                <div className="flex items-center justify-between mb-2">
-                                    <h2 className="text-[11px] font-black text-white uppercase tracking-[0.3em]">
-                                        Sequence <span style={{ color: tc }}>{shotGroups(selectedTemplate.slots).findIndex(g => g.includes(currentSlotIndex)) + 1}</span> / {shotGroups(selectedTemplate.slots).length}
-                                    </h2>
-                                    <span className="text-[9px] font-black text-neutral-500 uppercase tracking-widest">
-                                        {captureSubState === 'countdown' ? 'Arming System...' : captureSubState === 'preview' ? 'Verify Capture' : 'Ready for Input'}
-                                    </span>
-                                </div>
-                                <div className="flex gap-2">
-                                    {shotGroups(selectedTemplate.slots).map((g, n) => { const i = g[0]; return (
-                                        <div
-                                            key={n}
-                                            className="h-2 flex-1 rounded-full transition-all duration-500"
-                                            style={{
-                                                background: capturedPhotos[i]
-                                                    ? themeGradient
-                                                    : i === currentSlotIndex
-                                                        ? `${tc}50`
-                                                        : 'rgba(255,255,255,0.1)',
-                                            }}
-                                        />
-                                    ); })}
-                                </div>
-                            </div>
-
-                            {/* Camera / Template viewport — capped at 70vh so action bar is always visible */}
-                            <div
-                                className="relative overflow-hidden bg-black shadow-2xl mx-auto [--cap-h:min(70vh,800px)] short:[--cap-h:calc(100dvh-16px)] short:col-start-1! short:row-start-1 short:row-span-[20] short:self-start short:w-[calc(var(--cap-h)*var(--cap-r))]! short:max-w-[56vw]"
-                                style={{
-                                    borderColor: captureSubState === 'preview' ? tc : (selectedTemplate.borderColor || 'rgba(255,255,255,0.1)'),
-                                    boxShadow: captureSubState === 'preview' ? `0 0 40px ${tc}40` : undefined,
-                                    aspectRatio: `${W} / ${H}`,
-                                    // Width is the limit, height follows from the ratio: clamping one without the other would stretch the template
-                                    ['--cap-r' as string]: W / H,
-                                    width: 'min(100%, calc(var(--cap-h) * var(--cap-r)))',
-                                    height: 'auto',
-                                    borderRadius: `${selectedTemplate.borderRadius}px`,
-                                    borderWidth: `${selectedTemplate.borderWidth || 0}px`,
-                                    borderStyle: 'solid',
-                                    containerType: 'inline-size',
-                                }}
-                            >
-                                {/* Background */}
-                                <div
-                                    className="absolute inset-0 w-full h-full"
-                                    style={{
-                                        background: selectedTemplate.background,
-                                        backgroundImage: selectedTemplate.backgroundImage ? `url(${selectedTemplate.backgroundImage})` : undefined,
-                                        ...backgroundImageCss(selectedTemplate, selectedTemplate.width, selectedTemplate.height),
-                                    }}
-                                />
-                                {overlayStyle(selectedTemplate) && <div style={overlayStyle(selectedTemplate)!} />}
-
-                                {/* Unified sorted render: slots, stickers, text, shapes in z-order */}
-                                {[
-                                    ...selectedTemplate.slots.map((slot: any, i: number) => ({ type: 'slot' as const, zIndex: slot.zIndex ?? 0, data: slot, slotIndex: i })),
-                                    ...(selectedTemplate.stickers || []).map((stk: any) => ({ type: 'sticker' as const, zIndex: stk.zIndex ?? 0, data: stk })),
-                                    ...selectedTemplate.textElements.map((el: any) => ({ type: 'text' as const, zIndex: el.zIndex ?? 0, data: el })),
-                                    ...(selectedTemplate.shapes || []).map((shp: any) => ({ type: 'shape' as const, zIndex: shp.zIndex ?? 0, data: shp })),
-                                ].sort((a, b) => a.zIndex - b.zIndex).map((item) => {
-                                    if (item.type === 'slot') {
-                                        const slot = item.data;
-                                        const i = item.slotIndex!;
-                                        const isCurrent = groupOfSlot(shotGroups(selectedTemplate.slots), currentSlotIndex).includes(i);
-                                        const showCamera = isCurrent && (captureSubState === 'live' || captureSubState === 'countdown') && !capturedPhotos[i];
-                                        return (
-                                            <div
-                                                key={slot.id}
-                                                className="absolute overflow-hidden bg-black/10 transition-all duration-300"
-                                                style={{
-                                                    left: `${slot.x}%`,
-                                                    top: `${slot.y}%`,
-                                                    width: `${slot.width}%`,
-                                                    height: `${slot.height}%`,
-                                                    transform: `rotate(${slot.rotation || 0}deg)`,
-                                                    zIndex: item.zIndex,
-                                                    // Same corners and border as the saved photo, scaled with the preview (template pixels -> container width)
-                                                    borderRadius: slot.clipShape === 'circle' ? '50%' : `calc(${slot.borderRadius ?? selectedTemplate.borderRadius ?? 0} / ${W} * 100cqw)`,
-                                                    border: selectedTemplate.borderWidth > 0 ? `calc(${selectedTemplate.borderWidth} / ${W} * 100cqw) solid ${selectedTemplate.borderColor}` : 'none',
-                                                    outline: isCurrent && captureSubState === 'preview'
-                                                        ? `3px solid ${tc}`
-                                                        : isCurrent ? `2px solid ${tc}80` : 'none',
-                                                    outlineOffset: '2px',
-                                                }}
-                                            >
-                                                {capturedPhotos[i] && (
-                                                    <img src={capturedPhotos[i]} alt={`Photo ${i + 1}`} className="absolute inset-0 w-full h-full object-cover" />
-                                                )}
-                                                {showCamera && (
-                                                    <div className="absolute inset-0 w-full h-full">
-                                                        <video
-                                                            ref={setVideoRef}
-                                                            data-booth-cam=""
-                                                            autoPlay playsInline muted
-                                                            className="absolute inset-0 w-full h-full object-cover"
-                                                            style={{
-                                                                transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
-                                                                filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
-                                                                visibility: fisheyeEnabled && fisheyeLive ? 'hidden' : 'visible',
-                                                            }}
-                                                        />
-                                                        {fisheyeEnabled && (
-                                                            <FisheyeView
-                                                                stream={liveStream}
-                                                                aspect={slotAspect(selectedTemplate, i)}
-                                                                zoom={zoom}
-                                                                mirrored={isMirrored}
-                                                                onStatus={st => setFisheyeLive(st === 'ok')}
-                                                                filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
-                                                                className="absolute inset-0 w-full h-full object-cover"
-                                                            />
-                                                        )}
-                                                    </div>
-                                                )}
-                                                {!capturedPhotos[i] && !showCamera && (
-                                                    <div className="absolute inset-0 flex items-center justify-center bg-gray-900/60">
-                                                        <span className="text-gray-600 text-[10px] font-black uppercase tracking-widest">P{i + 1}</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type === 'sticker') {
-                                        const stk = item.data;
-                                        return (
-                                            <div key={stk.id} style={stickerBoxStyle(stk, n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`, item.zIndex)}>
-                                                <img src={stk.src} alt="" style={stickerImageStyle(stk)} draggable={false} />
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type === 'shape') {
-                                        const shp = item.data;
-                                        const isCircle = shp.shapeType === 'circle';
-                                        const isLine = shp.shapeType === 'line';
-                                        const svgEl = shp.shapeType === 'triangle'
-                                            ? <svg viewBox="0 0 100 87" preserveAspectRatio="none" width="100%" height="100%" style={{display:'block'}}><polygon points="50,0 100,87 0,87" fill={shp.fillColor} stroke={shp.strokeColor} strokeWidth={shp.strokeWidth||0}/></svg>
-                                            : shp.shapeType === 'star'
-                                            ? <svg viewBox="0 0 100 95" preserveAspectRatio="none" width="100%" height="100%" style={{display:'block'}}><polygon points="50,0 61,35 98,35 68,57 79,91 50,70 21,91 32,57 2,35 39,35" fill={shp.fillColor} stroke={shp.strokeColor} strokeWidth={shp.strokeWidth||0}/></svg>
-                                            : null;
-                                        return (
-                                            <div key={shp.id} style={{
-                                                position: 'absolute',
-                                                left: `${shp.x}%`,
-                                                top: `${shp.y}%`,
-                                                width: `${shp.width}%`,
-                                                height: isLine ? 'auto' : `${shp.height}%`,
-                                                transform: `rotate(${shp.rotation||0}deg)`,
-                                                zIndex: item.zIndex,
-                                                opacity: shp.opacity ?? 1,
-                                                pointerEvents: 'none',
-                                                ...(svgEl === null && !isLine ? {
-                                                    background: shp.fillColor,
-                                                    borderRadius: isCircle ? '50%' : shp.borderRadius,
-                                                    border: shp.strokeWidth ? `${shp.strokeWidth}px solid ${shp.strokeColor}` : 'none',
-                                                } : {}),
-                                            }}>
-                                                {svgEl}
-                                                {isLine && <div style={{width:'100%', height: Math.max(2, shp.strokeWidth||2), background: shp.strokeColor||shp.fillColor, borderRadius:9999}}/>}
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type !== 'text') return null;
-                                    const el = item.data;
-                                    return (
-                                        <div
-                                            key={el.id}
-                                            style={{
-                                                ...textElementStyle(el, n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`, item.zIndex),
-                                                pointerEvents: 'none',
-                                            }}
-                                        >
-                                            <TemplateTextBody el={el} len={n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`} />
-                                        </div>
-                                    );
-                                })}
-
-                            {/* Countdown is rendered as a fixed fullscreen overlay — see below */}
-
-
-
-                            {/* ── Fullscreen Countdown Overlay (The "Ultimate Zoom") ── */}
-                            {countdown !== null && (
-                                <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center animate-fadeIn">
-                                    {/* Blurred Background Feed */}
-                                    <video
-                                        ref={(el) => {
-                                            if (el && streamRef.current) {
-                                                el.srcObject = streamRef.current;
-                                            }
-                                        }}
-                                        autoPlay playsInline muted
-                                        className="absolute inset-0 w-full h-full object-cover opacity-40 blur-xl"
-                                        style={{ transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})` }}
-                                    />
-                                    
-                                    {/* Main Focus Frame */}
-                                    <div className="relative z-10 border-8 border-white/20 rounded-[40px] overflow-hidden shadow-[0_0_100px_rgba(0,0,0,0.8)]"
-                                        style={{ 
-                                            aspectRatio: slotAspect(selectedTemplate, currentSlotIndex),
-                                            width: `min(85vw, calc(min(70vh, 800px) * ${slotAspect(selectedTemplate, currentSlotIndex)}))`,
-                                            height: 'auto',
-                                            flexShrink: 0, // a flex column must not squash the frame's height
-                                        }}>
-                                        <video
-                                            ref={(el) => {
-                                                if (el && streamRef.current) {
-                                                    el.srcObject = streamRef.current;
-                                                }
-                                            }}
-                                            autoPlay playsInline muted
-                                            className="w-full h-full object-cover"
-                                            style={{
-                                                display: fisheyeEnabled && fisheyeLive ? 'none' : undefined,
-                                                transform: `${isMirrored ? 'scaleX(-1)' : ''} scale(${zoom})`,
-                                                filter: FILTERS.find(f => f.id === selectedFilter)?.css || 'none',
-                                            }}
-                                        />
-                                        {fisheyeEnabled && (
-                                            <FisheyeView
-                                                stream={liveStream}
-                                                aspect={slotAspect(selectedTemplate, currentSlotIndex)}
-                                                zoom={zoom}
-                                                mirrored={isMirrored}
-                                                onStatus={st => setFisheyeLive(st === 'ok')}
-                                                filter={FILTERS.find(f => f.id === selectedFilter)?.css || 'none'}
-                                                className="w-full h-full object-cover"
-                                            />
-                                        )}
-                                        {/* Vignette & Corner Accents */}
-                                        <div className="absolute inset-0 shadow-[inset_0_0_150px_rgba(0,0,0,0.6)]" />
-                                        <div className="absolute top-8 left-8 w-12 h-12 border-t-4 border-l-4 border-white/40 rounded-tl-2xl" />
-                                        <div className="absolute top-8 right-8 w-12 h-12 border-t-4 border-r-4 border-white/40 rounded-tr-2xl" />
-                                        <div className="absolute bottom-8 left-8 w-12 h-12 border-b-4 border-l-4 border-white/40 rounded-bl-2xl" />
-                                        <div className="absolute bottom-8 right-8 w-12 h-12 border-b-4 border-r-4 border-white/40 rounded-br-2xl" />
-                                    </div>
-
-                                    {/* Massive Countdown Number */}
-                                    <div className="relative z-20 -mt-20">
-                                        <span
-                                            className="font-black text-white animate-countPulse block"
-                                            key={countdown}
-                                            style={{ 
-                                                fontSize: 'clamp(10rem, 25vw, 22rem)', 
-                                                textShadow: `0 0 80px ${tc}, 0 0 160px ${tc}80, 0 20px 40px rgba(0,0,0,0.5)` 
-                                            }}
-                                        >
-                                            {countdown}
-                                        </span>
-                                    </div>
-                                    
-                                    {/* Action Hint */}
-                                    <div className="absolute bottom-12 flex flex-col items-center gap-4 animate-bounce">
-                                        <div className="px-8 py-3 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white font-bold tracking-[0.2em] uppercase text-lg">
-                                            Smile!
-                                        </div>
-                                    </div>
-
-                                    {/* Flash Effect on Last Second (optional visual polish) */}
-                                    {countdown === 1 && <div className="absolute inset-0 z-[110] bg-white animate-flash opacity-0 pointer-events-none" />}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* ── Action Bar ──────────────────────────────────────────── */}
-                        <div className="mt-4 w-full max-w-3xl flex flex-col items-center gap-3 short:mt-0 short:max-h-[calc(100dvh-16px)] short:overflow-y-auto">
-
-                            {/* Live: ← Template | Snap button | gesture hint | camera switcher */}
-                            {captureSubState === 'live' && (
-                                <div className="w-full flex flex-wrap items-center gap-3">
-                                    <button
-                                        onClick={() => { setStep('select-template'); stopCamera(); }}
-                                        className="px-4 py-2.5 rounded-xl border border-white/15 text-gray-500 hover:text-white hover:bg-white/10 transition-all text-sm shrink-0"
-                                    >← Template</button>
-
-                                    {/* Snap button — always visible */}
-                                    <button
-                                        id="snap-button"
-                                        onClick={handleSnapSlot}
-                                        className="relative flex-1 short:min-w-[9rem] flex items-center justify-center gap-2.5 py-3 rounded-2xl font-semibold text-white transition-all hover:scale-[1.02] active:scale-95 overflow-hidden"
-                                        style={{ background: themeGradient, boxShadow: themeShadow }}
-                                    >
-                                        <span className="relative text-[10px] font-black uppercase tracking-widest">
-                                            Trigger Capture
-                                        </span>
-                                    </button>
-
-                                    {devices.length > 1 && (
-                                        <select
-                                            className="bg-black/50 border border-white/15 rounded-xl px-3 py-2.5 text-sm text-white/70 focus:outline-none hover:bg-white/10 cursor-pointer appearance-none shrink-0"
-                                            value={selectedDeviceId} onChange={handleDeviceChange} title="Switch Camera"
-                                        >
-                                            {devices.map((d, i) => (
-                                                <option key={d.deviceId} value={d.deviceId} className="bg-gray-900">{d.label || `Camera ${i + 1}`}</option>
-                                            ))}
-                                        </select>
-                                    )}
-
-                                    {/* Mirror Toggle Button */}
-                                    <button
-                                        onClick={() => setIsMirrored(!isMirrored)}
-                                        className="bg-black/50 border border-white/15 rounded-xl p-3 text-white hover:bg-white/10 transition-all flex items-center justify-center group shrink-0"
-                                        title={isMirrored ? "Disable Mirror" : "Enable Mirror"}
-                                    >
-                                        {isMirrored ? (
-                                            <FlipHorizontal size={18} className="group-hover:scale-110 transition-transform" />
-                                        ) : (
-                                            <Video size={18} className="group-hover:scale-110 transition-transform" />
-                                        )}
-                                    </button>
-
-                                    {/* Fisheye Toggle */}
-                                    <button
-                                        onClick={() => setFisheyeEnabled(f => !f)}
-                                        className="border rounded-xl p-3 transition-all flex items-center justify-center group shrink-0"
-                                        title="Fisheye Lens"
-                                        style={{
-                                            background: fisheyeEnabled ? `${tc}30` : 'rgba(0,0,0,0.5)',
-                                            borderColor: fisheyeEnabled ? tc : 'rgba(255,255,255,0.15)',
-                                            color: fisheyeEnabled ? tc : 'white',
-                                        }}
-                                    >
-                                        <Aperture size={18} className="group-hover:scale-110 transition-transform" />
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Filter Picker Strip */}
-                            {captureSubState === 'live' && (
-                                <div className="w-full max-w-2xl mt-1 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                                    <div className="flex gap-2.5 pb-1 px-1">
-                                        {FILTERS.map((filter) => {
-                                            const on = selectedFilter === filter.id;
-                                            return (
-                                                <button
-                                                    key={filter.id}
-                                                    onClick={() => setSelectedFilter(filter.id)}
-                                                    className="shrink-0 flex flex-col items-center gap-1.5 transition-transform active:scale-95"
-                                                    aria-pressed={on}
-                                                >
-                                                    <div
-                                                        className="w-14 h-14 rounded-full overflow-hidden transition-all"
-                                                        style={{
-                                                            boxShadow: on ? `0 0 0 2px #000, 0 0 0 4px ${tc}` : '0 0 0 1px rgba(255,255,255,0.18)',
-                                                            transform: on ? 'scale(1.06)' : 'scale(1)',
-                                                        }}
-                                                    >
-                                                        <div
-                                                            className="w-full h-full"
-                                                            style={{
-                                                                background: 'radial-gradient(circle at 32% 28%, #ffe3c9 0%, #f4a98a 22%, transparent 23%), linear-gradient(135deg, #ff7eb3 0%, #ffd27a 45%, #5ec8ff 100%)',
-                                                                filter: filter.css,
-                                                            }}
-                                                        />
-                                                    </div>
-                                                    <span className="text-[10px] font-semibold tracking-wide" style={{ color: on ? '#fff' : 'rgba(255,255,255,0.5)' }}>
-                                                        {filter.label}
-                                                    </span>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Zoom Slider at the Bottom */}
-                            {captureSubState === 'live' && (
-                                <div className="w-full max-w-md mt-2 flex items-center gap-4 bg-black/40 backdrop-blur-xl border border-white/10 px-6 py-3 rounded-2xl shadow-2xl">
-                                    <ZoomOut size={16} className="text-white/40" />
-                                    <input 
-                                        type="range" 
-                                        min={1} 
-                                        max={3} 
-                                        step={0.1} 
-                                        value={zoom} 
-                                        onChange={(e) => setZoom(parseFloat(e.target.value))}
-                                        className="flex-1 accent-white"
-                                    />
-                                    <ZoomIn size={16} className="text-white/40" />
-                                    <span className="text-[10px] font-black text-white/60 uppercase tracking-widest min-w-[3rem] text-right">
-                                        {zoom.toFixed(1)}x
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Countdown: cancel only */}
-                            {captureSubState === 'countdown' && (
-                                <div className="flex justify-center">
-                                    <button
-                                        onClick={handleRetakeSlot}
-                                        className="px-6 py-2.5 rounded-xl border border-white/15 text-gray-400 hover:text-white hover:bg-white/10 transition-all text-sm"
-                                    >✕ Cancel</button>
-                                </div>
-                            )}
-
-                            {/* Preview: Retake + Keep buttons (always) + gesture overlays if enabled */}
-                            {captureSubState === 'preview' && (
-                                <div className="w-full flex items-center gap-3">
-                                    {/* Retake button */}
-                                    <div className="relative overflow-hidden rounded-2xl shrink-0">
-                                        <button
-                                            id="retake-slot-button"
-                                            onClick={handleRetakeSlot}
-                                            className="relative flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white/80 hover:text-white transition-colors border border-white/10 rounded-2xl"
-                                            style={{
-                                                background: 'rgba(255,255,255,0.06)',
-                                                transition: 'all 0.2s',
-                                            }}
-                                        >
-                                            <span className="text-[10px] font-black uppercase tracking-widest">Retake Sequence</span>
-                                        </button>
-                                    </div>
-
-                                    {/* Keep / auto-keep bar */}
-                                    <div className="relative flex-1 h-12 rounded-2xl overflow-hidden"
-                                        style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${tc}30` }}>
-                                        {/* Auto-keep fill (10s) */}
-                                        <div
-                                            className="absolute inset-y-0 left-0 rounded-2xl"
-                                            style={{
-                                                width: `${autoKeepProgress}%`,
-                                                background: `linear-gradient(90deg, ${tc}25, ${tc}50)`,
-                                                transition: 'width 0.05s linear',
-                                            }}
-                                        />
-                                        <div className="absolute inset-0 flex items-center justify-center gap-2">
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-white/40">
-                                                READY
-                                            </span>
-                                            <span className="text-[10px] font-black uppercase tracking-widest text-white/80">
-                                                {shotGroups(selectedTemplate.slots).at(-1)?.includes(currentSlotIndex)
-                                                    ? 'Finalize Sequence'
-                                                    : 'Continue Protocol'}
-                                            </span>
-                                        </div>
-                                        {/* Tap anywhere = immediate keep */}
-                                        <button
-                                            id="keep-slot-button"
-                                            onClick={handleKeepSlot}
-                                            className="absolute inset-0 w-full h-full opacity-0"
-                                            aria-label="Keep photo"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Thumbnail strip — active slot auto-scrolls into view */}
-                        <div className="flex gap-3 mt-5 overflow-x-auto pb-1 max-w-full" style={{ scrollbarWidth: 'none' }}>
-                            {shotGroups(selectedTemplate.slots).map((g, n) => { const i = g[0]; return (
-                                <div
-                                    key={n}
-                                    ref={(el) => {
-                                        if (el && i === currentSlotIndex) {
-                                            el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                                        }
-                                    }}
-                                    className={`shrink-0 w-14 h-14 rounded-xl overflow-hidden border-2 transition-all duration-300 ${i === currentSlotIndex && captureSubState === 'preview'
-                                            ? 'scale-110'
-                                            : capturedPhotos[i]
-                                                ? 'shadow-lg'
-                                                : i === currentSlotIndex
-                                                    ? 'border-white/60 animate-pulse'
-                                                    : 'border-white/10'
-                                        }`}
-                                    style={{
-                                        borderColor: i === currentSlotIndex && captureSubState === 'preview'
-                                            ? tc
-                                            : capturedPhotos[i] ? tc : undefined,
-                                        boxShadow: i === currentSlotIndex && captureSubState === 'preview'
-                                            ? `0 0 16px ${tc}80`
-                                            : capturedPhotos[i] ? `0 4px 12px ${tc}40` : undefined,
-                                    }}
-                                >
-                                    {capturedPhotos[i] ? (
-                                        <img src={capturedPhotos[i]} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-600 text-xs font-bold">{n + 1}</div>
-                                    )}
-                                </div>
-                            ); })}
-                        </div>
-                    </div>
-                    );
-                })()}
+                {step === 'capture' && selectedTemplate && (
+                    <CameraScreen
+                        template={selectedTemplate}
+                        accent={tc}
+                        photos={capturedPhotos}
+                        slotIndex={currentSlotIndex}
+                        aspect={slotAspect(selectedTemplate, currentSlotIndex)}
+                        state={captureSubState}
+                        countdown={countdown}
+                        autoKeep={autoKeepProgress}
+                        attachVideo={setVideoRef}
+                        stream={liveStream}
+                        mirrored={isMirrored}
+                        zoom={zoom}
+                        filters={FILTERS}
+                        filter={selectedFilter}
+                        fisheye={fisheyeEnabled}
+                        fisheyeLive={fisheyeLive}
+                        timer={timer}
+                        ready={remoteReady}
+                        error={cameraError}
+                        canSwitchCamera={devices.length > 1}
+                        phonePanel={handheld ? undefined : <PhoneCameraPanel pairing={phonePairing} />}
+                        holdProps={{ onPointerDown: startHold, onPointerUp: endHold, onPointerLeave: endHold, onContextMenu: e => e.preventDefault() }}
+                        onBack={leaveCamera}
+                        onShutter={handleSnapSlot}
+                        onCancel={handleRetakeSlot}
+                        onRetake={handleRetakeSlot}
+                        onKeep={handleKeepSlot}
+                        onFilter={setSelectedFilter}
+                        onZoom={() => setZoom(z => ZOOM_STEPS[(ZOOM_STEPS.indexOf(z) + 1) % ZOOM_STEPS.length])}
+                        onTimer={() => { const steps = [3, 5, 10]; setTimerChoice(steps[(steps.indexOf(timer) + 1) % steps.length]); }}
+                        onMirror={() => setIsMirrored(m => !m)}
+                        onSwitchCamera={switchCamera}
+                        onFisheye={() => setFisheyeEnabled(f => !f)}
+                        onFisheyeStatus={setFisheyeLive}
+                        onRetry={() => void startCamera()}
+                    />
+                )}
 
                 {/* ── STEP: Review ──────────────────────────────────────── */}
                 {step === 'review' && selectedTemplate && (
-                    <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 animate-slideUp">
-                        <h2 className="text-4xl font-black text-white uppercase tracking-tighter mb-10">Verification Protocol</h2>
-
-                        {/* Composite preview - Unified Layout Engine */}
-                        <div
-                            className="relative shadow-2xl mx-auto overflow-hidden"
-                            style={{
-                                width: 'min(90vw, 600px)',
-                                aspectRatio: `${selectedTemplate.width} / ${selectedTemplate.height}`,
-                                containerType: 'inline-size', 
-                                borderRadius: `${selectedTemplate.borderRadius}px`,
-                                borderWidth: `${selectedTemplate.borderWidth || 0}px`,
-                                borderColor: selectedTemplate.borderColor || 'transparent',
-                                borderStyle: 'solid'
-                            }}
-                        >
-                            {/* Background */}
-                            <div
-                                className="absolute inset-0 w-full h-full"
-                                style={{
-                                    background: selectedTemplate.background,
-                                    backgroundImage: selectedTemplate.backgroundImage ? `url(${selectedTemplate.backgroundImage})` : undefined,
-                                    ...backgroundImageCss(selectedTemplate, selectedTemplate.width, selectedTemplate.height),
-                                }}
-                            />
-                                {overlayStyle(selectedTemplate) && <div style={overlayStyle(selectedTemplate)!} />}
-
-                            {/* Unified sorted render: slots (draggable), stickers, text, shapes in z-order */}
-                            <div className="absolute inset-0 w-full h-full"
-                                 onMouseMove={handleWorkspaceMouseMove}
-                                 onMouseUp={handleWorkspaceMouseUp}
-                                 onMouseLeave={handleWorkspaceMouseUp}>
-                                {[
-                                    ...selectedTemplate.slots.map((slot, i) => ({ type: 'slot' as const, zIndex: photoTransforms[i]?.zIndex ?? slot.zIndex ?? 0, data: slot, slotIndex: i })),
-                                    ...(selectedTemplate.stickers || []).map((stk) => ({ type: 'sticker' as const, zIndex: stk.zIndex ?? 0, data: stk })),
-                                    ...selectedTemplate.textElements.map((el) => ({ type: 'text' as const, zIndex: el.zIndex ?? 0, data: el })),
-                                    ...(selectedTemplate.shapes || []).map((shp: any) => ({ type: 'shape' as const, zIndex: shp.zIndex ?? 0, data: shp })),
-                                ].sort((a, b) => a.zIndex - b.zIndex).map((item) => {
-                                    if (item.type === 'slot') {
-                                        const i = item.slotIndex!;
-                                        const transform = photoTransforms[i];
-                                        if (!transform) return null;
-                                        return (
-                                            <div
-                                                key={item.data.id}
-                                                onMouseDown={(e) => startPhotoDrag(e, i)}
-                                                onContextMenu={(e) => handlePhotoContextMenu(e, i)}
-                                                className={`absolute overflow-hidden transition-shadow duration-300 cursor-move ${dragTarget === i ? 'ring-2 ring-white/50 shadow-2xl' : ''}`}
-                                                style={{
-                                                    left: `${transform.x}%`,
-                                                    top: `${transform.y}%`,
-                                                    width: `${transform.width}%`,
-                                                    height: `${transform.height}%`,
-                                                    transform: `rotate(${transform.rotation || 0}deg) scale(${transform.scale || 1})`,
-                                                    zIndex: item.zIndex,
-                                                    borderRadius: item.data.clipShape === 'circle' ? '50%' : `calc(${item.data.borderRadius ?? selectedTemplate.borderRadius ?? 0} / ${selectedTemplate.width} * 100cqw)`,
-                                                    border: selectedTemplate.borderWidth > 0 ? `calc(${selectedTemplate.borderWidth} / ${selectedTemplate.width} * 100cqw) solid ${selectedTemplate.borderColor}` : 'none',
-                                                }}
-                                            >
-                                                {capturedPhotos[i] ? (
-                                                    <img src={capturedPhotos[i]} alt={`Photo ${i + 1}`} className="w-full h-full object-cover pointer-events-none" />
-                                                ) : (
-                                                    <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-500">No photo</div>
-                                                )}
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type === 'sticker') {
-                                        const stk = item.data;
-                                        return (
-                                            <div key={stk.id} style={stickerBoxStyle(stk, n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`, item.zIndex)}>
-                                                <img src={stk.src} alt="" style={stickerImageStyle(stk)} draggable={false} />
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type === 'shape') {
-                                        const shp = item.data;
-                                        const isCircle = shp.shapeType === 'circle';
-                                        const isLine = shp.shapeType === 'line';
-                                        const svgEl = shp.shapeType === 'triangle'
-                                            ? <svg viewBox="0 0 100 87" preserveAspectRatio="none" width="100%" height="100%" style={{display:'block'}}><polygon points="50,0 100,87 0,87" fill={shp.fillColor} stroke={shp.strokeColor} strokeWidth={shp.strokeWidth||0}/></svg>
-                                            : shp.shapeType === 'star'
-                                            ? <svg viewBox="0 0 100 95" preserveAspectRatio="none" width="100%" height="100%" style={{display:'block'}}><polygon points="50,0 61,35 98,35 68,57 79,91 50,70 21,91 32,57 2,35 39,35" fill={shp.fillColor} stroke={shp.strokeColor} strokeWidth={shp.strokeWidth||0}/></svg>
-                                            : null;
-                                        return (
-                                            <div key={shp.id} style={{
-                                                position: 'absolute',
-                                                left: `${shp.x}%`,
-                                                top: `${shp.y}%`,
-                                                width: `${shp.width}%`,
-                                                height: isLine ? 'auto' : `${shp.height}%`,
-                                                transform: `rotate(${shp.rotation||0}deg)`,
-                                                zIndex: item.zIndex,
-                                                opacity: shp.opacity ?? 1,
-                                                pointerEvents: 'none',
-                                                ...(svgEl === null && !isLine ? {
-                                                    background: shp.fillColor,
-                                                    borderRadius: isCircle ? '50%' : shp.borderRadius,
-                                                    border: shp.strokeWidth ? `${shp.strokeWidth}px solid ${shp.strokeColor}` : 'none',
-                                                } : {}),
-                                            }}>
-                                                {svgEl}
-                                                {isLine && <div style={{width:'100%', height: Math.max(2, shp.strokeWidth||2), background: shp.strokeColor||shp.fillColor, borderRadius:9999}}/>}
-                                            </div>
-                                        );
-                                    }
-                                    if (item.type !== 'text') return null;
-                                    const el = item.data;
-                                    return (
-                                        <div
-                                            key={el.id}
-                                            style={{
-                                                ...textElementStyle(el, n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`, item.zIndex),
-                                                pointerEvents: 'none',
-                                            }}
-                                        >
-                                            <TemplateTextBody el={el} len={n => `calc(${n} / ${selectedTemplate.width} * 100cqw)`} />
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            {/* Watermark */}
-                            {selectedTemplate.watermarkText && (
-                                <div className="absolute bottom-2 left-0 right-0 text-center" style={{ fontSize: '2cqw', opacity: 0.3, letterSpacing: 2, textTransform: 'uppercase', color: 'rgba(0,0,0,0.4)', pointerEvents: 'none' }}>
-                                    {selectedTemplate.watermarkText}
+                    <div className="flex-1 min-h-0 flex flex-col items-center gap-3 px-4 py-4 animate-slideUp landscape:flex-row landscape:justify-center landscape:gap-8">
+                        <div className="flex-1 min-h-0 w-full flex flex-col items-center gap-2 landscape:h-full">
+                            <h2 className="text-xl sm:text-3xl font-bold short:hidden">Looking good!</h2>
+                            <div className="flex-1 min-h-0 w-full grid place-items-center" style={{ containerType: 'size' }}>
+                                <div
+                                    onMouseMove={handleWorkspaceMouseMove}
+                                    onMouseUp={handleWorkspaceMouseUp}
+                                    onMouseLeave={handleWorkspaceMouseUp}
+                                    style={{ width: `min(100cqw, calc(100cqh * ${selectedTemplate.width / selectedTemplate.height}), 600px)` }}
+                                >
+                                    <TemplateArt
+                                        template={selectedTemplate}
+                                        className="shadow-2xl"
+                                        slotZ={i => photoTransforms[i]?.zIndex}
+                                        renderSlot={(slot, i, z) => {
+                                            const t = photoTransforms[i];
+                                            if (!t) return null;
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Photo ${i + 1}. Tap to retake`}
+                                                    onPointerDown={e => { pressRef.current = { x: e.clientX, y: e.clientY }; }}
+                                                    onClick={e => { if (Math.hypot(e.clientX - pressRef.current.x, e.clientY - pressRef.current.y) < 6) setRetakeAsk(i); }}
+                                                    onMouseDown={touch ? undefined : e => startPhotoDrag(e, i)}
+                                                    onContextMenu={touch ? undefined : e => handlePhotoContextMenu(e, i)}
+                                                    className={`block p-0 ${touch ? '' : 'cursor-move'} ${dragTarget === i ? 'ring-2 ring-white/50' : ''}`}
+                                                    style={{
+                                                        ...slotStyle(selectedTemplate, slot, z),
+                                                        left: `${t.x}%`,
+                                                        top: `${t.y}%`,
+                                                        width: `${t.width}%`,
+                                                        height: `${t.height}%`,
+                                                        transform: `rotate(${t.rotation || 0}deg) scale(${t.scale || 1})`,
+                                                    }}
+                                                >
+                                                    {capturedPhotos[i]
+                                                        // eslint-disable-next-line @next/next/no-img-element
+                                                        ? <img src={capturedPhotos[i]} alt="" draggable={false} className="w-full h-full object-cover pointer-events-none" />
+                                                        : <span className="flex w-full h-full items-center justify-center bg-gray-800 text-gray-500 text-xs">No photo</span>}
+                                                </button>
+                                            );
+                                        }}
+                                    />
                                 </div>
+                            </div>
+                            <p className="text-xs text-white/50">Tap a photo to retake it</p>
+                        </div>
+
+                        <div className="w-full max-w-sm flex flex-col gap-2 landscape:w-64 landscape:shrink-0">
+                            {handheld ? (
+                                <>
+                                    <button onClick={saveToPhone} disabled={!photoFile} className="w-full py-4 short:py-2.5 rounded-full bg-white text-gray-900 font-bold flex items-center justify-center gap-2 disabled:opacity-60 active:scale-95 transition-transform">
+                                        <Download size={18} /> {!photoFile ? 'Getting it ready…' : saved ? 'Save again' : 'Save to my phone'}
+                                    </button>
+                                    <div className="flex gap-2">
+                                        <button onClick={shareLink} disabled={uploadingComposite} className="flex-1 py-3 short:py-2 rounded-full bg-white/10 font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
+                                            <Share2 size={16} /> Share
+                                        </button>
+                                        <button onClick={newPhoto} className="flex-1 py-3 short:py-2 rounded-full bg-white/10 font-semibold">New photo</button>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <button id="confirm-qr-button" onClick={handleConfirmAndGenerateQR} disabled={uploadingComposite} className="w-full py-4 rounded-full text-white font-bold disabled:opacity-60 active:scale-95 transition-transform" style={{ background: themeGradient, boxShadow: themeShadow }}>
+                                        {uploadingComposite ? 'Getting it ready…' : 'Get my photo'}
+                                    </button>
+                                    <button onClick={handleRetake} className="w-full py-3 rounded-full bg-white/10 font-semibold">Start over</button>
+                                </>
+                            )}
+                            {/* On a guest's own phone there is no printer, unless the event prints for them */}
+                            {(!handheld || boothSettings.autoPrint || boothSettings.printMode === 'instant') && printsLeft !== 0 && (
+                                <button onClick={handleOpenPrintPicker} disabled={uploadingComposite} className="w-full py-3 rounded-full border border-white/25 font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
+                                    <Printer size={18} /> Print
+                                </button>
                             )}
                         </div>
 
-                        {/* Actions + Gesture for confirm */}
-                        <div className="flex flex-col items-center gap-3 mt-8">
-                            <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
-                                <button
-                                    onClick={handleRetake}
-                                    className="px-6 py-3 rounded-xl border-2 border-white/20 text-white hover:bg-white/10 transition-all font-semibold flex items-center gap-2"
-                                >
-                                    Reset All
-                                </button>
-                                <button
-                                    id="confirm-qr-button"
-                                    onClick={handleConfirmAndGenerateQR}
-                                    disabled={uploadingComposite}
-                                    className="px-8 py-3 rounded-xl text-white font-bold shadow-xl hover:shadow-2xl transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed border border-white/20"
-                                    style={{ background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(10px)' }}
-                                >
-                                    {uploadingComposite ? '...' : 'Digital Copy'}
-                                </button>
-                                <button
-                                    onClick={handleOpenPrintPicker}
-                                    disabled={uploadingComposite || printsLeft === 0}
-                                    className="px-10 py-3 rounded-xl text-white font-black shadow-2xl hover:shadow-indigo-500/40 transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
-                                    style={{ background: themeGradient, boxShadow: themeShadow }}
-                                >
-                                    <Printer size={18} />
-                                    <span>Print Souvenir</span>
-                                </button>
+                        {retakeAsk !== null && (
+                            <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/60 p-4" onClick={() => setRetakeAsk(null)}>
+                                <div role="dialog" aria-label="Retake photo" className="w-full max-w-sm rounded-3xl bg-neutral-900 p-5 flex flex-col gap-2" onClick={e => e.stopPropagation()}>
+                                    <p className="text-center font-bold mb-1">Take this photo again?</p>
+                                    <button className="py-3.5 rounded-full bg-white text-gray-900 font-bold" onClick={() => { const i = retakeAsk; setRetakeAsk(null); setSaved(false); retakeShot(i); }}>Retake it</button>
+                                    <button className="py-3.5 rounded-full bg-white/10 font-semibold" onClick={() => setRetakeAsk(null)}>Keep it</button>
+                                </div>
                             </div>
-
-
-                        </div>
+                        )}
                     </div>
                 )}
 
                 {/* ── UPLOAD SYNC STATUS ───────────────────────────────── */}
                 {uploadQueue.pending > 0 && (
                     <div
-                        className="fixed bottom-4 left-4 z-[250] flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-white border border-white/15"
+                        className={`fixed ${step === 'capture' ? 'top-16' : 'bottom-4'} left-4 z-[250] flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-white border border-white/15`}
                         style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(10px)' }}
                     >
                         <span className={`w-2 h-2 rounded-full ${uploadQueue.status === 'syncing' ? 'bg-sky-400 animate-pulse' : 'bg-amber-400'}`} />
@@ -1985,63 +1465,19 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                 {/* ── STEP: QR Code ─────────────────────────────────────── */}
                 {step === 'qr' && downloadUrl && (
-                    <div className="flex-1 flex items-center justify-center px-6 animate-slideUp">
-                        <div className="text-center max-w-lg">
-                            <div className="mb-8 flex justify-center">
-                                <div className="w-16 h-1 w-24 bg-white/10 rounded-full" />
+                    <div className="flex-1 flex items-center justify-center px-6 py-6 animate-slideUp">
+                        <div className="text-center max-w-md">
+                            <h2 className="text-3xl sm:text-4xl font-bold mb-2">Scan to get your photo</h2>
+                            <p className="text-white/60 mb-6">Point your phone’s camera at the code.</p>
+                            <div className="inline-block p-5 bg-white rounded-3xl animate-qrGlow">
+                                <QRCode value={downloadUrl} size={220} level="H" bgColor="#ffffff" fgColor="#111111" />
                             </div>
-                            <h2
-                                className="text-4xl font-bold mb-2 bg-clip-text text-transparent"
-                                style={{ backgroundImage: themeGradient }}
-                            >
-                                Scan to Download
-                            </h2>
-                            <p className="text-gray-400 text-lg mb-8">
-                                Point your phone&apos;s camera at the QR code to save your photo
-                            </p>
-
-                            {/* QR Code */}
-                            <div className="inline-block p-6 bg-white rounded-3xl shadow-2xl animate-qrGlow">
-                                <QRCode
-                                    value={downloadUrl}
-                                    size={240}
-                                    level="H"
-                                    bgColor="#ffffff"
-                                    fgColor="#1e1b4b"
-                                />
-                            </div>
-
-                            <div className="mt-6 text-center">
-                                <p className="text-sm text-gray-500 mb-2">Or visit this link:</p>
-                                <a
-                                    href={downloadUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-indigo-400 hover:text-indigo-300 underline break-all font-monotext-sm block px-4 py-2 bg-white/5 rounded-lg border border-white/10 transition-colors"
-                                >
-                                    {downloadUrl}
-                                </a>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex gap-4 justify-center mt-8">
-                                {printsLeft !== 0 && <button
-                                    onClick={handleOpenPrintPicker}
-                                    className="px-8 py-3 rounded-xl text-white font-bold border border-white/20 hover:bg-white/10 transition-all flex items-center gap-2"
-                                >
-                                    <Printer size={18} />
-                                    Print Souvenir
-                                </button>}
-                                <button
-                                    onClick={() => {
-                                        resetSession();
-                                        setStep(templates.length > 0 ? 'select-template' : 'welcome');
-                                    }}
-                                    className="px-8 py-3 rounded-xl text-white font-bold shadow-xl hover:shadow-2xl transition-all hover:scale-105"
-                                    style={{ background: themeGradient, boxShadow: themeShadow }}
-                                >
-                                    New Session
-                                </button>
+                            <a href={downloadUrl} target="_blank" rel="noopener noreferrer" className="block mt-4 text-sm text-white/50 underline underline-offset-4 break-all">{downloadUrl}</a>
+                            <div className="flex gap-3 justify-center mt-6">
+                                {printsLeft !== 0 && (
+                                    <button onClick={handleOpenPrintPicker} className="px-7 py-3.5 rounded-full border border-white/25 font-semibold flex items-center gap-2"><Printer size={18} /> Print</button>
+                                )}
+                                <button onClick={newPhoto} className="px-7 py-3.5 rounded-full text-white font-bold" style={{ background: themeGradient, boxShadow: themeShadow }}>New photo</button>
                             </div>
                         </div>
                     </div>
@@ -2049,24 +1485,10 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                 {/* ── STEP: Done (Fallback) ──────────────────────────────── */}
                 {step === 'done' && (
-                    <div className="flex-1 flex items-center justify-center px-6 animate-slideUp">
-                        <div className="text-center">
-                            <div className="mb-10 flex justify-center">
-                                <div className="w-16 h-1 bg-white/10 rounded-full" />
-                            </div>
-                            <h2 className="text-4xl font-black text-white uppercase tracking-tighter mb-3">Session Complete</h2>
-                            <p className="text-[11px] font-black text-neutral-500 uppercase tracking-[0.3em] mb-10">Data successfully transferred to your device</p>
-                            <button
-                                onClick={() => {
-                                    resetSession();
-                                    setStep(templates.length > 0 ? 'select-template' : 'welcome');
-                                }}
-                                className="px-8 py-3 rounded-xl text-white font-bold shadow-xl hover:shadow-2xl transition-all hover:scale-105"
-                                style={{ background: themeGradient, boxShadow: themeShadow }}
-                            >
-                                    Initiate New Session
-                            </button>
-                        </div>
+                    <div className="flex-1 flex flex-col items-center justify-center text-center px-6 animate-slideUp">
+                        <h2 className="text-3xl font-bold mb-2">Saved!</h2>
+                        <p className="text-white/60 mb-8">Your photo was downloaded to this device.</p>
+                        <button onClick={newPhoto} className="px-8 py-3.5 rounded-full text-white font-bold" style={{ background: themeGradient, boxShadow: themeShadow }}>New photo</button>
                     </div>
                 )}
 
@@ -2085,15 +1507,15 @@ const handleFallbackDownload = (dataUrl: string) => {
                 )}
 
                 {/* Branding */}
-                <div
-                    className="text-center py-4 text-xs text-gray-600 select-none"
+                {step !== 'capture' && <div
+                    className="text-center py-3 short:py-1 text-xs text-gray-600 select-none"
                     onPointerDown={startHold}
                     onPointerUp={endHold}
                     onPointerLeave={endHold}
                     onContextMenu={e => e.preventDefault()}
                 >
                     Powered by <span className="font-semibold text-gray-400">SnapWrap</span>
-                </div>
+                </div>}
 
                 {/* ── Context Menu ── */}
                 {contextMenu && (
@@ -2178,19 +1600,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                             </button>
                             <div className="h-px bg-white/5 my-1" />
                             <button 
-                                onClick={() => {
-                                    const newPhotos = [...capturedPhotos];
-                                    const group = groupOfSlot(shotGroups(selectedTemplate?.slots), contextMenu.index);
-                                    group.forEach(i => { newPhotos[i] = null as any; });
-                                    setCapturedPhotos(newPhotos);
-                                    setCurrentSlotIndex(group[0]);
-                                    setDownloadUrl(null);
-                                    setStep('capture');
-                                    setCaptureSubState('live');
-                                    setContextMenu(null);
-                                    // The camera was switched off for the review
-                                    startCamera();
-                                }}
+                                onClick={() => { setContextMenu(null); retakeShot(contextMenu.index); }}
                                 className="w-full px-4 py-2 text-left hover:bg-red-500/10 text-sm flex items-center gap-3 transition-colors text-red-400"
                             >
                                 <Trash2 size={14} />
