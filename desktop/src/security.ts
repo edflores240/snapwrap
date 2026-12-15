@@ -1,0 +1,25 @@
+/** Which pages the app window may show. Everything else opens in the system browser. */
+
+function parse(url: string): URL | null {
+    try { return new URL(url); } catch { return null; }
+}
+
+function isLocalhost(host: string): boolean {
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+/** True only for an exact origin match: https (http only for localhost), no credentials in the URL. */
+export function isAllowedUrl(url: string, allowedOrigins: string[]): boolean {
+    const u = parse(url);
+    if (!u) return false;
+    if (u.username || u.password) return false;
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && isLocalhost(u.hostname))) return false;
+    return allowedOrigins.includes(u.origin);
+}
+
+/** A valid web link that is not one of ours (to hand to the system browser). */
+export function isExternalUrl(url: string, allowedOrigins: string[]): boolean {
+    const u = parse(url);
+    if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) return false;
+    return !isAllowedUrl(url, allowedOrigins);
+}

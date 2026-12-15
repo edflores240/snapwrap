@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SnapWrap Booth</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b0b0c; color: #f4f2ec; font-family: system-ui, sans-serif; text-align: center }
+  main { max-width: 420px; padding: 24px }
+  h1 { font-size: 28px; margin: 0 0 12px }
+  p { color: rgba(244,242,236,.65); line-height: 1.5; margin: 0 0 24px }
+  button { background: #d4ff3a; color: #0b0b0c; border: 0; border-radius: 999px; padding: 14px 28px; font-size: 16px; font-weight: 700; cursor: pointer }
+</style>
+</head>
+<body>
+<main>
+  <h1>No connection</h1>
+  <p>SnapWrap can't reach the internet right now. We'll keep trying and open the booth by ourselves as soon as it's back.</p>
+  <button id="retry" type="button">Try again</button>
+</main>
+<script>
+  var target = new URLSearchParams(location.search).get('target');
+  function go() { if (target) location.href = target; }
+  document.getElementById('retry').addEventListener('click', go);
+  // Quietly check every 5 seconds; open the booth once the site answers
+  setInterval(function () {
+    if (!target || !navigator.onLine) return;
+    fetch(target, { mode: 'no-cors', cache: 'no-store' }).then(go, function () {});
+  }, 5000);
+</script>
+</body>
+</html>
