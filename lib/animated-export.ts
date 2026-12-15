@@ -15,19 +15,19 @@ export async function loadFrames(urls: string[]): Promise<ImageBitmap[]> {
 
 // ── GIF ──────────────────────────────────────────────────────
 
-/** Picks up to 256 colors for all frames (median cut on 5-bit colors, weighted by how common each is). */
+/** Picks up to 256 colors for all frames (median cut on 6-bit colors, weighted by how common each is). */
 function buildPalette(frames: Uint8ClampedArray[]): { palette: Uint8Array; nearest: (r: number, g: number, b: number) => number } {
     const hist = new Map<number, number>();
     for (const px of frames) {
-        for (let i = 0; i < px.length; i += 8) { // every other pixel is plenty
-            const key = ((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3);
+        for (let i = 0; i < px.length; i += 4) {
+            const key = ((px[i] >> 2) << 12) | ((px[i + 1] >> 2) << 6) | (px[i + 2] >> 2);
             hist.set(key, (hist.get(key) ?? 0) + 1);
         }
     }
     type Box = { keys: number[]; count: number };
     const all = [...hist.keys()];
     let boxes: Box[] = [{ keys: all, count: all.reduce((n, k) => n + hist.get(k)!, 0) }];
-    const chan = (k: number, c: number) => (c === 0 ? k >> 10 : c === 1 ? (k >> 5) & 31 : k & 31);
+    const chan = (k: number, c: number) => (c === 0 ? k >> 12 : c === 1 ? (k >> 6) & 63 : k & 63);
     while (boxes.length < 256) {
         // Split the box holding the most pixels that still has more than one color
         let bi = -1;
@@ -36,7 +36,7 @@ function buildPalette(frames: Uint8ClampedArray[]): { palette: Uint8Array; neare
         const box = boxes[bi];
         let best = 0, bestRange = -1;
         for (let c = 0; c < 3; c++) {
-            let lo = 31, hi = 0;
+            let lo = 63, hi = 0;
             for (const k of box.keys) { const v = chan(k, c); if (v < lo) lo = v; if (v > hi) hi = v; }
             if (hi - lo > bestRange) { bestRange = hi - lo; best = c; }
         }
@@ -51,14 +51,14 @@ function buildPalette(frames: Uint8ClampedArray[]): { palette: Uint8Array; neare
     const palette = new Uint8Array(256 * 3);
     boxes.forEach((b, i) => {
         let r = 0, g = 0, bl = 0;
-        for (const k of b.keys) { const w = hist.get(k)!; r += (k >> 10) * w; g += ((k >> 5) & 31) * w; bl += (k & 31) * w; }
-        const e = (v: number) => { const x = Math.round(v / b.count); return (x << 3) | (x >> 2); };
+        for (const k of b.keys) { const w = hist.get(k)!; r += (k >> 12) * w; g += ((k >> 6) & 63) * w; bl += (k & 63) * w; }
+        const e = (v: number) => { const x = Math.round(v / b.count); return (x << 2) | (x >> 4); };
         palette[i * 3] = e(r); palette[i * 3 + 1] = e(g); palette[i * 3 + 2] = e(bl);
     });
     const used = boxes.length;
-    const cache = new Int16Array(32768).fill(-1);
+    const cache = new Int16Array(262144).fill(-1);
     const nearest = (r: number, g: number, b: number) => {
-        const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
         const hit = cache[key];
         if (hit >= 0) return hit;
         let bestI = 0, bestD = Infinity;
@@ -72,6 +72,8 @@ function buildPalette(frames: Uint8ClampedArray[]): { palette: Uint8Array; neare
     };
     return { palette, nearest };
 }
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 /** GIF's flavour of LZW with 8-bit pixels: returns the data split into the 255-byte blocks a GIF wants. */
 function lzwEncode(pixels: Uint8Array, out: number[]) {
@@ -125,7 +127,12 @@ export function encodeGif(width: number, height: number, rgba: Uint8ClampedArray
         out[at + 1] = cs & 255; out[at + 2] = (cs >> 8) & 255;
         out.push(0x2c, 0, 0, 0, 0); w16(width); w16(height); out.push(0, 8);
         const idx = new Uint8Array(width * height);
-        for (let i = 0, p = 0; i < idx.length; i++, p += 4) idx[i] = nearest(px[p], px[p + 1], px[p + 2]);
+        // Ordered dithering: a fine pattern that hides banding when 256 colors have to stand in for millions
+        for (let i = 0, p = 0; i < idx.length; i++, p += 4) {
+            const d = (BAYER[((i / width | 0) & 3) * 4 + (i % width & 3)] - 7.5) * 2.2;
+            const c = (v: number) => (v + d < 0 ? 0 : v + d > 255 ? 255 : (v + d) | 0);
+            idx[i] = nearest(c(px[p]), c(px[p + 1]), c(px[p + 2]));
+        }
         lzwEncode(idx, out);
     }
     out.push(0x3b);
@@ -134,12 +141,13 @@ export function encodeGif(width: number, height: number, rgba: Uint8ClampedArray
 
 /** A looping GIF of the shots: forward, then back again, so the loop feels smooth. */
 export async function makeGif(frames: ImageBitmap[], opts: { width?: number; delayMs?: number } = {}): Promise<Blob> {
-    const width = opts.width ?? 360;
+    const width = Math.min(opts.width ?? 540, frames[0].width);
     const height = Math.round((width * frames[0].height) / frames[0].width);
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const rgba = frames.map(f => {
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(f, 0, 0, width, height);
         return ctx.getImageData(0, 0, width, height).data;
     });
