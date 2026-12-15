@@ -27,8 +27,9 @@ function startServer() {
 }
 const closeServer = (s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r); });
 
+// SNAPWRAP_APP_PATH runs the same checks against a packaged app (the binary inside the build folder)
 const launch = () => electron.launch({
-    args: [root],
+    ...(process.env.SNAPWRAP_APP_PATH ? { executablePath: process.env.SNAPWRAP_APP_PATH, args: [] } : { args: [root] }),
     env: { ...process.env, SNAPWRAP_URL: URL_, SNAPWRAP_TEST_EXTERNAL_LOG: externalLog },
 });
 

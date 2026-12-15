@@ -1,0 +1,29 @@
+name: Desktop installer
+
+# Does nothing until someone pushes a tag like desktop-v0.1.0 (or runs it by hand)
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapwrap-booth-windows
+          path: desktop/release/*.exe
+          if-no-files-found: error

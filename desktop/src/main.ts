@@ -33,6 +33,8 @@ const kioskAllowed = () => app.isPackaged || process.env.SNAPWRAP_KIOSK === '1';
 
 let exiting = false;
 const quitNow = () => { exiting = true; app.quit(); };
+// Any quit (OS shutdown, installer update, the PIN exit) must get through the close block below
+app.on('before-quit', () => { exiting = true; });
 
 /** Keys that would let a guest reload, close or inspect the booth */
 function isBlockedKioskKey(input: Input): boolean {

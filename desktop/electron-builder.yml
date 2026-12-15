@@ -1,0 +1,26 @@
+appId: online.snapwrap.desktop
+productName: SnapWrap Booth
+directories:
+  output: release
+files:
+  - dist/**
+  - assets/**
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # No signing certificate yet: the installer is unsigned (see README)
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+# macOS is only for checking the app on a developer machine, not for shipping
+mac:
+  target:
+    - target: dir
+      arch: [arm64]
+  identity: null
+# No publish block: automatic updates are phase 4
+publish: null

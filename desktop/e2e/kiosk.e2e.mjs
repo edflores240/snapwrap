@@ -49,6 +49,13 @@ const stillRunning = async (app, ms = 1500) => !(await Promise.race([exited(app)
         await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
         assert.equal(await stillRunning(app), true);
     });
+    await check('an OS-level quit (shutdown, installer update) is not blocked by kiosk mode', async () => {
+        const second = await launch();
+        await (await second.firstWindow()).waitForSelector('#ready');
+        const gone = exited(second);
+        await second.evaluate(({ app: a }) => a.quit());
+        await Promise.race([gone, new Promise((_, rej) => setTimeout(() => rej(new Error('still running')), 5000))]);
+    });
     await check('with no PIN set the exit shortcut quits straight away', async () => {
         const gone = exited(app);
         await press(app, 'Q', ['control', 'shift']);
