@@ -2,63 +2,48 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ExternalLink, Eye, Lock, MoreHorizontal, Plus, QrCode, Search, Settings2, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
-import { motion } from 'framer-motion';
-import { Calendar, Trash2, Eye, Lock } from 'lucide-react';
 import { deleteEventCompletely } from '@/lib/event-cleanup';
+import Sheet, { sheetRow } from '@/components/admin/Sheet';
+import ShareSheet from '@/components/admin/ShareSheet';
+import { daysUntil, fetchAdminEvents, fetchCover, formatDay, soonLabel, type AdminEvent, type EventCover } from '@/lib/admin-events';
 
+type Tab = 'upcoming' | 'past' | 'all';
 
-interface Event {
-    id: string;
-    name: string;
-    slug: string;
-    date: string;
-    is_active: boolean;
-    visibility?: 'public' | 'private';
-    created_at: string;
-    boothSettings?: {
-        themeColor?: string;
-    } | null;
-}
+const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] px-5 text-sm font-bold';
 
 export default function EventsPage() {
-    const [events, setEvents] = useState<Event[]>([]);
+    const [events, setEvents] = useState<AdminEvent[]>([]);
+    const [covers, setCovers] = useState<Record<string, EventCover>>({});
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const [tab, setTab] = useState<Tab | null>(null);
+    const [search, setSearch] = useState('');
+    const [menuFor, setMenuFor] = useState<AdminEvent | null>(null);
+    const [sharing, setSharing] = useState<AdminEvent | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
-        fetchEvents();
+        (async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+                const list = await fetchAdminEvents(user.id);
+                setEvents(list);
+                // Photos arrive one event at a time, so the list never waits for them
+                list.forEach(event => fetchCover(event.id).then(cover => setCovers(prev => ({ ...prev, [event.id]: cover }))));
+            } catch (error) {
+                console.error('Error fetching events:', error);
+                setFailed(true);
+            } finally {
+                setLoading(false);
+            }
+        })();
     }, []);
 
-    const fetchEvents = async () => {
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
-            const query = (columns: string) => supabase
-                .from('events')
-                .select(columns)
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false });
-
-            let { data, error } = await query('id, name, slug, date, is_active, visibility, created_at, config->boothSettings');
-            // 42703: visibility column not migrated yet, every event is public until it is
-            if (error?.code === '42703') {
-                ({ data, error } = await query('id, name, slug, date, is_active, created_at, config->boothSettings'));
-            }
-
-            if (error) throw error;
-            if (data) setEvents(data as unknown as Event[]);
-        } catch (error) {
-            console.error('Error fetching events:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleDelete = async (event: Event) => {
+    const handleDelete = async (event: AdminEvent) => {
+        setMenuFor(null);
         const { count } = await supabase.from('photos').select('*', { count: 'exact', head: true }).eq('event_id', event.id);
         const photos = count ?? 0;
         const ok = confirm(
@@ -80,7 +65,8 @@ export default function EventsPage() {
         }
     };
 
-    const toggleVisibility = async (event: Event) => {
+    const toggleVisibility = async (event: AdminEvent) => {
+        setMenuFor(null);
         const next = event.visibility === 'private' ? 'public' : 'private';
         const { error } = await supabase.from('events').update({ visibility: next }).eq('id', event.id);
         if (error) {
@@ -90,191 +76,97 @@ export default function EventsPage() {
         setEvents(prev => prev.map(e => (e.id === event.id ? { ...e, visibility: next } : e)));
     };
 
+    const upcoming = events.filter(e => daysUntil(e.date) >= 0).sort((a, b) => daysUntil(a.date) - daysUntil(b.date));
+    const past = events.filter(e => daysUntil(e.date) < 0).sort((a, b) => daysUntil(b.date) - daysUntil(a.date));
+    // Open on what is coming up, or on everything when nothing is
+    const active: Tab = tab ?? (upcoming.length ? 'upcoming' : 'all');
+    const query = search.trim().toLowerCase();
+    // A search looks through every event, whichever tab is open
+    const shown = query
+        ? events.filter(e => `${e.name} ${e.slug}`.toLowerCase().includes(query))
+        : active === 'upcoming' ? upcoming : active === 'past' ? past : [...upcoming, ...past];
+
     return (
-        <div className="space-y-8">
-            <div className="flex justify-between items-center">
-                <div>
-                    <h1 className={`text-4xl font-black text-[#2A2724] mb-2 sw-heading`}>
-                        Events
-                    </h1>
-                    <p className="text-neutral-500 font-medium">Manage your photo booth sessions and galleries</p>
+        <div>
+            <div className="flex items-center justify-between gap-3 mb-4 md:mb-6">
+                <h1 className="text-3xl md:text-4xl sw-heading">Events</h1>
+                <Link href="/admin/events/new" className={`${primary} !hidden lg:!inline-flex`}><Plus size={17} /> New event</Link>
+            </div>
+
+            <div className="flex flex-col md:flex-row gap-2 md:gap-3 mb-4 md:mb-6">
+                <label className="relative block flex-1">
+                    <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--sw-muted2)] pointer-events-none" />
+                    <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events" aria-label="Search events"
+                        className="w-full h-11 rounded-xl border pl-10 pr-3 text-base md:text-sm" />
+                </label>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--sw-surface2)] md:w-72">
+                    {(['upcoming', 'past', 'all'] as const).map(value => (
+                        <button key={value} onClick={() => { setTab(value); setSearch(''); }} aria-pressed={!query && active === value}
+                            className={`min-h-9 rounded-lg text-sm font-semibold capitalize ${!query && active === value ? 'bg-[var(--sw-surface)] shadow-sm' : 'text-[var(--sw-muted)]'}`}>
+                            {value}
+                        </button>
+                    ))}
                 </div>
-                <Link href="/admin/events/new">
-                    <Button className="bg-[#2A2724] hover:bg-[#3D3935] text-white rounded-full px-6 py-2.5 font-bold shadow-sm">
-                        + Create Event
-                    </Button>
-                </Link>
             </div>
 
             {loading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {[1, 2, 3].map((i) => (
-                        <div key={i} className="relative">
-                            <div
-                                className="absolute inset-0 bg-[#FAF8F5] rounded-2xl translate-y-[-12px] z-0"
-                                style={{ clipPath: 'polygon(0% 20%, 40% 20%, 48% 0%, 100% 0%, 100% 100%, 0% 100%)' }}
-                            />
-                            <div className="relative z-10 min-h-[280px] bg-white border border-[#ECE8DF] rounded-2xl overflow-hidden flex flex-col animate-pulse">
-                                <div className="h-1 w-full bg-neutral-100" />
-                                <div className="p-10 flex flex-col flex-1">
-                                    <div className="flex justify-between mb-8">
-                                        <div className="h-4 w-14 bg-neutral-100 rounded-sm" />
-                                        <div className="h-4 w-24 bg-neutral-100 rounded-sm" />
-                                    </div>
-                                    <div className="space-y-3 mb-auto">
-                                        <div className="h-6 w-3/4 bg-neutral-100 rounded" />
-                                        <div className="h-4 w-1/2 bg-neutral-100 rounded-full" />
-                                    </div>
-                                    <div className="mt-12 pt-8 border-t border-dashed border-[#ECE8DF] flex justify-between items-center">
-                                        <div className="space-y-1">
-                                            <div className="h-2 w-16 bg-neutral-100 rounded" />
-                                            <div className="h-3 w-24 bg-neutral-100 rounded" />
-                                        </div>
-                                        <div className="h-8 w-8 bg-neutral-100 rounded-lg" />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    ))}
+                <div className="grid gap-2 md:gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="status" aria-label="Loading events">
+                    {[1, 2, 3, 4].map(i => <div key={i} className="h-[84px] md:h-60 rounded-2xl bg-[var(--sw-surface2)] animate-pulse" />)}
                 </div>
-            ) : events.length === 0 ? (
-                <Card className="p-12 text-center border-dashed border-2 border-[#ECE8DF]">
-                    <div className="text-neutral-500 mb-6 text-lg font-medium">No events found</div>
-                    <Link href="/admin/events/new">
-                        <Button className="bg-[#2A2724] hover:bg-[#3D3935] text-white rounded-full px-6 py-2 font-bold shadow-sm">
-                            Create your first event
-                        </Button>
-                    </Link>
-                </Card>
+            ) : failed ? (
+                <p role="alert" className="rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-6 text-center text-sm">
+                    Your events could not be loaded. Check your connection and reload the page.
+                </p>
+            ) : shown.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--sw-line2)] p-8 text-center">
+                    <p className="text-sm text-[var(--sw-muted)] mb-4">
+                        {query ? `No event matches “${search.trim()}”.` : events.length === 0 ? 'No events yet.' : `No ${active} events.`}
+                    </p>
+                    {!query && <Link href="/admin/events/new" className={primary}><Plus size={17} /> New event</Link>}
+                </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {events.map((event, index) => {
-                        const color = event.boothSettings?.themeColor || '#171717';
+                <ul className="grid gap-2 md:gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {shown.map(event => {
+                        const cover = covers[event.id];
+                        const color = event.boothSettings?.themeColor || '#6b6b73';
+                        const badge = !event.is_active ? 'Archived' : event.visibility === 'private' ? 'Only me' : soonLabel(daysUntil(event.date));
+                        const count = cover ? (cover.count === 0 ? 'no photos yet' : `${cover.count} photo${cover.count === 1 ? '' : 's'}`) : '';
                         return (
-                            <motion.div
-                                key={event.id}
-                                initial={{ opacity: 0, y: 20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: index * 0.1 }}
-                                style={{ rotate: index % 2 === 0 ? '-0.5deg' : '0.5deg' }}
-                                className="group"
-                            >
-                                <Link href={`/admin/events/${event.id}`} className="block relative">
-                                    {/* Folder Back Layer (The Tab) */}
-                                    <div
-                                        className="absolute inset-0 rounded-2xl transform translate-y-[-12px] transition-transform group-hover:translate-y-[-16px] duration-300 z-0"
-                                        style={{
-                                            clipPath: 'polygon(0% 20%, 40% 20%, 48% 0%, 100% 0%, 100% 100%, 0% 100%)',
-                                            backgroundColor: `${color}10`,
-                                            border: `1px solid ${color}20`,
-                                        }}
-                                    />
-
-                                    {/* Folder Front Layer (The Main Card) */}
-                                    <div
-                                        className="relative min-h-[280px] bg-white rounded-2xl shadow-sm transition-all duration-300 group-hover:translate-y-[-2px] flex flex-col z-10 overflow-hidden"
-                                        style={{
-                                            border: `1px solid ${color}15`,
-                                            boxShadow: `0 1px 3px 0 ${color}10`,
-                                        }}
-                                        onMouseEnter={e => {
-                                            (e.currentTarget as HTMLDivElement).style.boxShadow = `0 20px 40px -12px ${color}20, 0 4px 16px -4px ${color}15`;
-                                        }}
-                                        onMouseLeave={e => {
-                                            (e.currentTarget as HTMLDivElement).style.boxShadow = `0 1px 3px 0 ${color}10`;
-                                        }}
-                                    >
-                                        {/* Theme color accent strip */}
-                                        <div className="h-1 w-full flex-shrink-0" style={{ backgroundColor: color }} />
-
-                                        {/* Paper Texture Overlay */}
-                                        <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/paper-fibers.png')] rounded-2xl" />
-
-                                        <div className="p-10 flex flex-col h-full relative z-10 flex-1">
-                                            <div className="flex flex-wrap justify-between items-start gap-4 mb-8">
-                                                <div
-                                                    className="px-2 py-1 rounded-sm text-[8px] font-black uppercase tracking-[0.2em]"
-                                                    style={{
-                                                        backgroundColor: event.is_active ? color : '#f5f5f5',
-                                                        color: event.is_active ? '#fff' : '#a3a3a3',
-                                                    }}
-                                                >
-                                                    {event.is_active ? 'Active' : 'Archived'}
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => { e.preventDefault(); toggleVisibility(event); }}
-                                                    title={event.visibility === 'private' ? 'Only you — click to make public' : 'Public — click to make it only you'}
-                                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-sm text-[8px] font-black uppercase tracking-[0.2em] border transition-colors ${
-                                                        event.visibility === 'private'
-                                                            ? 'bg-neutral-900 text-white border-neutral-900'
-                                                            : 'bg-white text-neutral-500 border-[#ECE8DF] hover:border-neutral-400'
-                                                    }`}
-                                                >
-                                                    {event.visibility === 'private' ? <Lock size={9} /> : <Eye size={9} />}
-                                                    {event.visibility === 'private' ? 'Only me' : 'Public'}
-                                                </button>
-                                                <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest flex items-center gap-1">
-                                                    <Calendar size={10} />
-                                                    {new Date(event.date).toLocaleDateString(undefined, {
-                                                        month: 'short',
-                                                        day: 'numeric',
-                                                        year: 'numeric',
-                                                    })}
-                                                </div>
-                                            </div>
-
-                                            <div className="mb-auto space-y-6">
-                                                <h3 className={`text-2xl font-black text-[#2A2724] leading-tight sw-heading`}>
-                                                    {event.name}
-                                                </h3>
-
-                                                <div className="flex flex-wrap gap-2">
-                                                    <div
-                                                        className="inline-flex items-center gap-2 px-3 py-1 rounded-full border"
-                                                        style={{
-                                                            backgroundColor: `${color}08`,
-                                                            borderColor: `${color}20`,
-                                                        }}
-                                                    >
-                                                        <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-                                                        <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">
-                                                            {event.slug || 'no-slug'}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-12 pt-8 border-t border-dashed border-[#ECE8DF] flex items-center justify-between">
-                                                <div className="flex flex-col gap-1">
-                                                    <span className="text-[9px] font-black text-neutral-300 uppercase tracking-widest">
-                                                        Serial Number
-                                                    </span>
-                                                    <span className="text-[10px] font-bold text-[#2A2724] uppercase tracking-widest">
-                                                        SR-{event.id.slice(0, 8)}
-                                                    </span>
-                                                </div>
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        handleDelete(event);
-                                                    }}
-                                                    disabled={deletingId === event.id}
-                                                    className="text-neutral-300 hover:text-red-500 transition-colors p-2 hover:bg-red-50/60 rounded-lg disabled:opacity-40"
-                                                >
-                                                    {deletingId === event.id
-                                                        ? <div className="w-[18px] h-[18px] border-2 border-neutral-300 border-t-red-500 rounded-full animate-spin" />
-                                                        : <Trash2 size={18} />}
-                                                </button>
-                                            </div>
-                                        </div>
+                            <li key={event.id} className={`relative rounded-2xl bg-[var(--sw-surface)] border border-[var(--sw-line)] overflow-hidden transition-shadow [@media(hover:hover)]:hover:shadow-lg ${deletingId === event.id ? 'opacity-50 pointer-events-none' : ''}`}>
+                                <Link href={`/admin/events/${event.id}`} className="flex items-center gap-3 p-2.5 pr-12 md:block md:p-0">
+                                    <div className="relative shrink-0 w-16 h-16 rounded-xl md:w-full md:h-44 md:rounded-none overflow-hidden"
+                                        style={{ background: `linear-gradient(150deg, ${color}55, ${color}cc)` }}>
+                                        {cover?.url && <img src={cover.url} alt="" loading="lazy" className="w-full h-full object-cover" />}
+                                        {badge && <span className="hidden md:inline-block absolute top-2.5 left-2.5 rounded-full bg-[#fff] text-[#111114] px-2.5 py-1 text-xs font-bold">{badge}</span>}
+                                    </div>
+                                    <div className="min-w-0 md:px-4 md:py-3 md:pr-12">
+                                        <h2 className="text-[15px] font-semibold tracking-tight leading-snug line-clamp-2 md:line-clamp-1">{event.name}</h2>
+                                        <p className="mt-0.5 text-sm text-[var(--sw-muted)] truncate">{[formatDay(event.date), count].filter(Boolean).join(' · ')}</p>
+                                        {badge && <p className="md:hidden mt-0.5 text-xs font-bold">{badge}</p>}
                                     </div>
                                 </Link>
-                            </motion.div>
+                                <button onClick={() => setMenuFor(event)} aria-label={`Options for ${event.name}`} aria-haspopup="dialog"
+                                    className="absolute right-1 top-1/2 -translate-y-1/2 md:top-auto md:bottom-2 md:translate-y-0 w-11 h-11 grid place-items-center rounded-full text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)]">
+                                    <MoreHorizontal size={20} />
+                                </button>
+                            </li>
                         );
                     })}
-                </div>
+                </ul>
             )}
+
+            {menuFor && (
+                <Sheet title={menuFor.name} onClose={() => setMenuFor(null)}>
+                    <Link href={`/admin/events/${menuFor.id}`} className={sheetRow}><Settings2 size={19} /> Manage event</Link>
+                    <a href={`/e/${menuFor.slug}`} target="_blank" rel="noreferrer" className={sheetRow} onClick={() => setMenuFor(null)}><ExternalLink size={19} /> Launch booth</a>
+                    <button className={sheetRow} onClick={() => { setSharing(menuFor); setMenuFor(null); }}><QrCode size={19} /> Share QR</button>
+                    <button className={sheetRow} onClick={() => toggleVisibility(menuFor)}>
+                        {menuFor.visibility === 'private' ? <><Eye size={19} /> Show on my public page</> : <><Lock size={19} /> Hide from my public page</>}
+                    </button>
+                    <button className={`${sheetRow} text-red-500 border-t border-[var(--sw-line)] mt-2`} onClick={() => handleDelete(menuFor)}><Trash2 size={19} /> Delete event</button>
+                </Sheet>
+            )}
+            {sharing && <ShareSheet event={sharing} onClose={() => setSharing(null)} />}
         </div>
     );
 }

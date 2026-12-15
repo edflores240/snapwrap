@@ -1,186 +1,149 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
+import { ChevronRight, ExternalLink, Plus, QrCode } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAdmin } from '../layout';
-import { 
-    Calendar, 
-    Camera, 
-    HardDrive, 
-    Activity, 
-    ArrowUpRight, 
-    Clock, 
-    Plus, 
-    Palette 
-} from 'lucide-react';
+import ShareSheet from '@/components/admin/ShareSheet';
+import { daysUntil, fetchAdminEvents, formatDay, soonLabel, type AdminEvent } from '@/lib/admin-events';
 
+interface RecentPhoto { id: string; event_id: string; image_url: string | null; thumb_url?: string | null }
+
+const card = 'rounded-2xl bg-[var(--sw-surface)] border border-[var(--sw-line)]';
 
 export default function AdminDashboard() {
-    const { profile } = useAdmin();
-    const [stats, setStats] = useState({ events: 0, photos: 0, storage: '0 MB' });
-    const [recentPhotos, setRecentPhotos] = useState<any[]>([]);
+    const { profile, pendingBookingCount } = useAdmin();
+    const [events, setEvents] = useState<AdminEvent[]>([]);
+    const [photoCount, setPhotoCount] = useState(0);
+    const [recent, setRecent] = useState<RecentPhoto[]>([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
+    const [sharing, setSharing] = useState(false);
 
     useEffect(() => {
-        fetchData();
+        (async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+                const [list, { count }, { data: photos }] = await Promise.all([
+                    fetchAdminEvents(user.id),
+                    supabase.from('photos').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
+                    supabase.from('photos').select('id, event_id, image_url, thumb_url').eq('user_id', user.id)
+                        .order('created_at', { ascending: false }).limit(8),
+                ]);
+                setEvents(list);
+                setPhotoCount(count ?? 0);
+                setRecent((photos ?? []) as RecentPhoto[]);
+            } catch (error) {
+                console.error('Error loading home:', error);
+                setFailed(true);
+            } finally {
+                setLoading(false);
+            }
+        })();
     }, []);
-
-    const fetchData = async () => {
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
-            const [
-                { count: eventsCount },
-                { count: photosCount },
-                { data: activity }
-            ] = await Promise.all([
-                supabase.from('events').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
-                supabase.from('photos').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
-                supabase.from('photos')
-                    .select('id, created_at, image_url, events(name)')
-                    .eq('user_id', user.id)
-                    .order('created_at', { ascending: false })
-                    .limit(5)
-            ]);
-
-            setStats({
-                events: eventsCount || 0,
-                photos: photosCount || 0,
-                storage: `${((photosCount || 0) * 0.8).toFixed(1)} MB`,
-            });
-            setRecentPhotos(activity || []);
-        } catch (error) {
-            console.error('Error fetching dashboard data:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const statItems = [
-        { label: 'Total Events', value: stats.events.toString(), icon: Calendar, color: 'text-[#8B6E3F]', bg: 'bg-[#F5F0E6]' },
-        { label: 'Total Photos', value: stats.photos.toString(), icon: Camera, color: 'text-[#5A7350]', bg: 'bg-[#EBF0E9]' },
-        { label: 'Storage Used', value: stats.storage, icon: HardDrive, color: 'text-[#5B4F96]', bg: 'bg-[#EAE8F5]' },
-        { label: 'System Status', value: 'Active', icon: Activity, color: 'text-[#5A7350]', bg: 'bg-[#EBF0E9]' },
-    ];
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center h-[60vh]">
-                <div className="w-6 h-6 border-2 border-neutral-200 border-t-[#2A2724] rounded-full animate-spin" />
+            <div className="flex items-center justify-center h-[60vh]" role="status" aria-label="Loading">
+                <div className="w-6 h-6 border-2 border-[var(--sw-line2)] border-t-[var(--sw-ink)] rounded-full animate-spin" />
             </div>
         );
     }
 
+    // The soonest event still to come
+    const next = events
+        .filter(e => e.is_active && daysUntil(e.date) >= 0)
+        .sort((a, b) => daysUntil(a.date) - daysUntil(b.date))[0];
+
     return (
-        <div className="space-y-12">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div>
-                    <h1 className={`text-4xl font-black tracking-tight text-[#2A2724] mb-2 sw-heading`}>
-                        {profile?.business_name ? `Welcome, ${profile.business_name}` : 'Overview'}
-                    </h1>
-                    <p className="text-neutral-500 font-medium">Monitoring your photo booth ecosystem.</p>
-                </div>
-            </div>
+        <div>
+            <p className="text-sm text-[var(--sw-muted)] truncate">{profile?.business_name || profile?.username}</p>
+            <h1 className="text-3xl md:text-4xl sw-heading mb-5 md:mb-8">Home</h1>
 
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {statItems.map((stat) => {
-                    const Icon = stat.icon;
-                    return (
-                        <Card key={stat.label} className="p-8 hover:shadow-xl transition-all duration-300 border-[#ECE8DF] group">
-                            <div className="flex justify-between items-start mb-6">
-                                <div className={`p-3 rounded-2xl ${stat.bg} ${stat.color} transition-transform group-hover:scale-110`}>
-                                    <Icon size={24} />
-                                </div>
+            {failed && <p role="alert" className={`${card} p-4 mb-4 text-sm`}>Your events could not be loaded. Check your connection and reload the page.</p>}
+
+            <div className="grid gap-4 lg:grid-cols-5 lg:gap-6 lg:items-start">
+                <div className="space-y-4 lg:col-span-3 min-w-0">
+                    {next ? (
+                        <section aria-label="Next event" className="rounded-3xl p-5 md:p-7 text-white bg-[linear-gradient(150deg,#2b2b33,#111114_60%,#2f3a12)]">
+                            <span className="inline-block rounded-full bg-[var(--sw-accent)] text-[var(--sw-accent-ink)] px-3 py-1 text-xs font-bold">
+                                {soonLabel(daysUntil(next.date)) ?? 'Next event'}
+                            </span>
+                            <Link href={`/admin/events/${next.id}`} className="block mt-3">
+                                <h2 className="text-2xl md:text-3xl font-semibold tracking-tight leading-tight break-words">{next.name}</h2>
+                                <p className="mt-1 text-sm text-white/70 line-clamp-1">
+                                    {formatDay(next.date, true)}{next.description ? ` · ${next.description}` : ''}
+                                </p>
+                            </Link>
+                            <div className="mt-4 grid grid-cols-2 gap-2 max-w-md">
+                                <a href={`/e/${next.slug}`} target="_blank" rel="noreferrer" className="min-h-12 rounded-xl bg-[#fff] text-[#111114] text-sm font-bold flex items-center justify-center gap-2">
+                                    Launch booth <ExternalLink size={15} />
+                                </a>
+                                <button onClick={() => setSharing(true)} className="min-h-12 rounded-xl bg-white/15 text-sm font-bold flex items-center justify-center gap-2">
+                                    <QrCode size={16} /> Share QR
+                                </button>
                             </div>
-                            <h3 className={`text-4xl font-black tracking-tight mb-2 text-[#2A2724] sw-heading`}>{stat.value}</h3>
-                            <p className="text-xs font-black text-neutral-400 uppercase tracking-widest">{stat.label}</p>
-                        </Card>
-                    );
-                })}
-            </div>
+                        </section>
+                    ) : !failed && (
+                        <section className={`${card} p-6 text-center`}>
+                            <h2 className="text-lg font-semibold tracking-tight">No upcoming events</h2>
+                            <p className="mt-1 text-sm text-[var(--sw-muted)]">Create one and its booth is ready to launch.</p>
+                            <Link href="/admin/events/new" className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] px-6 text-sm font-bold">
+                                <Plus size={17} /> New event
+                            </Link>
+                        </section>
+                    )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-                {/* Recent Activity */}
-                <div className="lg:col-span-2 space-y-6">
-                    <div className="flex items-center justify-between">
-                        <h3 className={`text-xl font-black tracking-tight text-[#2A2724] sw-heading`}>Recent Activity</h3>
-                        <Link href="/admin/events" className="text-xs font-black text-neutral-400 hover:text-[#2A2724] transition-colors uppercase tracking-widest">
-                            View All
+                    {pendingBookingCount > 0 && (
+                        <Link href="/admin/bookings" className={`${card} flex items-center gap-3 p-4`}>
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+                            <span className="min-w-0">
+                                <span className="block text-sm font-semibold">{pendingBookingCount === 1 ? '1 booking is waiting' : `${pendingBookingCount} bookings are waiting`}</span>
+                                <span className="block text-sm text-[var(--sw-muted)]">Confirm or decline {pendingBookingCount === 1 ? 'it' : 'them'}</span>
+                            </span>
+                            <ChevronRight size={20} className="ml-auto text-[var(--sw-muted2)] shrink-0" />
                         </Link>
-                    </div>
+                    )}
 
-                    <div className="space-y-3">
-                        {recentPhotos.length === 0 ? (
-                            <div className="p-12 text-center rounded-3xl bg-[#FAF8F5] border border-dashed border-[#ECE8DF]">
-                                <p className="text-neutral-400 font-medium">No recent activity recorded yet.</p>
-                            </div>
-                        ) : (
-                            recentPhotos.map((photo) => (
-                                <div key={photo.id} className="group flex items-center justify-between p-4 rounded-2xl bg-white border border-[#ECE8DF] hover:border-[#2A2724] transition-all duration-300">
-                                    <div className="flex items-center gap-5">
-                                        <div className="w-14 h-14 rounded-xl bg-[#FAF8F5] overflow-hidden flex-shrink-0 border border-[#ECE8DF]">
-                                            {(photo.final_url || photo.image_url) && (
-                                                <img
-                                                    src={photo.final_url || photo.image_url}
-                                                    alt="Recent"
-                                                    className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-500"
-                                                />
-                                            )}
-                                        </div>
-                                        <div>
-                                            <div className="font-bold text-[#2A2724]">
-                                                Shot taken at <span className="text-neutral-500 font-medium">{photo.events?.name || 'Unknown Event'}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2 text-xs font-bold text-neutral-400 uppercase tracking-tighter mt-1">
-                                                <Clock size={12} />
-                                                {new Date(photo.created_at).toLocaleString()}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="opacity-0 group-hover:opacity-100 transition-opacity pr-4">
-                                        <ArrowUpRight size={20} className="text-neutral-300" />
-                                    </div>
-                                </div>
-                            ))
-                        )}
+                    <div className="grid grid-cols-3 gap-2 md:gap-3">
+                        {([
+                            ['Events', events.length, '/admin/events'],
+                            ['Photos', photoCount, '/admin/events'],
+                            ['Requests', pendingBookingCount, '/admin/bookings'],
+                        ] as const).map(([label, value, href]) => (
+                            <Link key={label} href={href} className={`${card} p-3 md:p-4`}>
+                                <span className="block text-2xl md:text-3xl font-semibold tracking-tight tabular-nums">{failed ? '–' : value}</span>
+                                <span className="block text-sm text-[var(--sw-muted)]">{label}</span>
+                            </Link>
+                        ))}
                     </div>
                 </div>
 
-                {/* Quick Actions */}
-                <div className="space-y-6">
-                    <h3 className={`text-xl font-black tracking-tight text-[#2A2724] sw-heading`}>Quick Actions</h3>
-                    <div className="space-y-4">
-                        <Link href="/admin/events/new">
-                            <div className="p-6 rounded-3xl bg-[#2A2724] text-white hover:bg-[#3D3935] transition-all cursor-pointer flex items-center gap-5 group shadow-sm border border-[#2A2724]">
-                                <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                    <Plus size={24} />
-                                </div>
-                                <div>
-                                    <div className="font-bold tracking-tight">Create Event</div>
-                                    <div className="text-xs font-medium opacity-70">Launch a new experience</div>
-                                </div>
-                            </div>
-                        </Link>
-
-                        <Link href="/admin/templates/new">
-                            <div className="p-6 rounded-3xl bg-white border border-[#ECE8DF] hover:border-[#2A2724] transition-all cursor-pointer flex items-center gap-5 group shadow-sm">
-                                <div className="w-12 h-12 rounded-2xl bg-[#FAF8F5] flex items-center justify-center group-hover:scale-110 transition-transform">
-                                    <Palette size={24} />
-                                </div>
-                                <div>
-                                    <div className="font-bold tracking-tight text-[#2A2724]">Design Template</div>
-                                    <div className="text-xs text-neutral-400 font-medium">Customize the look</div>
-                                </div>
-                            </div>
-                        </Link>
+                <section className="lg:col-span-2 min-w-0 mt-2 lg:mt-0">
+                    <div className="flex items-center justify-between mb-2">
+                        <h2 className="text-base font-semibold tracking-tight">Latest photos</h2>
+                        <Link href="/admin/events" className="min-h-10 flex items-center text-sm font-medium text-[var(--sw-muted)]">See all</Link>
                     </div>
-                </div>
+                    {recent.length === 0 ? (
+                        <p className={`${card} border-dashed p-6 text-center text-sm text-[var(--sw-muted)]`}>Photos from your booths show up here.</p>
+                    ) : (
+                        <div className="grid grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                            {recent.map(photo => (
+                                <Link key={photo.id} href={`/admin/events/${photo.event_id}`} className="block aspect-[3/4] rounded-xl overflow-hidden bg-[var(--sw-surface2)]">
+                                    {(photo.thumb_url || photo.image_url) && (
+                                        <img src={photo.thumb_url || photo.image_url!} loading="lazy" className="w-full h-full object-cover"
+                                            alt={`Photo from ${events.find(e => e.id === photo.event_id)?.name ?? 'an event'}`} />
+                                    )}
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+                </section>
             </div>
+
+            {sharing && next && <ShareSheet event={next} onClose={() => setSharing(false)} />}
         </div>
     );
 }

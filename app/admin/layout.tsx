@@ -13,16 +13,18 @@ import { ThemeScript, useSwTheme } from '@/lib/sw-theme';
 
 const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-sw-serif', display: 'swap' });
 import {
-    LayoutDashboard,
+    Home,
     Calendar,
     LogOut,
-    ChevronRight,
     UserCircle,
     Settings as SettingsIcon,
     CalendarCheck,
     Menu,
-    X,
+    Palette,
+    LayoutTemplate,
+    Plus,
 } from 'lucide-react';
+import Sheet, { sheetRow } from '@/components/admin/Sheet';
 
 // ── Context ─────────────────────────────────────────────────────────────────
 interface AdminContextValue {
@@ -30,6 +32,7 @@ interface AdminContextValue {
     profile: Profile | null;
     refreshProfile: () => Promise<void>;
     pendingReviewCount: number;
+    pendingBookingCount: number;
 }
 
 const AdminContext = createContext<AdminContextValue>({
@@ -37,6 +40,7 @@ const AdminContext = createContext<AdminContextValue>({
     profile: null,
     refreshProfile: async () => {},
     pendingReviewCount: 0,
+    pendingBookingCount: 0,
 });
 
 export function useAdmin() {
@@ -51,7 +55,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [loading, setLoading] = useState(true);
     const [user, setUser] = useState<User | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
-    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
     const [pendingReviewCount, setPendingReviewCount] = useState(0);
     const [pendingBookingCount, setPendingBookingCount] = useState(0);
 
@@ -164,6 +168,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         setLoading(false);
     };
 
+    useEffect(() => { setMoreOpen(false); }, [pathname]);
+
     const handleLogout = async () => {
         await supabase.auth.signOut();
         router.push('/admin/login');
@@ -188,7 +194,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
 
     const navItems = [
-        { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+        { name: 'Home', href: '/admin/dashboard', icon: Home },
         { name: 'Events', href: '/admin/events', icon: Calendar },
         { name: 'Bookings', href: '/admin/bookings', icon: CalendarCheck },
         { name: 'Profile', href: '/admin/profile', icon: UserCircle },
@@ -200,116 +206,120 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         return shell(<div className="min-h-dvh">{children}</div>);
     }
 
-    const SidebarContent = () => (
-        <>
-            <div className="h-16 px-5 flex items-center justify-between border-b border-[var(--sw-line)]">
-                <Link href="/admin/dashboard" className="flex items-center gap-2.5 group" onClick={() => setSidebarOpen(false)}>
-                    <Logo size={30} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-105" />
-                    <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
-                </Link>
-                {/* Close button, mobile only */}
-                <button
-                    className="lg:hidden p-2 rounded-lg text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
-                    onClick={() => setSidebarOpen(false)}
-                    aria-label="Close menu"
-                >
-                    <X size={18} />
-                </button>
-            </div>
+    // The page editors use the whole screen and have their own way back
+    const fullScreen = pathname.includes('/appearance') || pathname.startsWith('/admin/templates');
 
-            <div className="px-3 py-5 flex-1 overflow-y-auto">
-                <nav className="space-y-1" aria-label="Main">
-                    {navItems.map((item) => {
-                        const isActive = pathname.startsWith(item.href);
-                        const Icon = item.icon;
-                        const badge = item.name === 'Profile' ? pendingReviewCount : item.name === 'Bookings' ? pendingBookingCount : 0;
-                        return (
-                            <Link key={item.href} href={item.href} onClick={() => setSidebarOpen(false)} aria-current={isActive ? 'page' : undefined}>
-                                <div className={`relative flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-surface2)] text-[var(--sw-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>
-                                    {isActive && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-[var(--sw-primary)]" />}
-                                    <div className="flex items-center gap-3">
-                                        <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} />
-                                        <span className="text-sm font-medium tracking-tight">{item.name}</span>
-                                    </div>
-                                    {badge > 0 && (
-                                        <span className="flex items-center justify-center min-w-5 h-5 px-1 rounded-full text-[10px] font-bold bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]">
-                                            {badge}
-                                        </span>
-                                    )}
-                                </div>
-                            </Link>
-                        );
-                    })}
-                </nav>
-            </div>
-
-            {/* Theme and user */}
-            <div className="p-4 space-y-3 border-t border-[var(--sw-line)]">
-                <div className="flex items-center justify-between gap-2 px-1">
-                    <span className="text-xs text-[var(--sw-muted)]">Theme</span>
-                    <ThemeToggle compact />
-                </div>
-                {profile && (
-                    <p className="px-1 text-xs font-medium text-[var(--sw-muted)] truncate">{profile.business_name || profile.username}</p>
-                )}
-                <button
-                    onClick={handleLogout}
-                    className="flex items-center gap-3 px-3.5 py-2.5 w-full text-left rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-500"
-                >
-                    <LogOut size={18} strokeWidth={1.75} />
-                    <span className="text-sm font-medium tracking-tight">Sign out</span>
-                </button>
-            </div>
-        </>
-    );
+    const tabs = [
+        { name: 'Home', href: '/admin/dashboard', icon: Home, on: pathname.startsWith('/admin/dashboard'), badge: 0 },
+        { name: 'Events', href: '/admin/events', icon: Calendar, on: pathname.startsWith('/admin/events') && pathname !== '/admin/events/new', badge: 0 },
+        { name: 'New', href: '/admin/events/new', icon: Plus, on: pathname === '/admin/events/new', badge: 0 },
+        { name: 'Bookings', href: '/admin/bookings', icon: CalendarCheck, on: pathname.startsWith('/admin/bookings'), badge: pendingBookingCount },
+    ];
+    const moreOn = ['/admin/profile', '/admin/settings', '/admin/templates'].some(p => pathname.startsWith(p));
+    const badgeClass = 'flex items-center justify-center min-w-5 h-5 px-1 rounded-full text-[11px] font-bold bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]';
 
     return shell(
-        <AdminContext.Provider value={{ user, profile, refreshProfile, pendingReviewCount }}>
+        <AdminContext.Provider value={{ user, profile, refreshProfile, pendingReviewCount, pendingBookingCount }}>
             <div className="min-h-dvh flex antialiased">
 
-                {/* Mobile overlay */}
-                {sidebarOpen && (
-                    <div
-                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 lg:hidden"
-                        onClick={() => setSidebarOpen(false)}
-                    />
-                )}
+                {/* Sidebar: computers and tablets on their side */}
+                <aside className="hidden lg:flex w-64 bg-[var(--sw-surface)] border-r border-[var(--sw-line)] flex-col fixed inset-y-0 left-0 z-40 overflow-hidden">
+                    <div className="h-16 px-5 flex items-center border-b border-[var(--sw-line)]">
+                        <Link href="/admin/dashboard" className="flex items-center gap-2.5 group">
+                            <Logo size={30} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-105" />
+                            <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
+                        </Link>
+                    </div>
 
-                {/* Sidebar: fixed on desktop, slides in on mobile */}
-                <aside className={`
-                    w-64 bg-[var(--sw-surface)] border-r border-[var(--sw-line)] flex flex-col
-                    fixed inset-y-0 left-0 z-50 overflow-hidden
-                    transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]
-                    ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-                    lg:translate-x-0
-                `}>
-                    <SidebarContent />
+                    <div className="px-3 py-5 flex-1 overflow-y-auto">
+                        <nav className="space-y-1" aria-label="Main">
+                            {navItems.map((item) => {
+                                const isActive = pathname.startsWith(item.href);
+                                const Icon = item.icon;
+                                const badge = item.name === 'Profile' ? pendingReviewCount : item.name === 'Bookings' ? pendingBookingCount : 0;
+                                return (
+                                    <Link key={item.href} href={item.href} aria-current={isActive ? 'page' : undefined}
+                                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>
+                                        <span className="flex items-center gap-3">
+                                            <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} />
+                                            <span className="text-sm font-medium tracking-tight">{item.name}</span>
+                                        </span>
+                                        {badge > 0 && <span className={isActive ? `${badgeClass} ring-1 ring-current` : badgeClass}>{badge}</span>}
+                                    </Link>
+                                );
+                            })}
+                        </nav>
+                    </div>
+
+                    {/* Theme and user */}
+                    <div className="p-4 space-y-3 border-t border-[var(--sw-line)]">
+                        <div className="flex items-center justify-between gap-2 px-1">
+                            <span className="text-xs text-[var(--sw-muted)]">Theme</span>
+                            <ThemeToggle compact />
+                        </div>
+                        {profile && (
+                            <p className="px-1 text-xs font-medium text-[var(--sw-muted)] truncate">{profile.business_name || profile.username}</p>
+                        )}
+                        <button
+                            onClick={handleLogout}
+                            className="flex items-center gap-3 px-3.5 py-2.5 w-full text-left rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-500"
+                        >
+                            <LogOut size={18} strokeWidth={1.75} />
+                            <span className="text-sm font-medium tracking-tight">Sign out</span>
+                        </button>
+                    </div>
                 </aside>
 
                 {/* Main */}
                 <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
-                    {/* Mobile top bar */}
-                    <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-[var(--sw-bg)]/85 backdrop-blur-md border-b border-[var(--sw-line)]">
-                        <Link href="/admin/dashboard" className="flex items-center gap-2">
-                            <Logo size={28} />
-                            <span className="font-semibold tracking-tight text-sm">SnapWrap</span>
-                        </Link>
-                        <button
-                            onClick={() => setSidebarOpen(true)}
-                            className="p-2 rounded-xl text-[var(--sw-muted)] hover:bg-[var(--sw-surface2)] transition-colors"
-                            aria-label="Open menu"
-                        >
-                            <Menu size={20} />
-                        </button>
-                    </div>
-
                     <main className="flex-1">
                         {pathname.includes('/appearance')
                             ? children
-                            : <div className="max-w-6xl mx-auto p-5 md:p-8 lg:p-12">{children}</div>
+                            : <div className={`max-w-6xl mx-auto px-4 pt-5 md:p-8 lg:p-12 ${fullScreen ? 'pb-5' : 'pb-[calc(var(--sw-tabbar)+2rem)] md:pb-[calc(var(--sw-tabbar)+2rem)] lg:pb-12'}`}>{children}</div>
                         }
                     </main>
                 </div>
+
+                {/* Tab bar: phones and upright tablets */}
+                {!fullScreen && (
+                    <nav aria-label="Main" className="lg:hidden fixed inset-x-0 bottom-0 z-40 h-[var(--sw-tabbar)] pb-[env(safe-area-inset-bottom)] bg-[var(--sw-surface)] border-t border-[var(--sw-line)] grid grid-cols-5">
+                        {tabs.map(({ name, href, icon: Icon, on, badge }) => (
+                            <Link key={name} href={href} aria-current={on ? 'page' : undefined}
+                                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${on ? 'text-[var(--sw-ink)]' : 'text-[var(--sw-muted)]'}`}>
+                                {name === 'New' ? (
+                                    <span className="w-11 h-11 -mt-5 grid place-items-center rounded-full bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] shadow-lg"><Icon size={22} /></span>
+                                ) : (
+                                    <span className={`h-7 w-11 grid place-items-center rounded-full ${on ? 'bg-[var(--sw-accent)] text-[var(--sw-accent-ink)]' : ''}`}><Icon size={20} strokeWidth={on ? 2.25 : 1.75} /></span>
+                                )}
+                                {name}
+                                {badge > 0 && <span className={`${badgeClass} absolute top-1 left-1/2 ml-2`}>{badge}</span>}
+                            </Link>
+                        ))}
+                        <button onClick={() => setMoreOpen(true)} aria-haspopup="dialog"
+                            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${moreOn ? 'text-[var(--sw-ink)]' : 'text-[var(--sw-muted)]'}`}>
+                            <span className={`h-7 w-11 grid place-items-center rounded-full ${moreOn ? 'bg-[var(--sw-accent)] text-[var(--sw-accent-ink)]' : ''}`}><Menu size={20} /></span>
+                            More
+                            {pendingReviewCount > 0 && <span className={`${badgeClass} absolute top-1 left-1/2 ml-2`}>{pendingReviewCount}</span>}
+                        </button>
+                    </nav>
+                )}
+
+                {moreOpen && (
+                    <Sheet title={profile?.business_name || profile?.username || 'More'} onClose={() => setMoreOpen(false)}>
+                        <Link href="/admin/profile" className={sheetRow} onClick={() => setMoreOpen(false)}>
+                            <UserCircle size={19} /> Profile
+                            {pendingReviewCount > 0 && <span className={`${badgeClass} ml-auto`}>{pendingReviewCount}</span>}
+                        </Link>
+                        <Link href="/admin/profile/appearance" className={sheetRow} onClick={() => setMoreOpen(false)}><Palette size={19} /> Page design</Link>
+                        <Link href="/admin/templates/new" className={sheetRow} onClick={() => setMoreOpen(false)}><LayoutTemplate size={19} /> New print template</Link>
+                        <Link href="/admin/settings" className={sheetRow} onClick={() => setMoreOpen(false)}><SettingsIcon size={19} /> Settings</Link>
+                        <div className="flex items-center justify-between gap-3 min-h-14 px-3 border-t border-[var(--sw-line)] mt-2">
+                            <span className="text-[15px] font-medium">Theme</span>
+                            <ThemeToggle compact />
+                        </div>
+                        <button onClick={handleLogout} className={`${sheetRow} text-red-500`}><LogOut size={19} /> Sign out</button>
+                    </Sheet>
+                )}
             </div>
         </AdminContext.Provider>
     );

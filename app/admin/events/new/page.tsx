@@ -201,8 +201,9 @@ export default function NewEventPage() {
                     <div className="flex gap-4 pt-4">
                         <Button
                             type="button"
+                            variant="secondary"
                             onClick={() => router.back()}
-                            className="flex-1 rounded-full border border-[#ECE8DF] text-[#2A2724] hover:bg-[#ECE8DF]/40 font-semibold"
+                            className="flex-1 rounded-full font-semibold"
                         >
                             Cancel
                         </Button>

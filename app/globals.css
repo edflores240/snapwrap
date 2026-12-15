@@ -164,7 +164,10 @@ select:focus {
   background: var(--sw-bg); color: var(--sw-ink);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   color-scheme: light;
+  /* Height of the admin tab bar, so fixed buttons can sit above it */
+  --sw-tabbar: calc(64px + env(safe-area-inset-bottom));
 }
+@media (min-width: 1024px) { .sw-app { --sw-tabbar: 0px; } }
 html[data-sw-theme="dark"] .sw-app {
   --sw-bg: #0B0B0C; --sw-surface: #131315; --sw-surface2: #1B1B1E;
   --sw-line: rgba(255,255,255,0.10); --sw-line2: rgba(255,255,255,0.18);

@@ -587,7 +587,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Mobile sticky save */}
-            <div className="fixed bottom-0 left-64 right-0 p-4 bg-white/80 backdrop-blur-md border-t border-[#ECE8DF] flex justify-end md:hidden z-50">
+            <div className="fixed bottom-[var(--sw-tabbar)] left-0 right-0 px-4 py-3 bg-white/80 backdrop-blur-md border-t border-[#ECE8DF] flex justify-end md:hidden z-30 [&>button]:w-full">
                 <Button onClick={handleSave} disabled={saving}
                     className="rounded-full px-8 h-11 font-bold text-sm bg-[#2A2724] text-white hover:bg-[#3D3935]">
                     {saving ? 'Saving...' : 'Save Changes'}

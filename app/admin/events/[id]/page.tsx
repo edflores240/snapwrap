@@ -1470,7 +1470,7 @@ export default function EventDetailPage() {
                         initial={{ y: 100, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: 100, opacity: 0 }}
-                        className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[250] bg-white border border-neutral-200 rounded-2xl shadow-2xl p-6 flex items-center gap-10"
+                        className="fixed bottom-[calc(var(--sw-tabbar)+1rem)] lg:bottom-10 left-1/2 -translate-x-1/2 z-[250] bg-white border border-neutral-200 rounded-2xl shadow-2xl p-6 flex items-center gap-10"
                     >
                         <div className="flex flex-col gap-1 pr-10 border-r border-neutral-100">
                             <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">Active Batch</span>

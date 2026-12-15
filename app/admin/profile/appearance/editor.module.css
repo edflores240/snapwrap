@@ -1,6 +1,5 @@
 /* Appearance editor. Follows the admin light/dark variables. Lays itself out by its own width. */
-.root { container-type: size; height: calc(100dvh - 3.5rem); color: var(--sw-ink); }
-@media (min-width: 1024px) { .root { height: 100dvh; } }
+.root { container-type: size; height: 100dvh; color: var(--sw-ink); }
 .app { display: grid; height: 100%; grid-template-columns: 76px 340px minmax(0, 1fr); grid-template-rows: 60px minmax(0, 1fr); }
 .root button, .root input, .root select { font: inherit; }
 .root button { cursor: pointer; }
