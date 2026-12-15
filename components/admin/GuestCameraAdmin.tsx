@@ -366,6 +366,19 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                                     <p className="text-xs text-neutral-400">{f.h}</p>
                                 </div>
                             ))}
+                            {(() => {
+                                const t = (v: string) => (v ? new Date(v).getTime() : null);
+                                const o = t(cfg.opensAt), c = t(cfg.closesAt), r = t(cfg.revealAt);
+                                const notes = [
+                                    o !== null && c !== null && c <= o && 'The camera closes before it opens, so guests would never be able to take photos.',
+                                    c !== null && r !== null && r < c && 'The album is revealed before the camera closes. Guests can still be taking photos then.',
+                                ].filter(Boolean) as string[];
+                                return notes.length > 0 ? (
+                                    <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs px-4 py-3 space-y-1">
+                                        {notes.map(n => <p key={n}>{n}</p>)}
+                                    </div>
+                                ) : null;
+                            })()}
                             <div className="flex gap-3 pt-2">
                                 <button onClick={releaseNow} disabled={saving} className="flex-1 py-3 rounded-xl text-white text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2" style={{ background: accent }}>
                                     <Unlock size={14} /> Release album now

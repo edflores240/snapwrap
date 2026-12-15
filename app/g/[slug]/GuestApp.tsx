@@ -8,7 +8,7 @@ import {
     loadGuestIdentity, readGuestConfig, saveGuestIdentity, uuid,
     type CapturedShot, type GuestIdentity, type GuestPhoto, type GuestState,
 } from '@/lib/guest-camera';
-import { enqueuePhoto, initUploadQueue, listQueuedPhotos, onPhotoRejected, removeQueuedPhoto, useUploadQueue } from '@/lib/upload-queue';
+import { enqueuePhoto, initUploadQueue, listQueuedPhotos, onPhotoRejected, removeQueuedPhoto, retryUploadsNow, useUploadQueue } from '@/lib/upload-queue';
 import GuestCamera from './GuestCamera';
 import ImageViewer, { viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import { accentOnDark, contrastOn, resolveEventTheme } from '@/lib/event-theme';
@@ -356,6 +356,18 @@ export default function GuestApp({ event }: { event: GuestEvent }) {
                     <h2 className={`text-2xl font-black tracking-tight ${eventTitleClass(event.config)}`}>Your shots</h2>
                     <span className="text-xs opacity-50">{shots.length} / {quota}</span>
                 </div>
+                {queue.pending > 0 && (queue.status === 'retrying' || queue.status === 'offline') && (
+                    <div className="mb-4 rounded-2xl px-4 py-3 text-sm flex items-center gap-3" style={card}>
+                        <span className="flex-1 leading-snug">
+                            {queue.status === 'offline'
+                                ? 'No connection. Your photos are safe on this phone and will send when you are back online.'
+                                : 'A photo is taking a while to send. It is safe on this phone and we will keep trying.'}
+                        </span>
+                        {queue.status === 'retrying' && (
+                            <button onClick={retryUploadsNow} className="shrink-0 px-4 py-2 rounded-full text-xs font-bold" style={{ background: accent, color: onAccent }}>Try now</button>
+                        )}
+                    </div>
+                )}
                 {shots.length === 0 ? (
                     <p className="text-center text-sm opacity-50 py-10">Nothing yet. Your photos will show up here.</p>
                 ) : (
@@ -365,7 +377,7 @@ export default function GuestApp({ event }: { event: GuestEvent }) {
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img src={shot.url} alt="" className="w-full h-full object-cover" onClick={() => setViewer(shots.indexOf(shot))} />
                                 <div className="absolute left-2 bottom-2 px-2 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur">
-                                    {shot.status === 'uploading' ? <><Loader2 size={10} className="animate-spin" /> Saving</> :
+                                    {shot.status === 'uploading' ? (queue.status === 'offline' ? <><Clock size={10} /> Waiting for network</> : queue.status === 'retrying' ? <><Clock size={10} /> Will retry</> : <><Loader2 size={10} className="animate-spin" /> Saving</>) :
                                         shot.status === 'pending' ? <><Clock size={10} /> Waiting for host</> :
                                             <><CheckCircle2 size={10} /> Saved</>}
                                 </div>

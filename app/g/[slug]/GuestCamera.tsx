@@ -7,6 +7,7 @@ import {
     type CapturedShot, type GuestConfig,
 } from '@/lib/guest-camera';
 import { FilmRenderer, drawFrame, drawStamp } from '@/lib/film-filters';
+import { contrastOn } from '@/lib/event-theme';
 
 interface Props {
     config: GuestConfig;
@@ -79,6 +80,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
 
     const prompt = promptIndex !== null ? config.prompts[promptIndex] ?? null : null;
     const look = filterById(filterId);
+    const onAccent = contrastOn(accent);
 
     useEffect(() => {
         const update = () => setPortrait(window.innerHeight >= window.innerWidth);
@@ -254,7 +256,8 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
     const ratio = portrait ? 3 / 4 : 4 / 3;
 
     return (
-        <div className="fixed inset-0 z-[100] bg-black text-white flex flex-col select-none">
+        <div className={`fixed inset-0 z-[100] bg-black text-white flex select-none ${portrait ? 'flex-col' : 'flex-row'}`}>
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             {/* Top bar */}
             <div className="flex items-center justify-between px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3">
                 <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center" aria-label="Close camera">
@@ -278,7 +281,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
             {/* Prompt */}
             {prompt && !shot && (
                 <div className="px-4 pb-2 flex justify-center">
-                    <div className="flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-full text-[12px] font-semibold" style={{ background: `${accent}dd` }}>
+                    <div className="flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-full text-[12px] font-semibold" style={{ background: `${accent}dd`, color: onAccent }}>
                         <span>{prompt}</span>
                         {config.prompts.length > 1 && (
                             <button onClick={shufflePrompt} className="w-6 h-6 rounded-full bg-black/20 flex items-center justify-center" aria-label="Another idea">
@@ -323,7 +326,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
                         <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-8 gap-4 bg-black/80">
                             <p className="text-sm text-white/80">{error}</p>
                             {config.allowLibrary && (
-                                <button onClick={() => fileRef.current?.click()} className="px-5 py-2.5 rounded-full text-sm font-bold" style={{ background: accent }}>
+                                <button onClick={() => fileRef.current?.click()} className="px-5 py-2.5 rounded-full text-sm font-bold" style={{ background: accent, color: onAccent }}>
                                     Choose from library
                                 </button>
                             )}
@@ -332,8 +335,12 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
                 </div>
             </div>
 
-            {/* Controls */}
-            <div className="px-4 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] space-y-2">
+          </div>
+
+            {/* Controls: under the picture on a portrait phone, in a column beside it when the phone is sideways */}
+            <div className={portrait
+                ? 'px-4 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] space-y-2'
+                : 'w-[300px] shrink-0 overflow-y-auto flex flex-col justify-center gap-3 pl-2 pr-[max(16px,env(safe-area-inset-right))] py-[max(12px,env(safe-area-inset-top))]'}>
                 {shot ? (
                     <>
                         {config.captionsEnabled && (
@@ -357,7 +364,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
                                 onClick={keep}
                                 disabled={saving}
                                 className="flex-[1.4] py-3.5 rounded-full font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-60"
-                                style={{ background: accent }}
+                                style={{ background: accent, color: onAccent }}
                             >
                                 <Check size={16} /> {saving ? 'Saving…' : 'Keep it'}
                             </button>
@@ -366,7 +373,7 @@ export default function GuestCamera({ config, accent, shotsLeft, onClose, onKeep
                 ) : (
                     <>
                         {config.filtersEnabled && (
-                            <div className="flex gap-3 overflow-x-auto px-3 pt-3 pb-2" style={{ scrollbarWidth: 'none' }}>
+                            <div className={portrait ? 'flex gap-3 overflow-x-auto px-3 pt-3 pb-2' : 'flex flex-wrap justify-center gap-x-2 gap-y-2 px-1 pt-1'} style={{ scrollbarWidth: 'none' }}>
                                 {GUEST_FILTERS.map(fl => (
                                     <button key={fl.id} onClick={() => setFilterId(fl.id)} className="shrink-0 flex flex-col items-center gap-1.5 w-[58px]">
                                         <span

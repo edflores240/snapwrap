@@ -1,7 +1,7 @@
 'use client';
 
 import { downloadImage } from '@/lib/download-file';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Archive, Camera, Check, Download, Heart, Images, Loader2, SlidersHorizontal, X } from 'lucide-react';
@@ -81,8 +81,12 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
 
     // Open the album by itself once the reveal time passes
     const revealAtMs = first?.revealAt ? new Date(first.revealAt).getTime() : null;
+    const lastUnlockTry = useRef(0);
     useEffect(() => {
-        if (first && !first.revealed && revealAtMs && now >= revealAtMs) void load(true);
+        if (first && !first.revealed && revealAtMs && now >= revealAtMs && Date.now() - lastUnlockTry.current > 3000) {
+            lastUnlockTry.current = Date.now();
+            void load(true);
+        }
     }, [first, revealAtMs, now, load]);
 
     const heart = async (photo: AlbumPhoto) => {

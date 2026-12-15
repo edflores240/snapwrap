@@ -196,6 +196,8 @@ export function guestErrorMessage(code: string | undefined): string {
         case 'guest_quota': return "You've used all your shots.";
         case 'guest_closed': return 'The camera is closed.';
         case 'guest_blocked': return 'This device can no longer add photos.';
+        case 'guest_unknown': return 'The event no longer knows this phone. Reload the page and take the photo again.';
+        case 'guest_disabled': return 'The guest camera was switched off.';
         default: return 'Something went wrong.';
     }
 }

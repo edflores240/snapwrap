@@ -220,7 +220,7 @@ async function processQueue() {
                 }
                 const n = (attempts.get(due.id) ?? 0) + 1;
                 attempts.set(due.id, n);
-                nextAttemptAt.set(due.id, Date.now() + Math.min(60_000, 2_000 * 2 ** n));
+                nextAttemptAt.set(due.id, Date.now() + Math.min(20_000, 2_000 * 2 ** n));
                 // Supabase errors are class instances whose fields don't enumerate, so log them explicitly
                 const e = err as { message?: string; code?: string; statusCode?: string | number; details?: string };
                 console.error(`Upload failed for ${due.id} (attempt ${n}):`, e.message ?? err, { code: e.code, status: e.statusCode, details: e.details });
@@ -291,7 +291,7 @@ export function onPhotoRejected(cb: (photoId: string, code: string) => void) {
 export function initUploadQueue() {
     if (initialised || typeof window === 'undefined') return;
     initialised = true;
-    window.addEventListener('online', () => void processQueue());
+    window.addEventListener('online', () => { nextAttemptAt.clear(); void processQueue(); });
     window.addEventListener('offline', () => void refreshPending('offline'));
     void processQueue();
 }
