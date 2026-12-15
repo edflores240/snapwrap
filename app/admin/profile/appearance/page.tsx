@@ -13,6 +13,7 @@ import {
 import { DISPLAY_FONTS } from '@/app/u/[username]/fonts';
 import { useAdmin } from '../../layout';
 import s from './editor.module.css';
+import Select from '@/components/ui/Select';
 
 type Draft = Pick<Appearance, 'theme' | 'ownAccent' | 'order' | 'hidden' | 'layouts' | 'overrides'> & {
     logoUrl: string | null;
@@ -406,13 +407,13 @@ export default function AppearanceEditorPage() {
                                 return (
                                     <div key={link.id} className={s.link}>
                                         <div className={s.linkTop}>
-                                            <select className={s.input} value={type.id} aria-label="Link type"
+                                            <Select className={s.input} value={type.id} aria-label="Link type"
                                                 onChange={(e) => {
                                                     const next = LINK_TYPES.find((t) => t.id === e.target.value)!;
                                                     setLink(i, { icon: next.id, label: !link.label || link.label === type.label ? next.label : link.label });
                                                 }}>
                                                 {LINK_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                                            </select>
+                                            </Select>
                                             <button type="button" className={s.move} aria-label={`Remove ${link.label || type.label}`}
                                                 onClick={() => update({ links: draft.links.filter((_, j) => j !== i) })}><Trash2 size={15} /></button>
                                         </div>

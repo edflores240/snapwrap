@@ -48,6 +48,7 @@ import { MOTION_OPTIONS, PATTERN_OPTIONS } from '@/lib/gallery-effects';
 import { GALLERY_THEME_KEYS, THEME_PALETTES, resolveGalleryColors } from '@/lib/gallery-themes';
 import ShareSheet from '@/components/admin/ShareSheet';
 import { daysUntil, fetchCover, formatDay, soonLabel } from '@/lib/admin-events';
+import Select from '@/components/ui/Select';
 
 interface Event {
     id: string;
@@ -885,23 +886,23 @@ export default function EventDetailPage() {
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                             <label className="block space-y-2">
                                                 <span className="text-[11px] font-bold text-[#2A2724]">Reset to the welcome screen after</span>
-                                                <select
+                                                <Select
                                                     value={boothSettings.idleResetSeconds ?? 60}
                                                     onChange={(e) => setBoothSettings({ ...boothSettings, idleResetSeconds: Number(e.target.value) })}
                                                     className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm text-[#2A2724]"
                                                 >
                                                     {[[30, '30 seconds idle'], [60, '1 minute idle'], [120, '2 minutes idle'], [300, '5 minutes idle'], [0, 'Never']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                                                </select>
+                                                </Select>
                                             </label>
                                             <label className="block space-y-2">
                                                 <span className="text-[11px] font-bold text-[#2A2724]">Prints per guest</span>
-                                                <select
+                                                <Select
                                                     value={boothSettings.maxPrintsPerSession ?? 0}
                                                     onChange={(e) => setBoothSettings({ ...boothSettings, maxPrintsPerSession: Number(e.target.value) })}
                                                     className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm text-[#2A2724]"
                                                 >
                                                     {[[0, 'No limit'], [1, '1 copy'], [2, '2 copies'], [3, '3 copies'], [4, '4 copies']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                                                </select>
+                                                </Select>
                                             </label>
                                         </div>
                                         <p className="text-[11px] text-neutral-500 leading-relaxed">Operator panel: press and hold &quot;Powered by SnapWrap&quot; at the bottom of the booth for 2 seconds to see uploads, the camera and the printer setup, retry stuck uploads or reset the booth.</p>

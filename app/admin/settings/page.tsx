@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { useAdmin } from '../layout';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { BASE_EVENT_DEFAULTS, type EventDefaults } from '@/lib/event-defaults';
+import Select from '@/components/ui/Select';
 
 const input = 'h-11 w-full rounded-xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-3.5 text-sm text-[var(--sw-ink)] outline-none transition-colors placeholder:text-[var(--sw-muted2)] focus:border-[var(--sw-ink)]';
 const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-[transform,opacity] duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100';
@@ -236,10 +237,10 @@ export default function SettingsPage() {
                     </label>
                     <label className="block">
                         <span className="mb-1.5 block text-sm font-medium">Printing</span>
-                        <select value={defaults.printMode} onChange={e => setDef('printMode', e.target.value as 'preview' | 'instant')} className={input}>
+                        <Select value={defaults.printMode} onChange={e => setDef('printMode', e.target.value as 'preview' | 'instant')} className={input}>
                             <option value="preview">Show a preview, then print</option>
                             <option value="instant">Print instantly</option>
-                        </select>
+                        </Select>
                     </label>
                     <label className="block">
                         <span className="mb-1.5 block text-sm font-medium">Back to the welcome screen after (seconds idle)</span>

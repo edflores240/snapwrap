@@ -15,6 +15,7 @@ import { InstagramIcon, FacebookIcon, TwitterIcon, YoutubeIcon, LinkedinIcon, Ti
 import Link from 'next/link';
 import type { ServicePackage, Testimonial, CustomLink, CustomLinkIcon } from '@/lib/auth';
 import { getCroppedBlob } from '@/lib/image-utils';
+import Select from '@/components/ui/Select';
 
 
 // ── Icon options for custom links ─────────────────────────────────────────────
@@ -339,12 +340,12 @@ export default function ProfilePage() {
                     {customLinks.map(link => (
                         <Card key={link.id} className="p-4 border-[#ECE8DF]">
                             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
-                                <select value={link.icon} onChange={e => updateLink(link.id, 'icon', e.target.value)}
+                                <Select value={link.icon} onChange={e => updateLink(link.id, 'icon', e.target.value)}
                                     className="bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-2 py-2 text-[#2A2724] text-xs font-medium focus:outline-none focus:border-[#2A2724] transition-all">
                                     {ICON_OPTIONS.map(o => (
                                         <option key={o.value} value={o.value}>{o.label}</option>
                                     ))}
-                                </select>
+                                </Select>
                                 <input type="text" value={link.label} onChange={e => updateLink(link.id, 'label', e.target.value)}
                                     placeholder="Label (e.g. Instagram)"
                                     className="min-w-0 flex-1 sm:flex-none sm:w-32 bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-3 py-2 text-[#2A2724] text-sm focus:outline-none focus:border-[#2A2724] transition-all" />

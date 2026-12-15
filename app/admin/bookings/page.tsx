@@ -10,6 +10,7 @@ import {
     formatLongDate, formatShortDate, normalizeBookingSettings, STATUS_LABEL, ymd,
     type BookingRow, type BookingSettings, type BookingStatus,
 } from '@/lib/booking';
+import Select from '@/components/ui/Select';
 
 const input = 'h-11 w-full rounded-xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-3.5 text-sm text-[var(--sw-ink)] outline-none transition-colors placeholder:text-[var(--sw-muted2)] focus:border-[var(--sw-ink)]';
 const btn = 'inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-[transform,opacity] duration-150 ease-out active:scale-[0.98] disabled:opacity-50';
@@ -321,7 +322,7 @@ function AddPanel({ profileId, onDone }: { profileId: string; onDone: () => void
         if (error) { setErr(error.message); return; }
         onDone();
     }
-    const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
+    const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
     return (
         <section className="mb-6 rounded-3xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-6">
             <h2 className="text-lg font-semibold mb-4">Add a booking</h2>
@@ -331,9 +332,9 @@ function AddPanel({ profileId, onDone }: { profileId: string; onDone: () => void
                 <input className={input} placeholder="Phone" type="tel" value={f.phone} onChange={set('phone')} />
                 <input className={input} type="date" value={f.date} onChange={set('date')} aria-label="Event date" />
                 <input className={input} placeholder="Event type" value={f.type} onChange={set('type')} />
-                <select className={input} value={f.status} onChange={set('status')} aria-label="Status">
+                <Select className={input} value={f.status} onChange={set('status')} aria-label="Status">
                     <option value="confirmed">Confirmed</option><option value="pending">Pending</option>
-                </select>
+                </Select>
             </div>
             <div className="mt-4 flex items-center gap-3">
                 <button className={btnPrimary} disabled={busy} onClick={save}>{busy && <Loader2 size={15} className="animate-spin" />} Add booking</button>

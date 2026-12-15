@@ -7,6 +7,7 @@ import {
     cellImageCss, paginate, planSheet, printPages, readPrintSetup, type PrintSetup,
 } from '@/lib/print-sheet';
 import s from './print-studio.module.css';
+import Select from '@/components/ui/Select';
 
 interface Photo { id: string; url: string }
 
@@ -164,10 +165,10 @@ export default function PrintStudio({ selectedPhotos, allPhotos, setup: designSe
                         <p className={s.label}>Paper {designSetup.paper.name === setup.paper.name && <span>From your design</span>}</p>
                         <div className={s.seg}>
                             {MAIN_PAPERS.map(p => <button type="button" key={p.name} aria-pressed={setup.paper.name === p.name} onClick={() => choosePaper(p.name)}>{p.label}</button>)}
-                            <select aria-label="More paper sizes" data-on={otherPaper || undefined} value={otherPaper ? setup.paper.name : ''} onChange={e => choosePaper(e.target.value)}>
-                                <option value="" disabled>More ▾</option>
+                            <Select aria-label="More paper sizes" data-on={otherPaper || undefined} value={otherPaper ? setup.paper.name : ''} onChange={e => choosePaper(e.target.value)}>
+                                <option value="" disabled>More sizes</option>
                                 {PAPER_SIZES.filter(p => !MAIN_PAPERS.some(m => m.name === p.name)).map(p => <option key={p.name} value={p.name}>{paperLabel(p.name)}</option>)}
-                            </select>
+                            </Select>
                         </div>
                         {setup.paper.name === 'Custom' && (
                             <div className={s.custom}>

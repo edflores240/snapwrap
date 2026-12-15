@@ -14,6 +14,7 @@ import {
     addDays, bookingErrorMessage, formatLongDate, normalizeBookingSettings, parseYmd, ymd,
     type BookingSettings,
 } from '@/lib/booking';
+import Select from '@/components/ui/Select';
 
 interface Props {
     username: string;
@@ -104,7 +105,7 @@ export default function BookingFlow({ username, name, logoUrl, accent, accentCon
         return unavailable.has(day);
     };
 
-    const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
         setForm((f) => ({ ...f, [k]: e.target.value }));
 
     async function submit(e: React.FormEvent) {
@@ -278,10 +279,10 @@ export default function BookingFlow({ username, name, logoUrl, accent, accentCon
                                     </div>
                                     <div>
                                         <label htmlFor="bk-type" className={label} style={{ color: t.muted }}>Event type</label>
-                                        <select id="bk-type" value={form.eventType} onChange={set('eventType')} className={field} style={fieldStyle}>
+                                        <Select id="bk-type" value={form.eventType} onChange={set('eventType')} className={field} style={fieldStyle}>
                                             <option value="">Select…</option>
                                             {EVENT_TYPES.map((x) => <option key={x}>{x}</option>)}
-                                        </select>
+                                        </Select>
                                     </div>
                                     <div>
                                         <label htmlFor="bk-guests" className={label} style={{ color: t.muted }}>Guests (approx.)</label>

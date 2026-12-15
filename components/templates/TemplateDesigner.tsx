@@ -26,8 +26,9 @@ import { useTemplateFonts } from '@/lib/fonts';
 import { shotGroups } from '@/lib/template-shots';
 import { backgroundImageCss } from '@/lib/template-render';
 import { normalizeTemplate } from '@/lib/template-normalize';
-import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PrintSetup } from '@/lib/print-sheet';
+import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PaperSize, type PrintSetup } from '@/lib/print-sheet';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
+import Select from '@/components/ui/Select';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -482,7 +483,29 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         localStorage.setItem('snapwrap_user_presets', JSON.stringify(updated));
     };
 
+    /** The paper name without its sideways variant ('A4 landscape' is A4 turned) */
+    const paperBaseName = (name: string) => name === '152mm x 102mm' ? '102mm x 152mm' : name === 'A4 landscape' ? 'A4' : name;
+
+    /**
+     * Picks the paper and gives the canvas the same shape, so what is designed is what prints: no trimming,
+     * no white borders. With several copies on a sheet (two strips on a 4x6) the canvas is one copy, so it stays.
+     */
+    const applyPaper = (paperIn: PaperSize, landscape: boolean) => {
+        const cur = templateRef.current;
+        const setup = readPrintSetup(cur.print);
+        const paper: PaperSize = { ...paperIn, name: paperBaseName(paperIn.name), landscape: landscape || undefined };
+        let next: TemplateConfig = { ...cur, print: { ...setup, paper } };
+        if (setup.perSheet === 1) {
+            const ratio = Math.max(paper.width, paper.height) / Math.min(paper.width, paper.height);
+            next = landscape ? { ...next, width: Math.round(420 * ratio), height: 420 } : { ...next, width: 420, height: Math.round(420 * ratio) };
+        }
+        setTemplate(next);
+        pushToHistory(next);
+    };
+
     const rotateCanvas = () => {
+        const setup = readPrintSetup(template.print);
+        if (setup.perSheet === 1) { applyPaper(setup.paper, !(template.width > template.height)); return; }
         const next = { ...template, width: template.height, height: template.width };
         setTemplate(next);
         pushToHistory(next);
@@ -556,8 +579,9 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         const cur = templateRef.current;
         const next = normalizeTemplate({
             stickers: [], shapes: [], ...preset,
-            // An A4 design brings its own paper; leaving one behind would print the next design on A4 by mistake
-            id: cur.id, print: preset.print ?? (cur.print?.paper?.name?.startsWith('A4') ? undefined : cur.print),
+            // The paper follows the design (an A4 design brings A4), so the print is never a different shape from the canvas.
+            // Strips keep the sheet setup, since several of them share one sheet.
+            id: cur.id, print: preset.print ?? (preset.width < 300 ? cur.print : undefined),
             // A design's own name is replaced by the next one; a name the user typed stays
             name: !cur.name || PRESET_TEMPLATES.some(p => p.name === cur.name) ? preset.name : cur.name,
         }) as TemplateConfig;
@@ -1847,37 +1871,9 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                             {/* ── Layout ── */}
                             {activeTab === 'layout' && (
                                 <section className="space-y-6">
-                                    <h3 data-list className="text-xs font-semibold text-neutral-500">Photo grid</h3>
-                                    <div data-list className="grid grid-cols-3 gap-3">
-                                        {[
-                                            [1, 1], [1, 2], [1, 3],
-                                            [2, 1], [2, 2], [2, 3],
-                                            [3, 1], [3, 2], [4, 1],
-                                        ].map(([r, c]) => (
-                                            <button
-                                                key={`${r}x${c}`}
-                                                onClick={() => setLayout(r, c)}
-                                                className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all group ${
-                                                    template.layout.rows === r && template.layout.cols === c
-                                                    ? 'bg-blue-50 border-blue-400 shadow-xl'
-                                                    : 'bg-white border-neutral-200 hover:border-neutral-400'
-                                                }`}
-                                            >
-                                                <div className="w-full aspect-[3/4] grid gap-1 p-1 bg-neutral-100 rounded"
-                                                    style={{ gridTemplateRows: `repeat(${r}, 1fr)`, gridTemplateColumns: `repeat(${c}, 1fr)` }}
-                                                >
-                                                    {Array.from({ length: r * c }).map((_, i) => (
-                                                        <div key={i} className={`rounded-sm ${template.layout.rows === r && template.layout.cols === c ? 'bg-neutral-500' : 'bg-neutral-100'}`} />
-                                                    ))}
-                                                </div>
-                                                <span className={`text-xs font-semibold ${template.layout.rows === r && template.layout.cols === c ? 'text-neutral-900' : 'text-neutral-500'}`}>{r}×{c}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div data-list className="pt-6 border-t border-neutral-200 space-y-4">
+                                    <div data-list className="space-y-4">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-xs font-semibold text-neutral-500">Canvas Orientation</h3>
+                                            <h3 className="text-xs font-semibold text-neutral-500">Size &amp; orientation</h3>
                                             <button 
                                                 onClick={rotateCanvas}
                                                 className="p-2 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-500 hover:text-blue-700 hover:bg-blue-500/10 transition-all flex items-center gap-2 text-xs font-semibold"
@@ -1894,12 +1890,14 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                 <button
                                                     key={opt.label}
                                                     onClick={() => {
+                                                        const setup = readPrintSetup(template.print);
+                                                        if (setup.perSheet === 1) { applyPaper(setup.paper, opt.w > opt.h); return; }
                                                         const next = { ...template, width: opt.w, height: opt.h };
                                                         setTemplate(next);
                                                         pushToHistory(next);
                                                     }}
                                                     className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border text-xs font-semibold transition-all ${
-                                                        (template.width === opt.w && template.height === opt.h)
+                                                        (opt.w > opt.h ? template.width > template.height : template.height > template.width)
                                                         ? 'bg-neutral-900 border-neutral-900 text-white shadow-lg shadow-blue-500/20'
                                                         : 'bg-white border-neutral-200 text-neutral-500 hover:border-neutral-400'
                                                     }`}
@@ -1926,8 +1924,8 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                             return (
                                                 <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-4">
                                                     <div>
-                                                        <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5"><Printer size={11} /> Print paper</span>
-                                                        <p className="text-xs text-neutral-500 mt-1 leading-snug">The booth prints on this paper in one tap. The photo is turned to fit. Pick the 6×4 landscape size if your paper feeds sideways.</p>
+                                                        <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5"><Printer size={11} /> Paper size</span>
+                                                        <p className="text-xs text-neutral-500 mt-1 leading-snug">Pick the paper you print on. The canvas takes the same shape, so what you design is what prints, with nothing trimmed.</p>
                                                     </div>
                                                     <div className="flex gap-4 items-center">
                                                         <div className="shrink-0 bg-white rounded-sm shadow relative" style={{ width: plan.width * box, height: plan.height * box }}>
@@ -1938,20 +1936,20 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                             ))}
                                                         </div>
                                                         <div className="flex-1 space-y-2 min-w-0">
-                                                            <select
-                                                                value={setup.paper.name}
+                                                            <Select
+                                                                value={paperBaseName(setup.paper.name)}
                                                                 onChange={(e) => {
                                                                     const found = PAPER_SIZES.find(sz => sz.name === e.target.value);
-                                                                    if (found) setPrint({ paper: found.name === 'Custom' ? { ...setup.paper, name: 'Custom', landscape: undefined } : found });
+                                                                    if (found) applyPaper(found.name === 'Custom' ? { ...setup.paper, name: 'Custom' } : found, landscape);
                                                                 }}
                                                                 className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-2 text-xs font-bold text-neutral-900 outline-none focus:border-blue-500"
                                                             >
-                                                                {PAPER_SIZES.map(sz => <option key={sz.name} value={sz.name}>{PAPER_LABELS[sz.name] ?? sz.name}</option>)}
-                                                            </select>
+                                                                {PAPER_SIZES.filter(sz => !sz.landscape).map(sz => <option key={sz.name} value={sz.name}>{PAPER_LABELS[sz.name] ?? sz.name}</option>)}
+                                                            </Select>
                                                             {setup.paper.name === 'Custom' && (
                                                                 <div className="grid grid-cols-2 gap-2">
-                                                                    <input type="number" min={20} value={setup.paper.width} onChange={e => setPrint({ paper: { ...setup.paper, width: Math.max(20, +e.target.value || 20) } })} className={numberInput} aria-label="Paper width in mm" />
-                                                                    <input type="number" min={20} value={setup.paper.height} onChange={e => setPrint({ paper: { ...setup.paper, height: Math.max(20, +e.target.value || 20) } })} className={numberInput} aria-label="Paper height in mm" />
+                                                                    <input type="number" min={20} value={setup.paper.width} onChange={e => { const w = Math.max(20, +e.target.value || 20); applyPaper({ ...setup.paper, name: 'Custom', width: w }, w > setup.paper.height); }} className={numberInput} aria-label="Paper width in mm" />
+                                                                    <input type="number" min={20} value={setup.paper.height} onChange={e => { const h = Math.max(20, +e.target.value || 20); applyPaper({ ...setup.paper, name: 'Custom', height: h }, setup.paper.width > h); }} className={numberInput} aria-label="Paper height in mm" />
                                                                 </div>
                                                             )}
                                                             <p className="text-xs text-neutral-500">
@@ -1970,9 +1968,9 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                     <div className="grid grid-cols-2 gap-2 items-center">
                                                         <label className="flex items-center gap-2 text-xs font-bold text-neutral-500">
                                                             Per sheet
-                                                            <select value={setup.perSheet} onChange={e => setPrint({ perSheet: +e.target.value })} className={`${numberInput} w-14`}>
+                                                            <Select value={setup.perSheet} onChange={e => setPrint({ perSheet: +e.target.value })} className={`${numberInput} w-14`}>
                                                                 {PER_SHEET_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
-                                                            </select>
+                                                            </Select>
                                                         </label>
                                                         <label className="flex items-center gap-2 text-xs font-bold text-neutral-500">
                                                             Margin
@@ -1980,41 +1978,43 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                             mm
                                                         </label>
                                                     </div>
-                                                    {!canvasMatches && (
-                                                        <button
-                                                            onClick={() => {
-                                                                const next = landscape
-                                                                    ? { ...template, height: Math.round(template.width / paperRatio) }
-                                                                    : { ...template, height: Math.round(template.width * paperRatio) };
-                                                                setTemplate(next);
-                                                                pushToHistory(next);
-                                                            }}
-                                                            className="w-full py-2 rounded-lg bg-neutral-100 border border-neutral-200 text-xs font-semibold text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100 transition-all"
-                                                        >
-                                                            Match canvas shape to the paper
-                                                        </button>
+                                                    {!canvasMatches && setup.perSheet === 1 && (
+                                                        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                                                            <p className="text-xs text-amber-900 leading-snug">The canvas is a different shape from the paper, so the print would be trimmed or get white borders.</p>
+                                                            <button
+                                                                onClick={() => applyPaper(setup.paper, landscape)}
+                                                                className="w-full min-h-10 rounded-lg bg-neutral-900 text-white text-xs font-semibold"
+                                                            >
+                                                                Make the canvas match the paper
+                                                            </button>
+                                                        </div>
                                                     )}
                                                 </div>
                                             );
                                         })()}
 
                                         <div className="space-y-2">
-                                            <label className="text-xs font-semibold text-neutral-500">Base Preset</label>
+                                            <label className="text-xs font-semibold text-neutral-500">Quick shapes</label>
                                             <div className="relative group">
-                                                <select 
+                                                <Select 
                                                     onChange={(e) => {
                                                         const val = e.target.value;
-                                                        if (val === 'Square') setTemplate({ ...template, width: 600, height: 600 });
-                                                        else if (val === 'Strip') setTemplate({ ...template, width: 210, height: 630 });
-                                                        else if (val === '4x6') setTemplate({ ...template, width: 420, height: 630 });
+                                                        const cur = readPrintSetup(template.print);
+                                                        const withPaper = (w: number, h: number, paper: PaperSize, perSheet: number): TemplateConfig => ({ ...template, width: w, height: h, print: { ...cur, paper, perSheet } });
+                                                        const next = val === 'Square' ? withPaper(600, 600, { name: 'Custom', width: 150, height: 150 }, 1)
+                                                            : val === 'Strip' ? withPaper(210, 630, PAPER_SIZES[0], 2)
+                                                            : withPaper(420, 630, PAPER_SIZES[0], 1);
+                                                        setTemplate(next);
+                                                        pushToHistory(next);
                                                     }}
-                                                    value={template.width === 600 ? 'Square' : template.width === 210 ? 'Strip' : '4x6'}
+                                                    value={template.width === 210 ? 'Strip' : template.width === template.height ? 'Square' : ''}
                                                     className="w-full bg-white border border-neutral-200 rounded-xl px-4 py-3 text-xs font-semibold text-neutral-900 outline-none appearance-none focus:border-blue-500 transition-all cursor-pointer"
                                                 >
-                                                    <option value="4x6">102mm x 152mm (4x6)</option>
+                                                    <option value="" disabled>Pick a quick shape…</option>
+                                                    <option value="4x6">Standard 4×6 print</option>
                                                     <option value="Square">Square (1:1)</option>
                                                     <option value="Strip">Photo Strip (2x6)</option>
-                                                </select>
+                                                </Select>
                                                 <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-500">
                                                     <ChevronRight size={14} className="rotate-90" />
                                                 </div>
@@ -2151,7 +2151,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                 <div className="space-y-4">
                                                     <div className="space-y-2">
                                                         <label className="text-xs font-semibold text-neutral-500">Shows photo #</label>
-                                                        <select
+                                                        <Select
                                                             value={shotNumber(template.slots.find(s => s.id === selectedSlotId) || {}, Math.max(0, template.slots.findIndex(s => s.id === selectedSlotId)))}
                                                             onChange={(e) => {
                                                                 const photo = +e.target.value;
@@ -2165,7 +2165,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                             {Array.from({ length: template.slots.length }, (_, k) => k + 1).map(n => (
                                                                 <option key={n} value={n}>Photo {n}{template.slots.filter((s, i) => shotNumber(s, i) === n).length > 0 ? '' : ' (unused)'}</option>
                                                             ))}
-                                                        </select>
+                                                        </Select>
                                                         <p className="text-xs text-neutral-500 leading-snug">Pick the same number on two slots to print one photo twice, like a strip you cut in half.</p>
                                                     </div>
                                                     <div className="space-y-2">
@@ -2303,6 +2303,36 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                 </div>
                                             </div>
                                         )}
+                                    </div>
+
+                                    <div data-list className="pt-6 border-t border-neutral-200 space-y-4">
+                                    <h3 data-list className="text-xs font-semibold text-neutral-500">Photo grid</h3>
+                                    <div data-list className="grid grid-cols-3 gap-3">
+                                        {[
+                                            [1, 1], [1, 2], [1, 3],
+                                            [2, 1], [2, 2], [2, 3],
+                                            [3, 1], [3, 2], [4, 1],
+                                        ].map(([r, c]) => (
+                                            <button
+                                                key={`${r}x${c}`}
+                                                onClick={() => setLayout(r, c)}
+                                                className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all group ${
+                                                    template.layout.rows === r && template.layout.cols === c
+                                                    ? 'bg-blue-50 border-blue-400 shadow-xl'
+                                                    : 'bg-white border-neutral-200 hover:border-neutral-400'
+                                                }`}
+                                            >
+                                                <div className="w-full aspect-[3/4] grid gap-1 p-1 bg-neutral-100 rounded"
+                                                    style={{ gridTemplateRows: `repeat(${r}, 1fr)`, gridTemplateColumns: `repeat(${c}, 1fr)` }}
+                                                >
+                                                    {Array.from({ length: r * c }).map((_, i) => (
+                                                        <div key={i} className={`rounded-sm ${template.layout.rows === r && template.layout.cols === c ? 'bg-neutral-500' : 'bg-neutral-100'}`} />
+                                                    ))}
+                                                </div>
+                                                <span className={`text-xs font-semibold ${template.layout.rows === r && template.layout.cols === c ? 'text-neutral-900' : 'text-neutral-500'}`}>{r}×{c}</span>
+                                            </button>
+                                        ))}
+                                    </div>
                                     </div>
                                 </section>
                             )}
