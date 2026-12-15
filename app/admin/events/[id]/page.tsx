@@ -863,7 +863,7 @@ export default function EventDetailPage() {
                                             {([
                                                 ['burstMode', 'Burst mode', 'One tap takes every photo in a row, with a short countdown between shots'],
                                                 ['skipReview', 'Skip the review screen', 'Go straight to the QR code once the photos are taken'],
-                                                ['autoPrint', 'Print automatically', 'Open the print screen by itself after the photos are taken'],
+                                                ['autoPrint', 'Print automatically', 'Open the print screen by itself a moment after the QR code appears'],
                                             ] as const).map(([key, title, hint]) => {
                                                 const on = !!boothSettings[key];
                                                 return (

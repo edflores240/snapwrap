@@ -556,7 +556,8 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         const cur = templateRef.current;
         const next = normalizeTemplate({
             stickers: [], shapes: [], ...preset,
-            id: cur.id, print: cur.print ?? preset.print,
+            // An A4 design brings its own paper; leaving one behind would print the next design on A4 by mistake
+            id: cur.id, print: preset.print ?? (cur.print?.paper?.name?.startsWith('A4') ? undefined : cur.print),
             // A design's own name is replaced by the next one; a name the user typed stays
             name: !cur.name || PRESET_TEMPLATES.some(p => p.name === cur.name) ? preset.name : cur.name,
         }) as TemplateConfig;
@@ -1584,6 +1585,82 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         reader.readAsDataURL(file);
     };
 
+    // ── Designs made in another editor (Canva and similar) ─────────────
+
+    /** Size to export at: 4x the canvas, so a 420-wide canvas becomes 1680 px wide */
+    const EXPORT_SCALE = 4;
+
+    /** A PNG showing where the photos go, at the exact size to design at, to use as a guide in Canva or similar */
+    const downloadGuide = () => {
+        const t = templateRef.current;
+        const W = t.width * EXPORT_SCALE, H = t.height * EXPORT_SCALE;
+        const canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#e5e5e5'; ctx.lineWidth = 2;
+        for (let x = 0; x <= W; x += W / 10) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y <= H; y += H / 10) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+        t.slots.forEach((slot, i) => {
+            const w = slot.width / 100 * W, h = slot.height / 100 * H;
+            const cx = slot.x / 100 * W + w / 2, cy = slot.y / 100 * H + h / 2;
+            ctx.save();
+            ctx.translate(cx, cy); ctx.rotate((slot.rotation || 0) * Math.PI / 180);
+            ctx.beginPath();
+            if (slot.clipShape === 'circle') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+            else { const r = Math.min((slot.borderRadius || 0) * EXPORT_SCALE, w / 2, h / 2); ctx.roundRect(-w / 2, -h / 2, w, h, r); }
+            ctx.fillStyle = 'rgba(14,165,233,0.28)'; ctx.fill();
+            ctx.setLineDash([28, 18]); ctx.lineWidth = 6; ctx.strokeStyle = '#0284c7'; ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#0369a1'; ctx.font = `700 ${Math.min(w, h) * 0.22}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(String(slot.photo && slot.photo > 0 ? slot.photo : i + 1), 0, -Math.min(w, h) * 0.06);
+            ctx.font = `600 ${Math.min(w, h) * 0.07}px sans-serif`;
+            ctx.fillText(`${Math.round(w)} × ${Math.round(h)} px`, 0, Math.min(w, h) * 0.12);
+            ctx.restore();
+        });
+        ctx.fillStyle = '#737373'; ctx.font = `600 ${W * 0.026}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(`Design size ${W} × ${H} px. Photos appear in the blue areas.`, W / 2, H * 0.006);
+        canvas.toBlob(b => {
+            if (!b) return;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(b);
+            a.download = `snapwrap-guide-${W}x${H}.png`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        }, 'image/png');
+    };
+
+    /** Makes the canvas the same shape as an image, so a design made elsewhere fits without stretching */
+    const matchCanvasToAspect = (aspect: number) => {
+        if (!aspect || !isFinite(aspect)) return;
+        const cur = templateRef.current;
+        const next = { ...cur, height: Math.round(cur.width / aspect) };
+        setTemplate(next);
+        pushToHistory(next);
+    };
+
+    /** A finished design with see-through windows: lies over the photos, so the photos show through the windows */
+    const handleFrameUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        const src = (await saveToLibrary(file, file.name)) ?? (await blobToDataUrl(file));
+        const img = new window.Image();
+        img.onload = () => {
+            const aspect = img.naturalWidth / img.naturalHeight;
+            setTemplate(prev => {
+                const height = Math.abs(aspect - prev.width / prev.height) > 0.01 ? Math.round(prev.width / aspect) : prev.height;
+                const z = Math.max(0, ...prev.slots.map(sl => sl.zIndex ?? 0), ...prev.textElements.map(tx => tx.zIndex ?? 0), ...(prev.stickers || []).map(st => st.zIndex ?? 0), ...(prev.shapes || []).map(sh => sh.zIndex ?? 0)) + 1;
+                const stk: Sticker = { ...createDefaultSticker(src), id: `frame_${Date.now()}`, width: prev.width, height, zIndex: z };
+                const next = { ...prev, height, stickers: [...(prev.stickers || []).filter(st => !st.id.startsWith('frame_')), stk] };
+                pushToHistory(next);
+                return next;
+            });
+        };
+        img.src = src;
+    };
+
     const handleSaveClick = async () => {
         if (isSaving) return;
         setIsSaving(true);
@@ -1723,7 +1800,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                 className="flex flex-col items-center gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 p-2 transition hover:border-neutral-400 active:scale-[0.98] aria-pressed:border-neutral-900 aria-pressed:ring-1 aria-pressed:ring-neutral-900"
                                             >
                                                 <span className="flex h-44 w-full items-center justify-center">
-                                                    <TemplatePreview template={{ ...preset, id: preset.name }} width={preset.width < 300 ? 56 : 112} showLabels={false} className="shadow-md" />
+                                                    <TemplatePreview template={{ ...preset, id: preset.name }} width={preset.width < 300 ? 56 : preset.width > preset.height ? 150 : 112} showLabels={false} className="shadow-md" />
                                                 </span>
                                                 <span className="text-xs font-semibold text-neutral-800">{preset.name}</span>
                                             </button>
@@ -2092,6 +2169,26 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                         <p className="text-xs text-neutral-500 leading-snug">Pick the same number on two slots to print one photo twice, like a strip you cut in half.</p>
                                                     </div>
                                                     <div className="space-y-2">
+                                                        <label className="text-xs font-semibold text-neutral-500">Exact position (px from the top left)</label>
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            {([['x', 'X', template.width], ['y', 'Y', template.height]] as const).map(([key, label, full]) => {
+                                                                const slot = template.slots.find(s => s.id === selectedSlotId);
+                                                                return (
+                                                                    <label key={key} className="flex items-center gap-2 h-9 rounded-xl bg-white border border-neutral-200 px-3 focus-within:border-blue-500">
+                                                                        <span className="text-xs font-semibold text-neutral-500">{label}</span>
+                                                                        <input
+                                                                            type="number"
+                                                                            value={slot ? Math.round(slot[key] / 100 * full) : 0}
+                                                                            onChange={(e) => { const px = +e.target.value; if (isFinite(px)) updateSlot(selectedSlotId, { [key]: px / full * 100 }); }}
+                                                                            onBlur={() => pushToHistory(templateRef.current)}
+                                                                            className="w-full bg-transparent text-neutral-900 text-xs font-bold outline-none tabular-nums"
+                                                                        />
+                                                                    </label>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-2">
                                                         <label className="text-xs font-semibold text-neutral-500">Exact size (px)</label>
                                                         <div className="grid grid-cols-2 gap-2">
                                                             {([['width', 'W', template.width], ['height', 'H', template.height]] as const).map(([key, label, full]) => {
@@ -2260,6 +2357,28 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                     <button onClick={() => { const next = { ...templateRef.current, backgroundFit: undefined, backgroundZoom: undefined, backgroundX: undefined, backgroundY: undefined }; setTemplate(next); pushToHistory(next); }}
                                                         className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 transition-all">Reset position</button>
                                                 </div>
+                                            )}
+                                        </div>
+
+                                        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
+                                            <div>
+                                                <h4 className="text-sm font-semibold text-neutral-900">Designed in Canva or another app?</h4>
+                                                <p className="text-xs text-neutral-500 mt-1 leading-snug">Make your design {template.width * EXPORT_SCALE} × {template.height * EXPORT_SCALE} px so it lines up exactly, then upload it here.</p>
+                                            </div>
+                                            <button type="button" onClick={downloadGuide} className="w-full min-h-10 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-800 hover:border-neutral-400">
+                                                Download a guide showing where the photos go
+                                            </button>
+                                            <div className="relative group">
+                                                <input type="file" accept="image/png,image/webp,image/*" onChange={handleFrameUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                                                <div className="w-full min-h-10 py-2 rounded-xl border border-dashed border-neutral-300 group-hover:border-blue-500/60 flex items-center justify-center gap-2 text-xs font-semibold text-neutral-700">
+                                                    <ImageIcon size={14} /> Upload a design with see-through photo windows (PNG)
+                                                </div>
+                                            </div>
+                                            <p className="text-xs text-neutral-500 leading-snug">In Canva, export as PNG with <b>Transparent background</b>. The design lies over the photos, so they show through the windows. Line the windows up with the guide. The canvas resizes to match your image.</p>
+                                            {backgroundImage && template.backgroundAspect && Math.abs(template.backgroundAspect - template.width / template.height) > 0.01 && (
+                                                <button type="button" onClick={() => matchCanvasToAspect(template.backgroundAspect!)} className="w-full min-h-10 rounded-xl bg-neutral-900 text-white text-xs font-semibold">
+                                                    Make the canvas the same shape as my background image
+                                                </button>
                                             )}
                                         </div>
 

@@ -9,6 +9,10 @@ interface Design {
     name: string;
     background: string;
     strip?: boolean;
+    /** A4 designs: canvas size and the paper they print on */
+    a4?: boolean;
+    /** With a4: the sheet is fed sideways (wider than tall) */
+    landscape?: boolean;
     border?: [string, number];
     radius?: number;
     slots: [x: number, y: number, width: number, height: number, extra?: Partial<Slot>][];
@@ -25,8 +29,8 @@ function build(d: Design): Omit<TemplateConfig, 'id'> {
     }));
     return {
         name: d.name,
-        width: d.strip ? 210 : 420,
-        height: 630,
+        width: d.strip ? 210 : d.a4 && d.landscape ? 594 : 420,
+        height: d.a4 ? (d.landscape ? 420 : 594) : 630,
         layout: { rows: d.slots.length, cols: 1 },
         slots,
         background: d.background,
@@ -45,12 +49,58 @@ function build(d: Design): Omit<TemplateConfig, 'id'> {
             borderRadius: 0, rotation: 0, opacity: 1, zIndex: 1 + i, ...extra,
         })),
         watermarkText: '',
+        ...(d.a4 ? { print: { paper: d.landscape ? { name: 'A4 landscape', width: 297, height: 210, landscape: true } : { name: 'A4', width: 210, height: 297 }, fit: 'fill' as const, perSheet: 1, margin: 0 } } : {}),
     };
 }
 
 const serif = "'Cormorant Garamond', serif";
 const sans = "'Inter', sans-serif";
 const caps = (letterSpacing: number, fontWeight = '700'): Partial<Text> => ({ letterSpacing, fontWeight });
+
+/** A month laid out as text: weekday initials and a day number for every date (weeks start on Sunday) */
+function calendarMonth(year: number, month: number, top: number, rowGap: number, ink: string, muted: string, accent: string): { text: Design['text']; today: [x: number, y: number] } {
+    const first = new Date(year, month, 1).getDay();
+    const days = new Date(year, month + 1, 0).getDate();
+    const col = (i: number) => 8 + 12 * (i + 0.5);
+    const text: Design['text'] = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i): Design['text'][number] => [d, top, 9, sans, i === 0 ? accent : muted, caps(2)]);
+    for (let day = 1; day <= days; day++) {
+        const cell = first + day - 1;
+        text.push([String(day), top + rowGap * (1 + Math.floor(cell / 7)), 13, serif, cell % 7 === 0 ? accent : ink, { fontWeight: '700', x: col(cell % 7) }]);
+    }
+    // Weekday initials sit in the same columns
+    for (let i = 0; i < 7; i++) text[i][5] = { ...(text[i][5] ?? {}), x: col(i) };
+    return { text, today: [col((first + 11) % 7), top + rowGap * (1 + Math.floor((first + 11) / 7))] };
+}
+
+/** All twelve months as small text blocks: a title and one monospace block per month (weeks start on Sunday) */
+function calendarYear(year: number, o: { left: number; width: number; cols: number; top: number; pitch: number; canvasH: number; font: number; ink: string; accents: string[] }): Design['text'] {
+    const out: Design['text'] = [];
+    const colW = o.width / o.cols;
+    const bodyHeightPct = (7 * o.font * 1.2) / o.canvasH * 100;
+    const titleOffset = (o.font * 1.6) / o.canvasH * 100;
+    for (let m = 0; m < 12; m++) {
+        const x = o.left + colW * (m % o.cols + 0.5);
+        const t = o.top + o.pitch * Math.floor(m / o.cols);
+        const first = new Date(year, m, 1).getDay();
+        const days = new Date(year, m + 1, 0).getDate();
+        const lines = [[' S', ' M', ' T', ' W', ' T', ' F', ' S'].join(' ')];
+        for (let w = 0; w < 6; w++) {
+            const row: string[] = [];
+            for (let d = 0; d < 7; d++) {
+                const day = w * 7 + d - first + 1;
+                row.push(day >= 1 && day <= days ? String(day).padStart(2, ' ') : '  ');
+            }
+            lines.push(row.join(' '));
+        }
+        // Every block is seven lines of the same length, so the months line up
+        out.push([new Date(year, m, 1).toLocaleString('en-US', { month: 'long' }).toUpperCase(), t + titleOffset / 2, o.font + 2, sans, o.accents[m], { x, fontWeight: '800', letterSpacing: 3 }]);
+        out.push([lines.join('\n'), t + titleOffset + bodyHeightPct / 2, o.font, "'Space Mono', monospace", o.ink, { x, textAlign: 'left' }]);
+    }
+    return out;
+}
+
+const JUNE = calendarMonth(2027, 5, 72.5, 4.1, '#3b332a', '#9a8c78', '#b4483a');
+const serif2 = "'Playfair Display', serif";
 
 const DESIGNS: Design[] = [
     {
@@ -140,6 +190,135 @@ const DESIGNS: Design[] = [
             ['#WEOUTSIDE', 93.5, 14, "'Space Mono', monospace", '#63e6ff', caps(4)],
         ],
     },
+    // ── A4 wall prints ──
+    {
+        name: 'A4 Calendar', a4: true, background: '#faf6ef',
+        slots: [[6, 4, 88, 52, { borderRadius: 6 }]],
+        text: [
+            ['JUNE', 62.5, 40, serif, '#3b332a', caps(10)],
+            ['2 0 2 7', 67.5, 11, sans, '#9a8c78', caps(4, '400')],
+            ...JUNE.text,
+            ['our favourite moments', 97.6, 11, serif, '#9a8c78', { fontStyle: 'italic' }],
+        ],
+        shapes: [['circle', JUNE.today[0] - 3.2, JUNE.today[1] - 2.2, 6.4, 4.5, 'transparent', outline('#b4483a', 1.4)]],
+    },
+    {
+        name: 'A4 Year 2027', a4: true, landscape: true, background: '#f7f0e4',
+        slots: [[5.2, 9.6, 37.4, 64, { rotation: -2, borderRadius: 2 }]],
+        text: [
+            ['best year yet', 84, 24, "'Caveat', cursive", '#5c4a38', { x: 24, rotation: -2, fontWeight: '700' }],
+            ['2027', 11, 66, "'Abril Fatface', serif", '#d9553b', { x: 73 }],
+            ['twelve months  ·  one great story', 20.5, 9, sans, '#8a7a66', { ...caps(4), x: 73 }],
+            ...calendarYear(2027, {
+                left: 49, width: 48, cols: 3, top: 25.2, pitch: 18, canvasH: 420, font: 6.8, ink: '#3b332a',
+                accents: ['#4f86b5', '#4f86b5', '#5f9c62', '#5f9c62', '#5f9c62', '#e29a1f', '#e29a1f', '#e29a1f', '#c4622d', '#c4622d', '#c4622d', '#4f86b5'],
+            }),
+        ],
+        shapes: [
+            // The photo sits on a white print with two strips of tape
+            ['rect', 3, 5.5, 41.4, 78, '#ffffff', { rotation: -2, strokeColor: '#e6dcc9', strokeWidth: 1 }],
+            ['rect', 17, 3, 11, 5.5, '#f2b441', { rotation: -5, opacity: 0.8 }],
+            ['rect', 36, 80, 9, 5, '#e29a1f', { rotation: 38, opacity: 0.75 }],
+            ['rect', 49, 16.2, 48, 0.4, '#d9553b'],
+            ['star', 46, 2.5, 4, 5.6, '#f2b441'], ['circle', 94, 4, 3, 4.2, '#4f86b5'], ['triangle', 2, 90, 4, 5.6, '#4f86b5'], ['circle', 40, 91.5, 3, 4.2, '#d9553b'],
+        ],
+    },
+    {
+        name: 'A4 Magazine Cover', a4: true, background: '#111111',
+        slots: [[0, 0, 100, 100]],
+        text: [
+            ['THE PARTY', 8, 62, "'Bodoni Moda', serif", '#ffffff', { fontWeight: '700', letterSpacing: 3, textShadow: '0 2px 14px rgba(0,0,0,0.55)' }],
+            ['THE CELEBRATION ISSUE  ·  VOL. 01', 14, 9, sans, '#ffffff', { ...caps(4), textShadow: '0 1px 8px rgba(0,0,0,0.6)' }],
+            ['Mika turns 18', 79, 46, serif2, '#ffffff', { fontStyle: 'italic', textShadow: '0 2px 14px rgba(0,0,0,0.6)' }],
+            ['the party everyone was waiting for', 86, 14, sans, '#ffffff', { opacity: 0.92, textShadow: '0 1px 8px rgba(0,0,0,0.6)' }],
+            ['INSIDE: 100 PHOTOS YOU WILL NEVER DELETE', 94, 8, sans, '#ffffff', { ...caps(3), textShadow: '0 1px 8px rgba(0,0,0,0.6)' }],
+        ],
+        shapes: [['rect', 0, 70, 100, 30, '#000000', { opacity: 0.35 }]],
+    },
+    {
+        name: 'A4 Movie Poster', a4: true, background: '#0a0a10',
+        slots: [[0, 0, 100, 100]],
+        text: [
+            ['A SNAPWRAP FILM', 4, 9, sans, '#ffffff', caps(6)],
+            ['THE NIGHT', 78, 78, "'Bebas Neue', sans-serif", '#ffffff', { letterSpacing: 6 }],
+            ['WE’LL NEVER FORGET', 86, 30, "'Bebas Neue', sans-serif", '#f2b441', { letterSpacing: 8 }],
+            ['STARRING YOU AND THE PEOPLE YOU LOVE', 93.5, 7, sans, '#ffffff', { ...caps(3, '400'), opacity: 0.85 }],
+        ],
+        shapes: [['rect', 0, 66, 100, 34, '#000000', { opacity: 0.55 }], ['rect', 0, 0, 100, 8, '#000000', { opacity: 0.45 }]],
+    },
+    {
+        name: 'A4 Photo Wall', a4: true, background: '#f5efe6',
+        slots: [[6, 5, 88, 52, { borderRadius: 4 }], [6, 59, 28, 20, { borderRadius: 4 }], [36, 59, 28, 20, { borderRadius: 4 }], [66, 59, 28, 20, { borderRadius: 4 }]],
+        text: [
+            ['Summer Memories', 88, 56, "'Great Vibes', cursive", '#5c4a38'],
+            ['AUGUST 2027  ·  WITH ALL OUR FAVOURITE PEOPLE', 95, 8, sans, '#8a7a66', caps(4)],
+        ],
+    },
+    // ── More 4×6 designs ──
+    {
+        name: 'Movie Ticket', background: '#1b2340', radius: 6,
+        slots: [[8, 18, 84, 32], [8, 53, 84, 32]],
+        text: [
+            ['ADMIT ONE', 8, 40, "'Bebas Neue', sans-serif", '#f2b441', { letterSpacing: 8 }],
+            ['PREMIERE NIGHT  ·  ROW A  ·  SEAT 1', 13, 9, "'Space Mono', monospace", '#c9d1f2', caps(2)],
+            ['NO. 000427  ·  THANKS FOR COMING', 93, 10, "'Space Mono', monospace", '#c9d1f2', caps(3, '400')],
+        ],
+        shapes: [
+            ['circle', -4, 44, 8, 5.3, '#ffffff'], ['circle', 96, 44, 8, 5.3, '#ffffff'],
+            ...Array.from({ length: 22 }, (_, i): NonNullable<Design['shapes']>[number] => ['rect', 7 + i * 3.8, 88.5, 1.6, 0.5, '#c9d1f2', { opacity: 0.7 }]),
+        ],
+    },
+    {
+        name: 'Newspaper', background: '#efe8d8',
+        slots: [[7, 27, 86, 50, { borderRadius: 0 }]],
+        text: [
+            ['The Daily Moment', 7, 40, "'Old Standard TT', serif", '#1d1b17', { fontWeight: '700' }],
+            ['VOL. 1  ·  EXTRA EDITION  ·  PRICE: ONE SMILE', 13.2, 8, "'Old Standard TT', serif", '#1d1b17', caps(2)],
+            ['LOCAL LEGENDS OWN THE NIGHT', 82, 20, "'Playfair Display', serif", '#1d1b17', { fontWeight: '900' }],
+            ['Witnesses report endless dancing and the best photos in town.', 89, 10, "'Old Standard TT', serif", '#4a443a'],
+        ],
+        shapes: [['rect', 7, 15, 86, 0.5, '#1d1b17'], ['rect', 7, 3.3, 86, 0.5, '#1d1b17'], ['rect', 7, 78.6, 86, 0.3, '#1d1b17'], ['rect', 7, 93.5, 86, 0.3, '#1d1b17']],
+    },
+    {
+        name: 'Vintage Postcard', background: '#f4ead7', border: ['#c6482b', 5],
+        slots: [[8, 7, 84, 56, { borderRadius: 2 }]],
+        text: [
+            ['Greetings from', 70, 36, "'Great Vibes', cursive", '#c6482b'],
+            ['THE BEST DAY EVER', 78, 30, "'Alfa Slab One', serif", '#2f4a6b', { letterSpacing: 2 }],
+            ['WISH YOU WERE HERE', 83, 8, sans, '#2f4a6b', caps(5)],
+        ],
+        shapes: [
+            ['rect', 76, 3.5, 17, 10, '#c6482b', { rotation: 6, strokeColor: '#f4ead7', strokeWidth: 3 }],
+            ['circle', 67, 4.5, 14, 9.3, 'transparent', outline('#2f4a6b', 1.2)],
+            ['rect', 52, 90, 40, 0.3, '#2f4a6b'], ['rect', 52, 93.5, 40, 0.3, '#2f4a6b'],
+        ],
+    },
+    {
+        name: 'Y2K Sparkle', background: 'linear-gradient(165deg, #ffc2e2 0%, #c9b6ff 55%, #a8e6ff 100%)', radius: 22, border: ['#ffffff', 5],
+        slots: [[10, 13, 80, 22], [10, 37, 80, 22], [10, 61, 80, 22]],
+        text: [
+            ['BFF 4EVER', 7, 38, "'Unbounded', sans-serif", '#ffffff', { fontWeight: '900', textShadow: '0 2px 0 #8a5cff' }],
+            ['photobooth  ·  2027', 91, 12, "'Space Mono', monospace", '#5b3b8c', caps(3)],
+        ],
+        shapes: [
+            ['star', 2, 2, 10, 6.6, '#ffffff'], ['star', 86, 4, 8, 5.3, '#ffffff'], ['star', 84, 87, 12, 8, '#ffffff'],
+            ['star', 4, 89, 7, 4.7, '#ffffff'],
+        ],
+    },
+    {
+        name: 'Snow Globe', background: '#12204a',
+        slots: [[12, 12, 76, 50.7, { clipShape: 'circle' }]],
+        text: [
+            ['Merry & Bright', 76, 44, "'Great Vibes', cursive", '#f5d98b'],
+            ['HAPPY HOLIDAYS', 84, 12, "'Cinzel', serif", '#ffffff', caps(6)],
+            ['2027', 91, 12, "'Cinzel', serif", '#f5d98b', caps(8)],
+        ],
+        shapes: [
+            ['circle', 10.5, 10.5, 79, 52.7, 'transparent', outline('#f5d98b', 2)],
+            ...[[8, 6, 2], [90, 14, 1.6], [16, 70, 1.4], [84, 66, 1.8], [50, 3, 1.4], [30, 94, 1.4], [72, 95, 1.8], [5, 40, 1.4], [95, 45, 1.6]]
+                .map(([x, y, r]): NonNullable<Design['shapes']>[number] => ['circle', x, y, r * 2, r * 1.3, '#ffffff', { opacity: 0.85 }]),
+        ],
+    },
     {
         name: 'Classic Strip', strip: true, background: '#ffffff',
         slots: [[8, 3.5, 84, 25], [8, 30.5, 84, 25], [8, 57.5, 84, 25]],
@@ -159,6 +338,15 @@ const DESIGNS: Design[] = [
             ['rect', 3, 1.5 + i * 8.2, 4.5, 2.4, '#f4efe6', { borderRadius: 2, opacity: 0.85 }],
             ['rect', 92.5, 1.5 + i * 8.2, 4.5, 2.4, '#f4efe6', { borderRadius: 2, opacity: 0.85 }],
         ]).flat(),
+    },
+    {
+        name: 'Blush Strip', strip: true, background: '#fde4ea',
+        slots: [[8, 3.5, 84, 25, { borderRadius: 10 }], [8, 30.5, 84, 25, { borderRadius: 10 }], [8, 57.5, 84, 25, { borderRadius: 10 }]],
+        text: [
+            ['xoxo', 89, 40, "'Pacifico', cursive", '#d6457a'],
+            ['photo booth', 95.5, 9, sans, '#d6457a', caps(4)],
+        ],
+        shapes: [['star', 4, 1.2, 9, 3.4, '#d6457a'], ['star', 86, 84, 9, 3.4, '#d6457a']],
     },
 ];
 

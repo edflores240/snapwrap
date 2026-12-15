@@ -819,12 +819,24 @@ export default function PublicBoothPage() {
         autoAdvancedRef.current = true;
         // Let the review screen mount first so the composite renders from the final photos
         const t = setTimeout(() => {
-            if (boothSettings.autoPrint && printsLeft !== 0) void handleOpenPrintPicker();
+            // At the booth the QR code is shown first and printing starts from there
+            if (boothSettings.autoPrint && handheld && printsLeft !== 0) void handleOpenPrintPicker();
             else void handleConfirmAndGenerateQR();
         }, 300);
         return () => clearTimeout(t);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [step, boothSettings.skipReview, boothSettings.autoPrint]);
+
+    // Print automatically: once the QR code has been on screen for a moment, open the print screen
+    const autoPrintedRef = useRef(false);
+    useEffect(() => {
+        if (step !== 'qr') { autoPrintedRef.current = false; return; }
+        if (autoPrintedRef.current || handheld || !boothSettings.autoPrint || printsLeft === 0 || printView) return;
+        autoPrintedRef.current = true;
+        const t = setTimeout(() => void handleOpenPrintPicker(), 2500);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [step, handheld, boothSettings.autoPrint]);
 
     // Operator panel (press and hold the footer)
     const [operatorOpen, setOperatorOpen] = useState(false);
@@ -1401,7 +1413,8 @@ const handleFallbackDownload = (dataUrl: string) => {
                                 </>
                             )}
                             {/* On a guest's own phone there is no printer, unless the event prints for them */}
-                            {(!handheld || boothSettings.autoPrint || boothSettings.printMode === 'instant') && printsLeft !== 0 && (
+                            {/* At the booth the QR code comes first; printing is offered on that screen */}
+                            {handheld && (boothSettings.autoPrint || boothSettings.printMode === 'instant') && printsLeft !== 0 && (
                                 <button onClick={handleOpenPrintPicker} disabled={uploadingComposite} className="w-full py-3 rounded-full border border-white/25 font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
                                     <Printer size={18} /> Print
                                 </button>
