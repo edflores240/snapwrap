@@ -254,6 +254,55 @@ const DESIGNS: Design[] = [
             ['AUGUST 2027  ·  WITH ALL OUR FAVOURITE PEOPLE', 95, 8, sans, '#8a7a66', caps(4)],
         ],
     },
+    {
+        name: 'A4 Wedding Day', a4: true, background: '#fbf7f0',
+        slots: [[11, 9, 78, 56, { borderRadius: 2 }]],
+        text: [
+            ['Anna & Daniel', 77, 60, "'Great Vibes', cursive", '#9c7a3c'],
+            ['ARE MARRIED', 85, 14, "'Cinzel', serif", '#5c4a38', caps(8)],
+            ['SEPTEMBER 18, 2027', 91, 10, sans, '#8a7a66', caps(5)],
+        ],
+        shapes: [
+            ['rect', 4, 2.7, 92, 94.6, 'transparent', outline('#c9a95c', 1.4)],
+            ['rect', 6, 4.2, 88, 91.6, 'transparent', outline('#c9a95c', 0.6)],
+            ['rect', 30, 95, 40, 0.2, '#c9a95c'],
+        ],
+    },
+    {
+        name: 'A4 Birthday Poster', a4: true, landscape: true, background: '#fff3d6',
+        slots: [[4.5, 8, 44, 74, { rotation: -2, borderRadius: 4 }]],
+        text: [
+            ['HAPPY', 14, 32, "'Bebas Neue', sans-serif", '#2b4a8b', { x: 75, letterSpacing: 14 }],
+            ['Birthday', 37, 62, "'Pacifico', cursive", '#e0553d', { x: 75, rotation: -3 }],
+            ['HERE’S TO ANOTHER GREAT YEAR', 58, 9, sans, '#2b4a8b', { x: 75, ...caps(3) }],
+            ['★  30  ★', 74, 44, "'Abril Fatface', serif", '#f2a413', { x: 75 }],
+            ['cake  ·  friends  ·  good times', 92, 13, "'Caveat', cursive", '#5c4a38', { x: 75 }],
+        ],
+        shapes: [
+            ['rect', 2.5, 5, 48, 80, '#ffffff', { rotation: -2, strokeColor: '#f1dcae', strokeWidth: 1 }],
+            ['circle', 54, 5, 5, 7, '#4bb8a9'], ['circle', 93, 7, 4, 5.6, '#e0553d'], ['star', 90, 86, 6, 8.5, '#f2a413'],
+            ['triangle', 55, 88, 4, 5.6, '#2b4a8b'], ['star', 47, 90, 4, 5.6, '#4bb8a9'], ['circle', 96, 45, 3, 4.2, '#f2a413'],
+            ['rect', 58, 23, 34, 0.4, '#e0553d'],
+        ],
+    },
+    {
+        name: 'A4 Holiday Card', a4: true, landscape: true, background: '#173e2d',
+        slots: [[5, 8, 45, 78, { rotation: 2, borderRadius: 3 }]],
+        text: [
+            ['SEASON’S GREETINGS', 17, 10, "'Cinzel', serif", '#f5d98b', { x: 76, ...caps(4) }],
+            ['Merry', 35, 62, "'Great Vibes', cursive", '#ffffff', { x: 76 }],
+            ['Christmas', 53, 62, "'Great Vibes', cursive", '#ffffff', { x: 76 }],
+            ['from our family to yours', 71, 16, serif, '#f5d98b', { x: 76, fontStyle: 'italic' }],
+            ['2027', 80, 11, "'Cinzel', serif", '#ffffff', { x: 76, ...caps(8) }],
+        ],
+        shapes: [
+            ['rect', 3, 5, 49, 84, '#ffffff', { rotation: 2 }],
+            ['rect', 62, 25, 28, 0.4, '#f5d98b'],
+            ...[[56, 5, 2], [92, 10, 1.6], [96, 60, 1.8], [54, 92, 1.8], [88, 90, 2.2], [60, 70, 1.4], [94, 35, 1.4]]
+                .map(([x, y, r]): NonNullable<Design['shapes']>[number] => ['circle', x, y, r * 1.4, r * 2, '#ffffff', { opacity: 0.85 }]),
+            ['star', 90, 3, 6, 8.5, '#f5d98b'], ['star', 55, 78, 4, 5.6, '#f5d98b'],
+        ],
+    },
     // ── More 4×6 designs ──
     {
         name: 'Movie Ticket', background: '#1b2340', radius: 6,
@@ -317,6 +366,69 @@ const DESIGNS: Design[] = [
             ['circle', 10.5, 10.5, 79, 52.7, 'transparent', outline('#f5d98b', 2)],
             ...[[8, 6, 2], [90, 14, 1.6], [16, 70, 1.4], [84, 66, 1.8], [50, 3, 1.4], [30, 94, 1.4], [72, 95, 1.8], [5, 40, 1.4], [95, 45, 1.6]]
                 .map(([x, y, r]): NonNullable<Design['shapes']>[number] => ['circle', x, y, r * 2, r * 1.3, '#ffffff', { opacity: 0.85 }]),
+        ],
+    },
+    {
+        name: 'Wedding Monogram', background: '#fbf7f0',
+        slots: [[12, 17, 76, 52, { borderRadius: 2 }]],
+        text: [
+            ['A & D', 8, 40, "'Cinzel', serif", '#9c7a3c', caps(6)],
+            ['Anna & Daniel', 78, 40, "'Great Vibes', cursive", '#5c4a38'],
+            ['TOGETHER FOREVER', 85.5, 9, sans, '#8a7a66', caps(5)],
+            ['09 . 18 . 2027', 91, 10, "'Cinzel', serif", '#9c7a3c', caps(4, '400')],
+        ],
+        shapes: [['rect', 5, 3, 90, 94, 'transparent', outline('#c9a95c', 1.2)], ['rect', 30, 13, 40, 0.3, '#c9a95c'], ['rect', 30, 95, 40, 0.2, '#c9a95c']],
+    },
+    {
+        name: 'Birthday Banner', background: '#fff3d6', radius: 14,
+        slots: [[7, 19, 41, 32], [52, 19, 41, 32], [7, 55, 86, 29]],
+        text: [
+            ['HAPPY BIRTHDAY', 13, 36, "'Fredoka', sans-serif", '#e0553d', { fontWeight: '700', letterSpacing: 1 }],
+            ['make a wish!', 91, 36, "'Pacifico', cursive", '#2b4a8b'],
+        ],
+        shapes: [
+            ...['#e0553d', '#f2a413', '#4bb8a9', '#2b4a8b', '#e0553d', '#f2a413', '#4bb8a9', '#2b4a8b', '#e0553d', '#f2a413'].map((c, i): NonNullable<Design['shapes']>[number] => ['triangle', 2 + i * 9.6, 0.6, 9, 4.2, c, { rotation: 180 }]),
+            ['circle', 4, 94, 6, 4, '#4bb8a9'], ['star', 90, 93, 7, 4.5, '#f2a413'], ['circle', 84, 87, 4, 2.6, '#e0553d'],
+        ],
+    },
+    {
+        name: 'Holiday Cheer', background: '#173e2d', radius: 6,
+        slots: [[9, 18, 82, 36], [9, 56, 82, 28]],
+        text: [
+            ['Merry & Bright', 9, 40, "'Great Vibes', cursive", '#f5d98b'],
+            ['SEASON’S GREETINGS', 91, 12, "'Cinzel', serif", '#ffffff', caps(5)],
+            ['2027', 96, 9, "'Cinzel', serif", '#f5d98b', caps(8)],
+        ],
+        shapes: [
+            ['rect', 0, 0, 100, 2.4, '#b3202a'], ['rect', 0, 97.6, 100, 2.4, '#b3202a'],
+            ['rect', 6, 14, 88, 0.3, '#f5d98b'], ['rect', 6, 87, 88, 0.3, '#f5d98b'],
+            ['star', 3, 5, 5, 3.2, '#f5d98b'], ['star', 92, 5, 5, 3.2, '#f5d98b'],
+        ],
+    },
+    {
+        name: 'Halloween Night', background: '#140f1f', radius: 10, border: ['#ff7a1a', 4],
+        slots: [[9, 19, 82, 33], [9, 55, 82, 29]],
+        text: [
+            ['TRICK OR TREAT', 10, 40, "'Bebas Neue', sans-serif", '#ff7a1a', { letterSpacing: 6 }],
+            ['boo-th', 91, 40, "'Pacifico', cursive", '#b6f23a'],
+            ['OCTOBER 31', 96, 9, "'Space Mono', monospace", '#c9b6ff', caps(5)],
+        ],
+        shapes: [
+            ['circle', 80, 85, 14, 9.3, '#ff7a1a', { opacity: 0.9 }],
+            ['triangle', 6, 87, 6, 3.5, '#c9b6ff'], ['triangle', 14, 89, 4, 2.4, '#c9b6ff'], ['star', 70, 90, 5, 3.3, '#b6f23a'],
+            ['rect', 8, 15.4, 84, 0.4, '#ff7a1a'],
+        ],
+    },
+    {
+        name: 'Baby Shower', background: '#f4f0fb', radius: 18,
+        slots: [[12, 12, 76, 50.7, { clipShape: 'circle' }], [12, 66, 36, 19, { borderRadius: 14 }], [52, 66, 36, 19, { borderRadius: 14 }]],
+        text: [
+            ['Oh Baby!', 90, 40, "'Pacifico', cursive", '#7a63c9'],
+            ['A LITTLE ONE IS ON THE WAY', 97.4, 8, sans, '#7a63c9', caps(4)],
+        ],
+        shapes: [
+            ['circle', 10.5, 10.5, 79, 52.7, 'transparent', outline('#b9a8f0', 2)],
+            ['star', 4, 4, 8, 5.3, '#ffd6a5'], ['star', 88, 6, 7, 4.7, '#a8e6cf'], ['circle', 90, 70, 5, 3.3, '#ffd6a5'], ['circle', 4, 72, 4, 2.7, '#a8e6cf'],
         ],
     },
     {
