@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isAllowedUrl, isExternalUrl } from './security.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
+import { createThrottle, hashPin, verifyPin } from './pin.ts';
 
 const START_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
 const ALLOWED_ORIGINS = [new URL(START_URL).origin];
@@ -27,17 +28,35 @@ function showOfflinePage(win: BrowserWindow) {
     void win.loadFile(join(__dirname, '..', 'assets', 'offline.html'), { query: { target: START_URL } });
 }
 
-function createWindow() {
+/** Kiosk mode: the operator's setting, but only in the installed app (or when a test forces it) */
+const kioskAllowed = () => app.isPackaged || process.env.SNAPWRAP_KIOSK === '1';
+
+let exiting = false;
+const quitNow = () => { exiting = true; app.quit(); };
+
+/** Keys that would let a guest reload, close or inspect the booth */
+function isBlockedKioskKey(input: Input): boolean {
+    const mod = input.control || input.meta;
+    const key = input.key.toLowerCase();
+    if (['f5', 'f11', 'f12'].includes(key)) return true;
+    if (mod && ['r', 'w', 'q'].includes(key) && !(input.shift && key === 'q')) return true;
+    if (mod && input.shift && ['r', 'i', 'j', 'c'].includes(key)) return true;
+    return input.alt && key === 'f4';
+}
+
+function createWindow(kiosk: boolean, onExitShortcut: () => void) {
     const win = new BrowserWindow({
         width: 1280,
         height: 800,
         show: false,
         backgroundColor: '#000000',
+        ...(kiosk ? { kiosk: true, fullscreen: true, autoHideMenuBar: true } : {}),
         webPreferences: {
             preload: join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
+            devTools: !kiosk,
         },
     });
     win.once('ready-to-show', () => win.show());
@@ -57,6 +76,17 @@ function createWindow() {
         if (!isMainFrame || code === -3 /* aborted */ || url.startsWith('file:')) return;
         showOfflinePage(win);
     });
+
+    if (kiosk) {
+        // A guest can't close it; only the PIN-protected shortcut (or a restart) can
+        win.on('close', (e) => { if (!exiting) e.preventDefault(); });
+        wc.on('before-input-event', (event, input) => {
+            if (input.type !== 'keyDown') return;
+            const mod = input.control || input.meta;
+            if (mod && input.shift && input.key.toLowerCase() === 'q') { event.preventDefault(); onExitShortcut(); return; }
+            if (isBlockedKioskKey(input)) event.preventDefault();
+        });
+    }
 
     void win.loadURL(START_URL);
     return win;
@@ -99,14 +129,56 @@ app.whenReady().then(() => {
     });
     ipcMain.handle('settings:set', (event, raw: unknown) => {
         const patch = fromOurPage(event) ? parseSettingsPatch(raw) : null;
-        // The exit PIN arrives with kiosk mode (Task 5); until then it is refused
-        if (!patch || patch.exitPin !== undefined) throw new Error('invalid');
-        settings.update({ ...(patch.printer !== undefined ? { printer: patch.printer } : {}), ...(patch.kiosk !== undefined ? { kiosk: patch.kiosk } : {}) });
+        if (!patch) throw new Error('invalid');
+        settings.update({
+            ...(patch.printer !== undefined ? { printer: patch.printer } : {}),
+            ...(patch.kiosk !== undefined ? { kiosk: patch.kiosk } : {}),
+            // Only a hash is kept; null removes the PIN
+            ...(patch.exitPin !== undefined ? { exitPinHash: patch.exitPin === null ? null : hashPin(patch.exitPin) } : {}),
+        });
         return publicSettings();
     });
 
-    createWindow();
-    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+    const kiosk = settings.get().kiosk && kioskAllowed();
+    const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
+    let pinWindow: BrowserWindow | null = null;
+
+    // Ctrl+Shift+Q: no PIN set means quit; otherwise ask for it in a small window of its own
+    const askToExit = () => {
+        const hash = settings.get().exitPinHash;
+        if (!hash) { quitNow(); return; }
+        if (pinWindow && !pinWindow.isDestroyed()) { pinWindow.focus(); return; }
+        pinWindow = new BrowserWindow({
+            width: 360, height: 280, resizable: false, minimizable: false, maximizable: false,
+            parent: BrowserWindow.getAllWindows()[0], modal: true, autoHideMenuBar: true, title: 'Exit SnapWrap Booth',
+            webPreferences: { preload: join(__dirname, 'pin-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false },
+        });
+        pinWindow.setMenu(null);
+        const win = pinWindow;
+        win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        win.webContents.on('will-navigate', (e) => e.preventDefault());
+        void win.loadFile(join(__dirname, '..', 'assets', 'pin.html'));
+        ipcMain.removeHandler('pin:submit');
+        ipcMain.handle('pin:submit', (event, pin: unknown) => {
+            if (event.sender !== win.webContents) return { ok: false, message: 'Not allowed.' };
+            const ok = typeof pin === 'string' && /^\d{4}$/.test(pin) && verifyPin(pin, settings.get().exitPinHash ?? '');
+            const t = throttle.attempt(ok);
+            if (!t.allowed) return { ok: false, message: `Too many tries. Try again in ${Math.ceil(t.retryInMs / 1000)} s.` };
+            if (!ok) return { ok: false, message: 'Wrong PIN.' };
+            quitNow();
+            return { ok: true, message: '' };
+        });
+        ipcMain.removeAllListeners('pin:cancel');
+        ipcMain.once('pin:cancel', () => { if (!win.isDestroyed()) win.close(); });
+    };
+
+    if (kiosk) {
+        Menu.setApplicationMenu(null);
+        // The screen must never go to sleep in the middle of an event
+        powerSaveBlocker.start('prevent-display-sleep');
+    }
+    createWindow(kiosk, askToExit);
+    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(kiosk, askToExit); });
 });
 
 app.on('window-all-closed', () => app.quit());

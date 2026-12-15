@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "npm run build && electron .",
     "test": "node --test \"test/*.test.mjs\"",
-    "e2e": "npm run build && node e2e/shell.e2e.mjs && node e2e/print.e2e.mjs",
+    "e2e": "npm run build && node e2e/shell.e2e.mjs && node e2e/print.e2e.mjs && node e2e/kiosk.e2e.mjs",
     "dist": "npm run build && electron-builder"
   },
   "devDependencies": {
