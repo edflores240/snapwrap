@@ -7,8 +7,12 @@ import { parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
 import { isVirtualPrinter } from './printers.ts';
+import { createDiskCache } from './disk-cache.ts';
+import { installNetCache } from './net-cache.ts';
 
 const START_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
+// The public project address (the same one the website uses); only its public storage is ever recorded
+const SUPABASE_ORIGIN = new URL(process.env.SNAPWRAP_SUPABASE_URL || 'https://bflapladkadonukddknj.supabase.co').origin;
 const ALLOWED_ORIGINS = [new URL(START_URL).origin];
 if (process.env.SNAPWRAP_SUPABASE_URL) ALLOWED_ORIGINS.push(new URL(process.env.SNAPWRAP_SUPABASE_URL).origin);
 
@@ -119,6 +123,9 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.whenReady().then(() => {
+    // Keeps a copy of the booth's public files so it still opens when the network is down
+    installNetCache({ session: session.defaultSession, ourOrigin: new URL(START_URL).origin, supabaseOrigin: SUPABASE_ORIGIN, cache: createDiskCache(join(app.getPath('userData'), 'net-cache')) });
+
     // The camera is for our pages only; every other permission is refused
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
         callback(permission === 'media' && isAllowedUrl(details.requestingUrl, ALLOWED_ORIGINS));
