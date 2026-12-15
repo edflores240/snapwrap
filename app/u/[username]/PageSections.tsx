@@ -123,10 +123,8 @@ function Gallery({ data, layouts }: SectionProps) {
                         const dateLabel = item.date ? formatEventDate(item.date) : '';
                         return (
                             <Link key={item.id} href={`/e/${item.slug}/gallery`} className={s.tile}>
-                                <div className={s.tileMedia}>
-                                    <Image src={item.thumbnail!} alt={item.name} fill sizes="(max-width: 560px) 50vw, 33vw" />
-                                </div>
-                                <div className={s.tileBody}>
+                                <Image src={item.thumbnail!} alt={item.name} fill sizes="(max-width: 560px) 50vw, 33vw" />
+                                <div className={s.tileGlass}>
                                     <div className={s.tileInfo}>
                                         <span className={s.tileTitle}>{item.name}</span>
                                         {dateLabel && <span className={s.tileDate}>{dateLabel}</span>}

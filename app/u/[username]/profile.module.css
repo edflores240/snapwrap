@@ -77,25 +77,26 @@
 .head { margin-bottom: clamp(22px, 3cqw, 36px); }
 .head h2, .contact h2 { font-size: clamp(28px, 4.4cqw, 50px); }
 
-.mosaic { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: clamp(160px, 19cqw, 230px); grid-auto-flow: dense; gap: 14px; }
+.mosaic { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: clamp(135px, 16.5cqw, 200px); grid-auto-flow: dense; gap: 14px; }
 .mosaic > :first-child { grid-area: span 2 / span 2; }
+.mosaic > :first-child .tileGlass { inset: auto 14px 14px 14px; padding: 12px 14px; }
 .mosaic > :first-child .tileTitle { font-size: clamp(15px, 1.7cqw, 18px); }
-.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.grid3 .tileMedia { aspect-ratio: 4 / 3; flex: none; }
-.reel { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding-bottom: 10px; }
-.reel > * { flex: 0 0 clamp(240px, 31cqw, 330px); scroll-snap-align: start; }
-.reel .tileMedia { aspect-ratio: 3 / 4; flex: none; }
-.tile { display: flex; flex-direction: column; gap: 10px; min-width: 0; height: 100%; padding: 8px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: transform .25s cubic-bezier(.23, 1, .32, 1), border-color .2s ease, box-shadow .25s ease; }
-.tileMedia { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border-radius: max(0px, calc(var(--r-card) - 6px)); background: linear-gradient(135deg, var(--art1), var(--art2)); }
-.tileMedia img { object-fit: cover; transition: transform .5s cubic-bezier(.23, 1, .32, 1); }
-.tileBody { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 6px 6px; min-width: 0; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.grid3 > * { aspect-ratio: 4 / 5; }
+.reel { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding-bottom: 8px; }
+.reel > * { flex: 0 0 clamp(230px, 31cqw, 330px); aspect-ratio: 3 / 4; scroll-snap-align: start; }
+.tile { position: relative; display: block; overflow: hidden; isolation: isolate; border-radius: max(18px, var(--r-card)); background: linear-gradient(135deg, var(--art1), var(--art2)); color: #fff; text-decoration: none; transition: transform .28s cubic-bezier(.23, 1, .32, 1), box-shadow .28s ease; }
+.tile::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: inherit; border: 1px solid rgb(255 255 255 / .38); box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), inset 0 0 22px rgb(255 255 255 / .12); background: linear-gradient(135deg, rgb(255 255 255 / .2), transparent 32%, transparent 72%, rgb(255 255 255 / .08)); }
+.tile img { object-fit: cover; transition: transform .55s cubic-bezier(.23, 1, .32, 1); }
+.tileGlass { position: absolute; inset: auto 10px 10px 10px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 13px; border-radius: 16px; background: linear-gradient(135deg, rgb(255 255 255 / .24), rgb(255 255 255 / .06) 55%, rgb(255 255 255 / .14)), rgb(18 18 28 / .38); backdrop-filter: blur(20px) saturate(190%); -webkit-backdrop-filter: blur(20px) saturate(190%); border: 1px solid rgb(255 255 255 / .42); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .45), inset 0 -1px 0 rgb(255 255 255 / .12); text-shadow: 0 1px 6px rgb(0 0 0 / .45); transition: background-color .22s ease, border-color .22s ease; }
 .tileInfo { display: grid; gap: 2px; min-width: 0; }
-.tileTitle { font-weight: 600; font-size: 14.5px; line-height: 1.25; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tileDate { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tileGo { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: min(var(--r-btn), 999px); border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s cubic-bezier(.23, 1, .32, 1); }
+.tileTitle { font-weight: 600; font-size: 14px; line-height: 1.25; letter-spacing: -.01em; color: #fff; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tileDate { font-size: 11.5px; color: rgb(255 255 255 / .9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tileGo { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .5); background: rgb(255 255 255 / .2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .4); color: #fff; transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s cubic-bezier(.23, 1, .32, 1); }
 @media (hover: hover) {
-  .tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--ink) 26%, var(--line)); box-shadow: 0 20px 38px -18px rgb(0 0 0 / .28); }
-  .tile:hover .tileMedia img { transform: scale(1.04); }
+  .tile:hover { transform: translateY(-3px); box-shadow: 0 22px 44px -18px rgb(0 0 0 / .42); }
+  .tile:hover img { transform: scale(1.05); }
+  .tile:hover .tileGlass { background-color: rgb(18 18 28 / .5); border-color: rgb(255 255 255 / .6); }
   .tile:hover .tileGo { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); transform: translate(1px, -1px); }
 }
 
@@ -144,14 +145,17 @@
 }
 @container (max-width: 560px) {
   .mosaic, .grid3 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .mosaic { grid-auto-rows: 48cqw; }
-  .tile { padding: 6px; gap: 8px; }
-  .tileBody { padding: 0 4px 4px; gap: 6px; }
-  .tileTitle { font-size: 13px; }
-  .tileDate { font-size: 11px; }
-  .tileGo { width: 28px; height: 28px; }
+  .mosaic { grid-auto-rows: 42cqw; }
+  .tileGlass { inset: auto 7px 7px 7px; padding: 8px 10px; gap: 8px; border-radius: 14px; }
+  .tileGo { display: none; }
+  .mosaic > :first-child .tileGo { display: grid; }
+  .mosaic > :first-child .tileGlass { inset: auto 10px 10px 10px; padding: 9px 11px; }
+  .tileTitle { font-size: 12.5px; }
+  .tileDate { font-size: 10.5px; }
+  .tileGo { width: 26px; height: 26px; }
   .list .pack { grid-template-columns: minmax(0, 1fr); }
   .steps { grid-template-columns: 1fr; }
   .actions .btn { flex: 1 1 auto; }
 }
-@media (prefers-reduced-motion: reduce) { .strip { animation: none; } .reel { scroll-behavior: auto; } .tile, .tileMedia img, .tileGo, .btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .strip { animation: none; } .reel { scroll-behavior: auto; } .tile, .tile img, .tileGlass, .tileGo, .btn { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .tileGlass { background: rgb(18 18 28 / .86); backdrop-filter: none; -webkit-backdrop-filter: none; } }
