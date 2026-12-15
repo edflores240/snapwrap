@@ -10,6 +10,8 @@ import {
 } from '@/lib/guest-camera';
 import { enqueuePhoto, initUploadQueue, listQueuedPhotos, onPhotoRejected, removeQueuedPhoto, retryUploadsNow, useUploadQueue } from '@/lib/upload-queue';
 import GuestCamera from './GuestCamera';
+import PoweredBy from '@/components/guest/PoweredBy';
+import type { EventOperator } from '@/lib/event-operator';
 import ImageViewer, { viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import { accentOnDark, contrastOn, resolveEventTheme } from '@/lib/event-theme';
 import { eventBodyClass, eventTitleClass, eventTitleSize } from '@/lib/gallery-typography';
@@ -50,7 +52,7 @@ function Countdown({ target, now, primary }: { target: number; now: number; prim
     );
 }
 
-export default function GuestApp({ event }: { event: GuestEvent }) {
+export default function GuestApp({ event, operator = null }: { event: GuestEvent; operator?: EventOperator | null }) {
     const cfg = useMemo(() => readGuestConfig((event.config as { guestCamera?: unknown } | null)?.guestCamera), [event.config]);
     const theme = useMemo(() => resolveEventTheme(event.config), [event.config]);
     const accent = theme.primary;
@@ -394,7 +396,7 @@ export default function GuestApp({ event }: { event: GuestEvent }) {
                 )}
             </section>
 
-            <p className="text-center text-[10px] uppercase tracking-[0.3em] opacity-30 mt-12">Powered by SnapWrap</p>
+            <PoweredBy operator={operator} src="guest" className="mt-12" />
 
             {cameraOpen && (
                 <GuestCamera

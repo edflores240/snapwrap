@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import GuestApp, { type GuestEvent } from './GuestApp';
+import { getEventOperator } from '@/lib/event-operator';
 
 // Settings change while the event runs, so never serve a cached copy
 export const dynamic = 'force-dynamic';
@@ -22,5 +23,5 @@ export default async function GuestPage({ params }: { params: Promise<{ slug: st
     if (error) console.error('Guest page event query failed:', error.message);
     if (!data) notFound();
 
-    return <GuestApp event={data as GuestEvent} />;
+    return <GuestApp event={data as GuestEvent} operator={await getEventOperator(slug)} />;
 }

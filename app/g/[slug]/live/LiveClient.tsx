@@ -7,12 +7,13 @@ import { Maximize2 } from 'lucide-react';
 import { getSlideshow, readGuestConfig, type SlideshowPhoto } from '@/lib/guest-camera';
 import type { GuestEvent } from '../GuestApp';
 import { eventTitleClass } from '@/lib/gallery-typography';
+import type { EventOperator } from '@/lib/event-operator';
 
 const SLIDE_MS = 6000;
 const POLL_MS = 10000;
 
 /** Full-screen slideshow for a projector: new photos jump the queue, older ones keep cycling */
-export default function LiveClient({ event }: { event: GuestEvent }) {
+export default function LiveClient({ event, operator = null }: { event: GuestEvent; operator?: EventOperator | null }) {
     const cfg = useMemo(() => readGuestConfig((event.config as { guestCamera?: unknown } | null)?.guestCamera), [event.config]);
     const [photos, setPhotos] = useState<SlideshowPhoto[]>([]);
     const [available, setAvailable] = useState<boolean | null>(null);
@@ -133,6 +134,11 @@ export default function LiveClient({ event }: { event: GuestEvent }) {
                         <p className="opacity-60">Scan the code to add the first photo.</p>
                     </div>
                 </div>
+            )}
+
+            {/* Credit: on a projector it is text to read, not a link to tap */}
+            {operator && (
+                <p className="absolute left-6 bottom-6 text-xs uppercase tracking-[0.3em] opacity-60">Photos by {operator.name}</p>
             )}
 
             {/* Join code */}

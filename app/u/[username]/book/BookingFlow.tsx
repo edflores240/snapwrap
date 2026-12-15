@@ -140,6 +140,11 @@ export default function BookingFlow({ username, name, logoUrl, accent, accentCon
         setResult(r);
         setStep('done');
         try { localStorage.setItem(`sw-booking-${r.token}`, '1'); } catch { /* private mode */ }
+        // Best effort: which page sent this visitor (guest album, slideshow, directory...). Never blocks the booking.
+        try {
+            const ref = sessionStorage.getItem('sw-referral');
+            if (ref) void supabase.rpc('set_booking_referral', { p_token: r.token, p_referral: ref }).then(() => undefined, () => undefined);
+        } catch { /* private mode */ }
     }
 
     const field = 'w-full rounded-xl px-3.5 py-3 text-base outline-none transition-shadow focus:ring-2 min-h-[44px]';

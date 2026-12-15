@@ -13,11 +13,13 @@ import AmbientMotion from '@/components/gallery/AmbientMotion';
 import ImageViewer, { viewerButton, viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import type { GuestEvent } from '../GuestApp';
 import LockedAlbum from './LockedAlbum';
+import PoweredBy from '@/components/guest/PoweredBy';
+import type { EventOperator } from '@/lib/event-operator';
 
 const PAGE = 36;
 const CORNERS: Record<string, number> = { sharp: 0, soft: 14, round: 28 };
 
-export default function AlbumClient({ event }: { event: GuestEvent }) {
+export default function AlbumClient({ event, operator = null }: { event: GuestEvent; operator?: EventOperator | null }) {
     const cfg = useMemo(() => readGuestConfig((event.config as { guestCamera?: unknown } | null)?.guestCamera), [event.config]);
     const theme = useMemo(() => resolveEventTheme(event.config), [event.config]);
     const { primary, secondary } = theme;
@@ -314,7 +316,7 @@ export default function AlbumClient({ event }: { event: GuestEvent }) {
                     </div>
                 )}
 
-                <p className="text-center text-[10px] uppercase tracking-[0.3em] opacity-30 mt-16">Powered by SnapWrap</p>
+                <PoweredBy operator={operator} src="album" className="mt-16" />
             </div>
 
             {/* Floating dock */}

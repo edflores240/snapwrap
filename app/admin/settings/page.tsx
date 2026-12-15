@@ -59,6 +59,17 @@ export default function SettingsPage() {
         await refreshProfile();
     }
 
+    // Credit link on guest pages ("Photos by <you>"), on unless switched off
+    const [showLink, setShowLink] = useState(true);
+    useEffect(() => { if (profile) setShowLink((profile as unknown as { show_operator_link?: boolean }).show_operator_link !== false); }, [profile]);
+    async function toggleShowLink(v: boolean) {
+        if (!profile) return;
+        setShowLink(v); setListMsg(null);
+        const { error } = await supabase.from('profiles').update({ show_operator_link: v }).eq('id', profile.id);
+        if (error) { setShowLink(!v); setListMsg('Could not update this setting. It may not be set up yet.'); return; }
+        await refreshProfile();
+    }
+
     // Email
     const [newEmail, setNewEmail] = useState('');
     const [emailBusy, setEmailBusy] = useState(false);
@@ -184,6 +195,10 @@ export default function SettingsPage() {
                     hint="Shows your name, location, bio, logo and star rating on the public search page. You can turn this off any time." />
                 {!profile?.location && <p className="mt-2 text-xs text-[var(--sw-muted)]">Add your city under Profile so searchers can find you.</p>}
                 {listed && <Link href="/explore" target="_blank" className="mt-3 inline-block text-sm font-semibold underline">View the directory</Link>}
+                <div className="mt-5 border-t border-[var(--sw-line)] pt-5">
+                    <Toggle checked={showLink} onChange={toggleShowLink} label="Link to my page from guest pages"
+                        hint="Guest cameras, albums and slideshows show “Photos by your business name” with a link to your page, so guests can book you for their own event." />
+                </div>
                 {listMsg && <Message kind="error">{listMsg}</Message>}
             </Section>
 

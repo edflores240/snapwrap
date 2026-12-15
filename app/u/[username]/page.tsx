@@ -4,6 +4,9 @@ import { createClient } from '@supabase/supabase-js';
 import type { Profile } from '@/lib/auth';
 import { migrateToCustomLinks } from '@/lib/auth';
 import ProfileView from './ProfileView';
+import ReferralCapture from './ReferralCapture';
+import { SITE_URL } from '@/lib/site';
+import { businessJsonLd } from '@/lib/profile-jsonld';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -70,9 +73,14 @@ export async function generateMetadata({ params }: Props) {
     const data = await getData(username);
     if (!data) return { title: 'Not Found' };
     const name = data.profile.business_name || data.profile.username;
+    const description = data.profile.bio || `Photo booth services by ${name}`;
+    const image = /^https:\/\//.test(data.profile.logo_url ?? '') ? data.profile.logo_url! : data.portfolioItems.find((i) => i.thumbnail)?.thumbnail ?? undefined;
     return {
         title: `${name} — SnapWrap`,
-        description: data.profile.bio || `Photo booth services by ${name}`,
+        description,
+        alternates: { canonical: `${SITE_URL}/u/${data.profile.username}` },
+        openGraph: { title: name, description, url: `${SITE_URL}/u/${data.profile.username}`, type: 'website', ...(image ? { images: [{ url: image }] } : {}) },
+        twitter: { card: image ? 'summary_large_image' : 'summary', title: name, description },
     };
 }
 
@@ -84,7 +92,12 @@ export default async function PublicProfilePage({ params }: Props) {
     const { profile, portfolioItems } = data;
     const social = profile.social_links ?? {};
 
+    const jsonLd = businessJsonLd(profile, portfolioItems.find((i) => i.thumbnail)?.thumbnail ?? null);
+
     return (
+        <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+        <ReferralCapture />
         <ProfileView
             data={{
                 name: profile.business_name || profile.username,
@@ -105,5 +118,6 @@ export default async function PublicProfilePage({ params }: Props) {
                 custom_colors: profile.custom_colors,
             }}
         />
+        </>
     );
 }
