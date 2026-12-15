@@ -238,3 +238,9 @@ html[data-sw-theme="dark"] .sw-app .hover\:bg-red-50:hover:not(.sw-keep, .sw-kee
 @media (pointer: coarse) {
     input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea { font-size: 16px; }
 }
+
+/* Event page tabs: the older panels use 8-11px capital labels; show them at a readable size and in plain case */
+.ev-body :is([class*="text-[7px]"], [class*="text-[8px]"], [class*="text-[9px]"], [class*="text-[10px]"]):not(.sw-keep, .sw-keep *) { font-size: 12px; line-height: 1.4; }
+.ev-body [class*="text-[11px]"]:not(.sw-keep, .sw-keep *) { font-size: 13px; }
+.ev-body [class*="uppercase"]:not(.sw-keep, .sw-keep *) { text-transform: none; letter-spacing: normal; }
+.ev-body [class*="font-black"]:not(.sw-keep, .sw-keep *) { font-weight: 700; }

@@ -65,7 +65,7 @@ const TemplatePreview = ({ template }: { template: TemplateConfig }) => {
     const isPortrait = template.width < template.height;
     return (
         <div 
-            className="relative w-full h-full rounded-lg shadow-inner overflow-hidden border border-white/10" 
+            className="sw-keep relative w-full h-full rounded-lg shadow-inner overflow-hidden border border-white/10" 
             style={{ 
                 backgroundColor: template.background,
                 backgroundImage: template.backgroundImage ? `url(${template.backgroundImage})` : 'none',
@@ -640,7 +640,7 @@ export default function EventDetailPage() {
             )}
 
             {/* Content Area */}
-            <main className="min-h-[400px]">
+            <main className="min-h-[400px] ev-body">
                 <AnimatePresence mode="wait">
                     {activeTab === 'overview' && (
                         <motion.div key="overview" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
@@ -718,17 +718,22 @@ export default function EventDetailPage() {
                                         {/* Selection Indicator */}
                                         <button 
                                             onClick={(e) => { e.stopPropagation(); togglePhotoSelection(photo.id); }}
-                                            className="absolute top-4 left-4 z-20 w-6 h-6 rounded-full border-2 transition-all flex items-center justify-center"
-                                            style={{ 
-                                                backgroundColor: selectedPhotos.includes(photo.id) ? boothSettings.themeColor : 'rgba(255,255,255,0.1)',
-                                                borderColor: selectedPhotos.includes(photo.id) ? boothSettings.themeColor : 'rgba(255,255,255,0.5)',
-                                            }}
+                                            className="absolute top-0 left-0 z-20 w-12 h-12 p-2"
+                                            aria-label={selectedPhotos.includes(photo.id) ? 'Deselect photo' : 'Select photo'}
+                                            aria-pressed={selectedPhotos.includes(photo.id)}
                                         >
-                                            {selectedPhotos.includes(photo.id) && <div className="w-2 h-2 bg-white rounded-full" />}
+                                            <span className="w-6 h-6 rounded-full border-2 transition-all flex items-center justify-center"
+                                                style={{
+                                                    backgroundColor: selectedPhotos.includes(photo.id) ? boothSettings.themeColor : 'rgba(0,0,0,0.25)',
+                                                    borderColor: selectedPhotos.includes(photo.id) ? boothSettings.themeColor : 'rgba(255,255,255,0.85)',
+                                                }}>
+                                                {selectedPhotos.includes(photo.id) && <span className="w-2 h-2 bg-white rounded-full" />}
+                                            </span>
                                         </button>
+                                        {!photo.is_published && <span className="absolute top-2 right-2 z-10 rounded-full bg-black/65 text-white text-xs font-semibold px-2 py-0.5">Not public</span>}
 
                                         <div 
-                                            className={`relative w-full h-full transition-opacity duration-500 ${!photo.is_published ? 'opacity-40 grayscale-[0.5]' : 'opacity-100'} ${selectedPhotos.includes(photo.id) ? 'scale-90 opacity-60' : ''}`}
+                                            className={`relative w-full h-full transition-opacity duration-500 ${!photo.is_published ? 'opacity-60' : 'opacity-100'} ${selectedPhotos.includes(photo.id) ? 'scale-90 opacity-60' : ''}`}
                                         >
                                             <Image
                                                 src={photo.thumb_url || photo.image_url}
@@ -822,7 +827,7 @@ export default function EventDetailPage() {
                                             className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
                                             placeholder="Welcome to the booth"
                                         />
-                                    </div>                                    <div className="grid grid-cols-2 gap-10">
+                                    </div>                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-10">
                                         <div className="space-y-3">
                                             <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Countdown Delay</label>
                                             <div className="grid grid-cols-3 gap-2">
@@ -938,12 +943,12 @@ export default function EventDetailPage() {
                                         </details>
                                     </div>
 
-                                    <div className="pt-10 border-t border-[#ECE8DF] flex justify-end">
+                                    <div className="sticky bottom-[calc(var(--sw-tabbar)+0.5rem)] lg:bottom-4 z-20 pt-4 flex justify-end [&>button]:w-full md:[&>button]:w-auto">
                                         <Button 
                                             variant="ghost"
                                             onClick={handleSaveBoothSettings} 
                                             disabled={savingBooth}
-                                            className="px-12 h-14 font-black uppercase tracking-[0.2em] text-[10px] rounded-full shadow-lg transition-all"
+                                            className="px-12 h-12 font-semibold text-sm rounded-full shadow-lg transition-all"
                                             style={{ 
                                                 backgroundColor: boothSettings.themeColor,
                                                 color: getContrastColor(boothSettings.themeColor),
@@ -970,6 +975,7 @@ export default function EventDetailPage() {
                                 <div className="space-y-2">
                                     <h3 className={`text-xl font-semibold text-[#2A2724] sw-heading`}>Gallery page</h3>
                                     <p className="text-sm text-neutral-500">How guests see the photos</p>
+                                    <button type="button" onClick={() => document.getElementById('gallery-preview')?.scrollIntoView({ behavior: 'smooth' })} className="xl:hidden min-h-11 px-4 rounded-full border border-[#ECE8DF] text-sm font-semibold">See the preview</button>
                                 </div>
  
                                 <div className="space-y-12">
@@ -1063,8 +1069,9 @@ export default function EventDetailPage() {
                                         </div>
                                     </div>
  
-                                    <div className="space-y-8 pt-8 border-t border-[#ECE8DF]">
-                                        <p className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Fine-Tuning</p>
+                                    <details className="pt-6 border-t border-[#ECE8DF] group">
+                                        <summary className="min-h-11 flex items-center justify-between cursor-pointer list-none text-base font-semibold text-[#2A2724]">More style options <span className="text-sm font-medium text-neutral-500 group-open:hidden">Fonts, spacing, patterns</span></summary>
+                                        <div className="space-y-8 pt-6">
 
                                         <Segmented label="Headline Font" value={gallerySettings.headingFont}
                                             onChange={(v) => setGallery({ headingFont: v })}
@@ -1167,13 +1174,15 @@ export default function EventDetailPage() {
                                             </div>
                                         </div>
                                     </div>
+                                    </details>
 
-                                    <div className="pt-10 border-t border-[#ECE8DF] flex justify-end">
+
+                                    <div className="sticky bottom-[calc(var(--sw-tabbar)+0.5rem)] lg:bottom-4 z-20 pt-4 flex justify-end [&>button]:w-full md:[&>button]:w-auto">
                                         <Button 
                                             variant="ghost"
                                             onClick={handleSaveBoothSettings} 
                                             disabled={savingBooth}
-                                            className="px-12 h-14 font-black uppercase tracking-[0.2em] text-[10px] rounded-full shadow-lg transition-all"
+                                            className="px-12 h-12 font-semibold text-sm rounded-full shadow-lg transition-all"
                                             style={{ 
                                                 backgroundColor: boothSettings.themeColor,
                                                 color: getContrastColor(boothSettings.themeColor),
@@ -1185,7 +1194,7 @@ export default function EventDetailPage() {
                                     </div>
                                 </div>
                             </Card>
-                            <GalleryPreview slug={event.slug} settings={gallerySettings} />
+                            <div id="gallery-preview" className="scroll-mt-4"><GalleryPreview slug={event.slug} settings={gallerySettings} /></div>
                         </motion.div>
                     )}
                     {activeTab === 'guest' && (
@@ -1230,7 +1239,13 @@ export default function EventDetailPage() {
                                 </button>
                             </div>
  
-                            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-8">
+                            {templates.length === 0 && (
+                                <div className="rounded-2xl border border-dashed border-[#ECE8DF] p-8 text-center">
+                                    <p className="text-base font-semibold text-[#2A2724]">No designs yet</p>
+                                    <p className="mt-1 text-sm text-neutral-500">A design is the strip or card your booth prints. Add one to get started.</p>
+                                </div>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-8">
                                 {templates.map((tpl) => {
                                     const isPortrait = tpl.width < tpl.height;
                                     const orientationLabel = tpl.width === tpl.height ? 'Square' : isPortrait ? 'Portrait' : 'Landscape';
@@ -1245,7 +1260,7 @@ export default function EventDetailPage() {
                                                     <TemplatePreview template={tpl} />
                                                 </div>
  
-                                                <div className="absolute top-4 right-4 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-all duration-500 translate-x-4 group-hover:translate-x-0">
+                                                <div className="absolute top-4 right-4 flex flex-col gap-2 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:translate-x-0 transition-all duration-500 translate-x-4 group-hover:translate-x-0">
                                                     <div className="px-2 py-1 bg-[#2A2724] text-white text-[7px] font-black uppercase tracking-widest rounded shadow-xl">
                                                         {orientationLabel}
                                                     </div>
@@ -1255,8 +1270,8 @@ export default function EventDetailPage() {
                                                 </div>
                                             </div>
  
-                                            <div className="p-6 space-y-4">
-                                                <div className="flex items-center justify-between">
+                                            <div className="p-4 md:p-6 space-y-4">
+                                                <div className="flex items-center justify-between gap-2">
                                                     <div className="space-y-1">
                                                         <h4 className="text-[10px] font-black text-[#2A2724] uppercase tracking-widest">{tpl.name}</h4>
                                                         <p className="text-[8px] font-bold text-neutral-400 uppercase tracking-tighter">
@@ -1267,13 +1282,13 @@ export default function EventDetailPage() {
                                                         <button
                                                             onClick={() => handleDuplicateTemplate(tpl)}
                                                             title="Duplicate"
-                                                            className="p-2.5 bg-[#FAF8F5] hover:bg-[#2A2724] hover:text-white rounded-full transition-all duration-300 border border-[#ECE8DF]"
+                                                            className="w-11 h-11 grid place-items-center bg-[#FAF8F5] hover:bg-[#2A2724] hover:text-white rounded-full transition-all duration-300 border border-[#ECE8DF]"
                                                         >
                                                             <Copy size={14} />
                                                         </button>
                                                         <button 
                                                             onClick={() => { setEditingTemplate(tpl); setShowEditor(true); }} 
-                                                            className="p-2.5 bg-[#FAF8F5] hover:bg-[#2A2724] hover:text-white rounded-full transition-all duration-300 border border-[#ECE8DF]"
+                                                            className="w-11 h-11 grid place-items-center bg-[#FAF8F5] hover:bg-[#2A2724] hover:text-white rounded-full transition-all duration-300 border border-[#ECE8DF]"
                                                         >
                                                             <Settings size={14} />
                                                         </button>

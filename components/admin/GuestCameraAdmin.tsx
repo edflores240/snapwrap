@@ -60,12 +60,12 @@ type StatusFilter = 'all' | GuestPhotoStatus;
 
 const ESTIMATED_MB_PER_PHOTO = 0.45;
 
-const label = 'text-[9px] font-black text-neutral-400 uppercase tracking-[0.2em]';
+const label = 'text-xs font-semibold text-neutral-500';
 const input = 'w-full bg-white border border-[#ECE8DF] rounded-xl px-4 py-3 text-sm font-medium text-[#2A2724] outline-none focus:border-[#2A2724] transition-colors';
 
 function Toggle({ on, onChange, accent, title, hint }: { on: boolean; onChange: (v: boolean) => void; accent: string; title: string; hint?: string }) {
     return (
-        <button type="button" onClick={() => onChange(!on)} className="w-full flex items-center justify-between gap-4 text-left py-3">
+        <button type="button" onClick={() => onChange(!on)} className="w-full min-h-14 flex items-center justify-between gap-4 text-left py-3">
             <span>
                 <span className="block text-sm font-bold text-[#2A2724]">{title}</span>
                 {hint && <span className="block text-xs text-neutral-400 mt-0.5">{hint}</span>}
@@ -287,34 +287,34 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
             )}
 
             {/* Status strip */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-4">
                 {[
                     { l: 'Camera', v: phaseNow.camera },
                     { l: 'Album', v: phaseNow.album },
                     { l: 'Guests', v: String(stats.guests) },
                     { l: 'Photos', v: `${stats.photos}${stats.pending ? ` · ${stats.pending} to review` : ''}` },
                 ].map(s => (
-                    <div key={s.l} className="rounded-2xl border border-[#ECE8DF] bg-white p-5">
+                    <div key={s.l} className="rounded-2xl border border-[#ECE8DF] bg-white p-4 md:p-5">
                         <p className={label}>{s.l}</p>
-                        <p className="text-xl font-black text-[#2A2724] mt-2">{s.v}</p>
+                        <p className="text-lg md:text-xl font-semibold text-[#2A2724] mt-1">{s.v}</p>
                     </div>
                 ))}
             </div>
 
             {/* Sub tabs */}
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {subTabs.map(t => (
                     <button
                         key={t.id}
                         onClick={() => setTab(t.id)}
-                        className={`px-5 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-2 border transition-colors ${tab === t.id ? 'text-white border-transparent' : 'bg-white border-[#ECE8DF] text-neutral-500 hover:border-[#2A2724]'}`}
+                        className={`shrink-0 min-h-11 px-4 rounded-full text-sm font-semibold flex items-center gap-2 border transition-colors ${tab === t.id ? 'text-white border-transparent' : 'bg-white border-[#ECE8DF] text-neutral-500 hover:border-[#2A2724]'}`}
                         style={tab === t.id ? { background: accent } : undefined}
                     >
                         {t.icon} {t.label}
                         {!!t.badge && <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[9px]">{t.badge}</span>}
                     </button>
                 ))}
-                <button onClick={() => void load()} className="ml-auto p-2.5 rounded-full border border-[#ECE8DF] bg-white text-neutral-500 hover:border-[#2A2724]" title="Refresh">
+                <button onClick={() => void load()} className="ml-auto shrink-0 w-11 h-11 grid place-items-center rounded-full border border-[#ECE8DF] bg-white text-neutral-500 hover:border-[#2A2724]" title="Refresh">
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 </button>
             </div>
@@ -330,7 +330,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
             {tab === 'setup' && (
                 <div className="grid lg:grid-cols-2 gap-8">
                     <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-2">
-                        <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2 mb-2"><Camera size={18} /> Guest camera</h3>
+                        <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2 mb-2"><Camera size={18} /> Guest camera</h3>
                         <div className="divide-y divide-[#F3EFE7]">
                             <Toggle on={cfg.enabled} onChange={v => patch({ enabled: v })} accent={accent} title="Turn on the guest camera" hint="Guests who scan the QR code can take photos from their own phone." />
                             <div className="py-4 space-y-3">
@@ -351,7 +351,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
 
                     <div className="space-y-8">
                         <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-5">
-                            <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2"><Lock size={18} /> Schedule</h3>
+                            <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2"><Lock size={18} /> Schedule</h3>
                             {[
                                 { k: 'opensAt' as const, t: 'Camera opens', h: 'Leave empty to open as soon as it’s on.' },
                                 { k: 'closesAt' as const, t: 'Camera closes', h: 'Leave empty to stay open.' },
@@ -377,7 +377,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                         </div>
 
                         <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-4">
-                            <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2"><Sparkles size={18} /> Photo ideas</h3>
+                            <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2"><Sparkles size={18} /> Photo ideas</h3>
                             <p className="text-xs text-neutral-400">One per line. Guests see a prompt in the camera and can shuffle or skip it. The album can be filtered by idea.</p>
                             <textarea
                                 className={`${input} min-h-[140px] resize-y`}
@@ -391,19 +391,19 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                         </div>
 
                         <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-4">
-                            <h3 className="text-lg font-black text-[#2A2724]">Messages</h3>
+                            <h3 className="text-lg font-semibold text-[#2A2724]">Messages</h3>
                             <div className="space-y-2"><p className={label}>Title (defaults to the event name)</p><input className={input} value={cfg.welcomeTitle} onChange={e => patch({ welcomeTitle: e.target.value })} placeholder={event.name} /></div>
                             <div className="space-y-2"><p className={label}>Welcome message</p><textarea className={`${input} min-h-[80px]`} value={cfg.welcomeMessage} onChange={e => patch({ welcomeMessage: e.target.value })} /></div>
                             <div className="space-y-2"><p className={label}>When the camera closes</p><textarea className={`${input} min-h-[80px]`} value={cfg.thankYouMessage} onChange={e => patch({ thankYouMessage: e.target.value })} /></div>
                         </div>
                     </div>
 
-                    <div className="lg:col-span-2 flex items-center justify-end gap-4">
+                    <div className="lg:col-span-2 sticky bottom-[calc(var(--sw-tabbar)+0.5rem)] lg:bottom-4 z-20 flex items-center justify-end gap-4">
                         {saved && <span className="text-sm font-bold text-emerald-600 flex items-center gap-1.5"><Check size={16} /> Saved</span>}
                         <button
                             onClick={() => save({ ...cfg, prompts: cfg.prompts.map(p => p.trim()).filter(Boolean) })}
                             disabled={saving}
-                            className="px-10 py-4 rounded-full text-white text-[10px] font-black uppercase tracking-widest flex items-center gap-2 disabled:opacity-60"
+                            className="min-h-12 px-10 rounded-full text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 w-full md:w-auto shadow-lg"
                             style={{ background: accent }}
                         >
                             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save settings
@@ -422,21 +422,21 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                         ].map(s => (
                             <div key={s.l} className="rounded-2xl border border-[#ECE8DF] bg-white px-5 py-4">
                                 <p className={label}>{s.l}</p>
-                                <p className="text-lg font-black text-[#2A2724] mt-1 flex items-center gap-1.5">{s.l === 'Hearts' && <Heart size={14} />}{s.v}</p>
+                                <p className="text-lg font-semibold text-[#2A2724] mt-1 flex items-center gap-1.5">{s.l === 'Hearts' && <Heart size={14} />}{s.v}</p>
                             </div>
                         ))}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                         {(['pending', 'approved', 'hidden', 'all'] as StatusFilter[]).map(f => (
-                            <button key={f} onClick={() => { setStatusFilter(f); setSelected([]); }} className={`px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border ${statusFilter === f ? 'text-white border-transparent' : 'bg-white border-[#ECE8DF] text-neutral-500'}`} style={statusFilter === f ? { background: accent } : undefined}>
+                            <button key={f} onClick={() => { setStatusFilter(f); setSelected([]); }} className={`min-h-10 px-4 rounded-full text-sm font-semibold capitalize border ${statusFilter === f ? 'text-white border-transparent' : 'bg-white border-[#ECE8DF] text-neutral-500'}`} style={statusFilter === f ? { background: accent } : undefined}>
                                 {f}
                             </button>
                         ))}
                         <div className="ml-auto flex flex-wrap gap-2">
-                            <button onClick={() => setSelected(visible.map(p => p.id))} className="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border border-[#ECE8DF] bg-white text-neutral-500">Select all</button>
+                            <button onClick={() => setSelected(visible.map(p => p.id))} className="min-h-10 px-4 rounded-full text-sm font-semibold capitalize border border-[#ECE8DF] bg-white text-neutral-500">Select all</button>
                             {statusFilter === 'pending' && stats.pending > 0 && (
-                                <button onClick={() => setStatus(photos.filter(p => p.guest_status === 'pending').map(p => p.id), 'approved')} disabled={busy} className="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest text-white" style={{ background: accent }}>
+                                <button onClick={() => setStatus(photos.filter(p => p.guest_status === 'pending').map(p => p.id), 'approved')} disabled={busy} className="min-h-10 px-4 rounded-full text-sm font-semibold capitalize text-white" style={{ background: accent }}>
                                     Approve all pending
                                 </button>
                             )}
@@ -446,10 +446,10 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                     {selected.length > 0 && (
                         <div className="sticky top-4 z-10 rounded-2xl bg-[#2A2724] text-white px-5 py-3 flex flex-wrap items-center gap-2 shadow-xl">
                             <span className="text-sm font-bold mr-auto">{selected.length} selected</span>
-                            <button onClick={() => setStatus(selected, 'approved')} disabled={busy} className="px-4 py-2 rounded-full bg-white text-[#2A2724] text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5"><ShieldCheck size={13} /> Approve</button>
-                            <button onClick={() => setStatus(selected, 'hidden')} disabled={busy} className="px-4 py-2 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5"><EyeOff size={13} /> Hide</button>
-                            <button onClick={() => setPrinting(true)} className="px-4 py-2 rounded-full bg-white/15 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5"><Printer size={13} /> Print</button>
-                            <button onClick={() => removePhotos(selectedRows)} disabled={busy} className="px-4 py-2 rounded-full bg-red-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5"><Trash2 size={13} /> Delete</button>
+                            <button onClick={() => setStatus(selected, 'approved')} disabled={busy} className="min-h-10 px-4 rounded-full bg-white text-[#2A2724] text-sm font-semibold flex items-center gap-1.5"><ShieldCheck size={13} /> Approve</button>
+                            <button onClick={() => setStatus(selected, 'hidden')} disabled={busy} className="min-h-10 px-4 rounded-full bg-white/15 text-sm font-semibold flex items-center gap-1.5"><EyeOff size={13} /> Hide</button>
+                            <button onClick={() => setPrinting(true)} className="min-h-10 px-4 rounded-full bg-white/15 text-sm font-semibold flex items-center gap-1.5"><Printer size={13} /> Print</button>
+                            <button onClick={() => removePhotos(selectedRows)} disabled={busy} className="min-h-10 px-4 rounded-full bg-red-500 text-sm font-semibold flex items-center gap-1.5"><Trash2 size={13} /> Delete</button>
                             <button onClick={() => setSelected([])} className="p-2 rounded-full bg-white/10"><X size={14} /></button>
                         </div>
                     )}
@@ -472,10 +472,10 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                                         </div>
                                         <span className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${p.guest_status === 'approved' ? 'bg-emerald-500 text-white' : p.guest_status === 'hidden' ? 'bg-neutral-700 text-white' : 'bg-amber-400 text-black'}`}>{p.guest_status}</span>
                                         {p.like_count > 0 && <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-bold flex items-center gap-1"><Heart size={9} fill="#fff" stroke="none" />{p.like_count}</span>}
-                                        <div className="absolute inset-x-0 top-8 flex justify-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {p.guest_status !== 'approved' && <button onClick={() => setStatus([p.id], 'approved')} className="w-8 h-8 rounded-full bg-white text-emerald-600 flex items-center justify-center shadow" title="Approve"><Check size={15} /></button>}
-                                            {p.guest_status !== 'hidden' && <button onClick={() => setStatus([p.id], 'hidden')} className="w-8 h-8 rounded-full bg-white text-neutral-600 flex items-center justify-center shadow" title="Hide"><EyeOff size={15} /></button>}
-                                            <button onClick={() => removePhotos([p])} className="w-8 h-8 rounded-full bg-white text-red-500 flex items-center justify-center shadow" title="Delete"><Trash2 size={15} /></button>
+                                        <div className="absolute inset-x-0 top-9 flex justify-center gap-2 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+                                            {p.guest_status !== 'approved' && <button onClick={() => setStatus([p.id], 'approved')} className="w-10 h-10 rounded-full bg-white text-emerald-600 flex items-center justify-center shadow" title="Approve"><Check size={15} /></button>}
+                                            {p.guest_status !== 'hidden' && <button onClick={() => setStatus([p.id], 'hidden')} className="w-10 h-10 rounded-full bg-white text-neutral-600 flex items-center justify-center shadow" title="Hide"><EyeOff size={15} /></button>}
+                                            <button onClick={() => removePhotos([p])} className="w-10 h-10 rounded-full bg-white text-red-500 flex items-center justify-center shadow" title="Delete"><Trash2 size={15} /></button>
                                         </div>
                                     </div>
                                 );
@@ -491,7 +491,37 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                     {guests.length === 0 ? (
                         <p className="py-20 text-center text-sm text-neutral-400">{loading ? 'Loading…' : 'No guests have joined yet.'}</p>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <>
+                        <ul className="md:hidden divide-y divide-[#F3EFE7]">
+                            {guests.map(g => {
+                                const mine = photos.filter(p => p.guest_session_id === g.id);
+                                return (
+                                    <li key={g.id} className="p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-[#2A2724] break-words">{g.name || <span className="text-neutral-400 font-medium">Anonymous</span>}{g.blocked && <span className="ml-2 px-2 py-0.5 rounded-full bg-red-100 text-red-600 text-xs font-semibold">Blocked</span>}</p>
+                                                <p className="text-sm text-neutral-500">{[g.table_label && `Table ${g.table_label}`, `${mine.filter(p => p.guest_status !== 'hidden').length} photos`].filter(Boolean).join(' · ')}</p>
+                                            </div>
+                                            <p className="text-xs text-neutral-400 shrink-0">{new Date(g.last_seen_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</p>
+                                        </div>
+                                        <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
+                                            Shot limit
+                                            <input
+                                                type="number" min={1} max={200} placeholder={String(cfg.shotsPerGuest)}
+                                                defaultValue={g.quota_override ?? ''}
+                                                onBlur={e => { const v = e.target.value ? Math.max(1, +e.target.value) : null; if (v !== g.quota_override) void updateGuest(g.id, { quota_override: v }); }}
+                                                className="w-24 min-h-11 bg-white border border-[#ECE8DF] rounded-lg px-3 text-base tabular-nums"
+                                            />
+                                        </label>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button onClick={() => updateGuest(g.id, { blocked: !g.blocked })} className="min-h-11 px-4 rounded-full border border-[#ECE8DF] text-sm font-semibold text-neutral-600">{g.blocked ? 'Unblock' : 'Block'}</button>
+                                            {mine.length > 0 && <button onClick={() => removePhotos(mine)} className="min-h-11 px-4 rounded-full text-sm font-semibold text-red-500 bg-red-50">Delete photos</button>}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                        <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left border-b border-[#F3EFE7]">
@@ -516,8 +546,8 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                                                 </td>
                                                 <td className="px-5 py-3 text-neutral-400 text-xs whitespace-nowrap">{new Date(g.last_seen_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</td>
                                                 <td className="px-5 py-3 text-right whitespace-nowrap">
-                                                    <button onClick={() => updateGuest(g.id, { blocked: !g.blocked })} className="px-3 py-1.5 rounded-full border border-[#ECE8DF] text-[10px] font-black uppercase tracking-widest text-neutral-500 hover:border-[#2A2724] mr-2">{g.blocked ? 'Unblock' : 'Block'}</button>
-                                                    {mine.length > 0 && <button onClick={() => removePhotos(mine)} className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest text-red-500 hover:bg-red-50">Delete photos</button>}
+                                                    <button onClick={() => updateGuest(g.id, { blocked: !g.blocked })} className="min-h-10 px-4 rounded-full border border-[#ECE8DF] text-sm font-semibold text-neutral-500 hover:border-[#2A2724] mr-2">{g.blocked ? 'Unblock' : 'Block'}</button>
+                                                    {mine.length > 0 && <button onClick={() => removePhotos(mine)} className="min-h-10 px-4 rounded-full text-sm font-semibold text-red-500 hover:bg-red-50">Delete photos</button>}
                                                 </td>
                                             </tr>
                                         );
@@ -525,6 +555,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     )}
                 </div>
             )}
@@ -533,7 +564,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
             {tab === 'share' && (
                 <div className="grid lg:grid-cols-2 gap-8">
                     <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-6">
-                        <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2"><QrCode size={18} /> Guest QR code</h3>
+                        <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2"><QrCode size={18} /> Guest QR code</h3>
                         <div className="flex justify-center">
                             <div className="p-5 bg-white rounded-3xl border-2" style={{ borderColor: accent }}>
                                 {links.camera ? <QRCodeSVG value={links.camera} size={200} level="M" /> : <div className="w-[200px] h-[200px]" />}
@@ -557,11 +588,11 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
 
                     <div className="space-y-8">
                         <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-5">
-                            <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2"><Printer size={18} /> Table cards</h3>
+                            <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2"><Printer size={18} /> Table cards</h3>
                             <p className="text-sm text-neutral-500">Four cards to an A4 page. They use your event&apos;s color scheme and fonts. Cut along the dashed lines.</p>
                             <link rel="stylesheet" href={fonts.stylesheet} />
                             <div className="flex justify-center">
-                                <div className="w-full max-w-[260px] aspect-[105/148.5] rounded-sm shadow-md flex flex-col items-center justify-center text-center gap-2.5 p-5" style={{ background: theme.secondary, color: theme.primary, fontFamily: `'${fonts.body}', sans-serif` }}>
+                                <div className="sw-keep w-full max-w-[260px] aspect-[105/148.5] rounded-sm shadow-md flex flex-col items-center justify-center text-center gap-2.5 p-5" style={{ background: theme.secondary, color: theme.primary, fontFamily: `'${fonts.body}', sans-serif` }}>
                                     {card.eyebrow && <div className="text-[8px] font-bold uppercase tracking-[0.3em]">{card.eyebrow}</div>}
                                     <div className="text-2xl leading-tight" style={{ fontFamily: `'${fonts.title}', serif` }}>{card.title}</div>
                                     <div className="w-24 h-24 bg-white rounded-xl p-2 border-2" style={{ borderColor: theme.primary }}>
@@ -589,7 +620,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                         </div>
 
                         <div className="rounded-3xl border border-[#ECE8DF] bg-white p-8 space-y-5">
-                            <h3 className="text-lg font-black text-[#2A2724] flex items-center gap-2"><Images size={18} /> Print guest photos</h3>
+                            <h3 className="text-lg font-semibold text-[#2A2724] flex items-center gap-2"><Images size={18} /> Print guest photos</h3>
                             <p className="text-sm text-neutral-500">Opens the print studio with {selectedRows.length ? 'your selected photos' : 'all approved guest photos'}. Pick photos in the Photos tab to print only those.</p>
                             <button onClick={() => setPrinting(true)} disabled={printable.length === 0} className="w-full py-3.5 rounded-xl border border-[#2A2724] text-[#2A2724] text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-40">
                                 <Printer size={14} /> Open print studio ({printable.length})
@@ -598,7 +629,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
 
                         <a href={links.live} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-3xl border border-[#ECE8DF] bg-white p-8 hover:border-[#2A2724] transition-colors">
                             <span>
-                                <span className="block text-lg font-black text-[#2A2724]">Open the live slideshow</span>
+                                <span className="block text-lg font-semibold text-[#2A2724]">Open the live slideshow</span>
                                 <span className="block text-sm text-neutral-500 mt-1">Full screen on a projector, with a QR code in the corner.</span>
                             </span>
                             <MonitorPlay size={28} className="text-neutral-400" />
