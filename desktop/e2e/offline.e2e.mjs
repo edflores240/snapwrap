@@ -129,5 +129,41 @@ state.slowPageMs = 0;
     await app.close();
 }
 
+// E. cold start with no network: a prepared booth opens by itself; with nothing prepared the friendly page shows
 await downAll();
+{
+    const fresh = mkdtempSync(join(tmpdir(), 'snapwrap-cold-'));
+    const launchFresh = () => electron.launch({
+        args: [root, `--user-data-dir=${fresh}`],
+        env: { ...process.env, SNAPWRAP_URL: `http://localhost:${SITE}`, SNAPWRAP_SUPABASE_URL: `http://localhost:${SB}` },
+    });
+    let app = await launchFresh();
+    let page = await app.firstWindow();
+    await check('nothing prepared + no network: the "No connection" page', async () => {
+        await page.waitForSelector('text=No connection', { timeout: 10000 });
+    });
+    await app.close();
+
+    await upAll();
+    app = await launchFresh();
+    page = await app.firstWindow();
+    await check('online: open the booth and Prepare it', async () => {
+        await loadBooth(page);
+        const ev = { id: 'e1', slug: 'test', name: 'Test', config: { bg: `http://localhost:${SITE}/templates/bg.png`, sticker: `http://localhost:${SB}/storage/v1/object/public/sticker.png` } };
+        const r = await page.evaluate((e) => window.snapwrapDesktop.offline.prepareEvent('test', e), ev);
+        assert.equal(r.ready, true, JSON.stringify(r));
+    });
+    await app.close();
+    await downAll();
+
+    app = await launchFresh();
+    page = await app.firstWindow();
+    await check('prepared + no network: the app opens the last booth by itself', async () => {
+        await page.waitForSelector('#ready', { timeout: 15000 });
+        assert.match(page.url(), /\/e\/test$/);
+        assert.equal(await page.evaluate(() => window.__js), 1);
+    });
+    await app.close();
+}
+
 process.exit(failures ? 1 : 0);

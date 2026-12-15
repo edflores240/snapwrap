@@ -35,6 +35,26 @@ SNAPWRAP_APP_PATH="release/mac-arm64/SnapWrap Booth.app/Contents/MacOS/SnapWrap 
 
 The installer is **not signed** (no certificate yet). On a PC that downloaded it, Windows SmartScreen shows "Windows protected your PC": click *More info*, then *Run anyway*. Boxes you install and ship yourself do not hit this.
 
+## Offline booth
+
+Open the event's booth page **with the internet on** and use the operator panel (long press on the "Powered by SnapWrap" footer) > This computer > **Prepare for offline**. The app then:
+
+- saves the event and its templates;
+- downloads every image, sticker and background the event refers to, and every font the booth page uses;
+- loads the booth page once so its scripts are kept;
+- says "Ready for offline", with the size and time, only if all of that worked. Otherwise it says "Not ready" and lists what failed.
+
+After that the booth works with no internet at all, including a cold start: if the site cannot be reached the app reopens the booth that was open last (if it was prepared). Photos are kept in the app's upload queue and uploaded when the connection returns; the app also saves a plain copy of each photo in `Documents\SnapWrap\<event>\` that you can copy off.
+
+What offline does **not** cover:
+- A guest's QR link opens only after their photo has uploaded; the booth shows an "Offline" notice meanwhile.
+- Pairing a phone as the camera needs internet.
+- Images that come from other websites (not SnapWrap's storage) cannot be saved; Prepare skips them. Upload such images to SnapWrap instead.
+- Run Prepare again after you change the event or its templates. Files stay on disk until then.
+- An event that was never prepared shows "This event is not ready for offline use" when there is no internet.
+
+Only the booth's public pages and files are kept on disk (never admin or login pages).
+
 ## Making a Windows booth guest-proof
 
 The app locks its own window, but Windows still lets a guest leave by touch (edge swipes open the notification centre and Settings) or with a keyboard (Win key, Alt+Tab, Ctrl+Alt+Del). For an unattended booth also set up **Windows Assigned Access** (kiosk mode, running only SnapWrap Booth) or turn off edge swipes with the policy `AllowEdgeSwipe = 0`, and give the booth account no admin rights. Install the printer driver and pick the printer in the operator panel before leaving the booth. If no printer is chosen, jobs go to the Windows default printer: make sure that is the photo printer, not "Print to PDF".
@@ -51,4 +71,5 @@ Automatic shutdown and logoff: the app lets Windows end the session, but this ha
 6. Touchscreen: tap through the booth; pinch-zoom must do nothing.
 7. Press Ctrl+Shift+Q with no PIN set: the app quits. Set a PIN, restart, press it again: wrong PIN is refused, right PIN quits.
 8. Restart the PC from the Start menu while the booth runs: it must restart without a "preventing shutdown" message. Start the app twice: the second start must just bring the first forward.
-9. Leave it idle for 10 minutes: the screen must not sleep.
+9. Offline: at the venue with Wi-Fi on, open the event and press **Prepare for offline** (check it says Ready). Switch Wi-Fi off, close the app and open it again: the booth must open by itself. Take three sessions, print, then switch Wi-Fi on: the uploads finish, the QR pages open, and the photos are also in `Documents\SnapWrap\<event>\`.
+10. Leave it idle for 10 minutes: the screen must not sleep.

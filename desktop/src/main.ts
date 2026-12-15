@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
-import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { isAllowedUrl, isExternalUrl } from './security.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
@@ -60,7 +60,13 @@ function isBlockedKioskKey(input: Input): boolean {
     return input.alt && key === 'f4';
 }
 
-function createWindow(kiosk: boolean, onExitShortcut: () => void) {
+/** Where the app opens when the site cannot be reached: the booth that was open last, if it was prepared */
+interface OfflineHooks {
+    offlineStartUrl(): string | null;
+    boothOpened(slug: string): void;
+}
+
+function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: OfflineHooks) {
     const win = new BrowserWindow({
         width: 1280,
         height: 800,
@@ -86,12 +92,20 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void) {
         event.preventDefault();
         openExternally(url);
     };
+    // Remember which booth is open, so the next start with no network can go straight back to it
+    wc.on('did-finish-load', () => {
+        const m = /^\/e\/([^/?#]+)$/.exec(new URL(wc.getURL() || 'about:blank').pathname);
+        if (m && wc.getURL().startsWith(START_URL.replace(/\/$/, ''))) offline.boothOpened(m[1]);
+    });
     wc.on('will-navigate', guard);
     wc.on('will-redirect', guard);
     // The site cannot be reached (no network, server down): show a page that keeps trying
     wc.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
         if (!isMainFrame || code === -3 /* aborted */ || url.startsWith('file:')) return;
-        showOfflinePage(win);
+        // A prepared booth is served from the saved copy; if even that fails (or there is none) show the friendly page
+        const prepared = offline.offlineStartUrl();
+        if (prepared && url !== prepared) void win.loadURL(prepared);
+        else showOfflinePage(win);
     });
 
     // A renderer crash (out of memory on a small PC, GPU trouble) would leave a blank window nobody can fix
@@ -283,8 +297,21 @@ app.whenReady().then(() => {
         // The screen must never go to sleep in the middle of an event
         powerSaveBlocker.start('prevent-display-sleep');
     }
-    createWindow(kiosk, askToExit);
-    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(kiosk, askToExit); });
+    const lastBoothFile = join(app.getPath('userData'), 'last-booth.json');
+    const offlineHooks: OfflineHooks = {
+        offlineStartUrl: () => {
+            try {
+                const { slug } = JSON.parse(readFileSync(lastBoothFile, 'utf8')) as { slug?: string };
+                const pack = typeof slug === 'string' ? packs.load(slug) : null;
+                return pack && pack.ready ? `${ourOrigin}/e/${slug}` : null;
+            } catch { return null; }
+        },
+        boothOpened: (slug) => {
+            try { mkdirSync(dirname(lastBoothFile), { recursive: true }); writeFileSync(lastBoothFile, JSON.stringify({ slug })); } catch { /* not critical */ }
+        },
+    };
+    createWindow(kiosk, askToExit, offlineHooks);
+    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(kiosk, askToExit, offlineHooks); });
 });
 
 app.on('window-all-closed', () => app.quit());
