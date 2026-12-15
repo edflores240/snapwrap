@@ -8,6 +8,8 @@ export interface PrepareDeps {
     fetchUrl(url: string): Promise<{ ok: boolean; bytes: number }>;
     /** Opens the booth page in a hidden window so its scripts and fonts are recorded */
     warmBoothPage(slug: string): Promise<{ ok: boolean }>;
+    /** What is really on disk for offline use (the booth page and scripts are not in the per-file sizes) */
+    totalBytes?(): number;
 }
 
 export interface PrepareResult { ready: boolean; bytes: number; failed: string[] }
@@ -38,6 +40,7 @@ export async function prepareEvent(deps: PrepareDeps, slug: string, event: Recor
     const warm = await deps.warmBoothPage(slug).catch(() => ({ ok: false }));
     if (!warm.ok) failed.push('booth page');
 
+    if (deps.totalBytes) bytes = deps.totalBytes();
     const ready = failed.length === 0;
     // Keep the order of the event's own addresses so the list is stable
     failed.sort((a, b) => urls.indexOf(a) - urls.indexOf(b));

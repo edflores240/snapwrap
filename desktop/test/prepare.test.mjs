@@ -49,3 +49,10 @@ test('downloads run a few at a time, never all at once', async () => {
     assert.equal(r.ready, true);
     assert.ok(peak > 1 && peak <= 4, 'peak ' + peak);
 });
+
+test('the reported size is what is really on disk when the app can say so', async () => {
+    const d = deps({ totalBytes: () => 12345 });
+    const r = await prepareEvent(d, 'ev', event);
+    assert.equal(r.bytes, 12345);
+    assert.equal(d.packs.status('ev').bytes, 12345);
+});
