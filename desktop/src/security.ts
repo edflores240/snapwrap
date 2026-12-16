@@ -29,3 +29,9 @@ export function appStartUrl(url: string): string {
     const u = new URL(url);
     return u.pathname === '/' ? `${u.origin}/admin/dashboard` : url;
 }
+
+/** A booth page (what guests use): /e/<slug> and the pages under it, on our own site */
+export function isBoothUrl(url: string, allowedOrigins: string[]): boolean {
+    if (!isAllowedUrl(url, allowedOrigins)) return false;
+    return /^\/e\/[^/]+/.test(new URL(url).pathname);
+}

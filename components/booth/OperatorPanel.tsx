@@ -191,7 +191,7 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
 
     async function savePin() {
         if (!/^\d{4}$/.test(pin)) { setNote({ kind: 'error', text: 'The PIN is 4 digits.' }); return; }
-        if (await apply({ exitPin: pin })) { setPin(''); setUnlock(pin); setNote({ kind: 'ok', text: 'Exit PIN saved.' }); }
+        if (await apply({ exitPin: pin })) { setPin(''); setUnlock(pin); setNote({ kind: 'ok', text: 'Operator PIN saved.' }); }
     }
 
     const locked = !!settings?.hasExitPin && unlock.length !== 4;
@@ -228,12 +228,18 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
                 </div>
 
                 <button
-                    onClick={() => {
+                    disabled={locked && !!settings?.kioskActive}
+                    onClick={async () => {
+                        // A kiosk keeps guests on the booth: the desktop app only lets the operator out with the PIN
+                        if (settings?.kioskActive && desktop.admin) {
+                            const r = await desktop.admin.unlock(unlock || undefined).catch(() => ({ ok: false }));
+                            if (!r.ok) { setNote({ kind: 'error', text: 'Wrong PIN.' }); return; }
+                        }
                         const nav = (window as unknown as { navigation?: { canGoBack: boolean } }).navigation;
                         if (nav?.canGoBack) window.history.back();
                         else window.location.href = '/admin/dashboard';
                     }}
-                    className="px-4 py-2 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black flex items-center gap-2"
+                    className="px-4 py-2 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black flex items-center gap-2 disabled:opacity-40"
                 >
                     <ArrowLeft size={13} /> Back to admin
                 </button>
@@ -266,12 +272,12 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
                 </label>
 
                 <div>
-                    <label htmlFor="op-pin" className="text-xs font-bold text-white/70">Exit PIN (4 digits)</label>
+                    <label htmlFor="op-pin" className="text-xs font-bold text-white/70">Operator PIN (4 digits)</label>
                     <div className="flex gap-2 mt-1">
                         <input id="op-pin" type="password" disabled={locked} inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 tracking-[0.3em]`} />
                         <button onClick={() => void savePin()} disabled={locked} className="px-4 h-11 rounded-xl bg-white/10 border border-white/15 text-xs font-black">Save PIN</button>
                     </div>
-                    <p className="text-xs text-white/50 mt-1">{settings?.hasExitPin ? 'An exit PIN is set.' : 'No exit PIN yet: the exit shortcut quits straight away.'}</p>
+                    <p className="text-xs text-white/50 mt-1">{settings?.hasExitPin ? 'PIN is set. It is needed to go back to admin, quit the booth and change these settings.' : 'No PIN yet: anyone at the booth can go back to admin or quit. Set one to lock the booth.'}</p>
                 </div>
 
                 {note && <p role="status" className={`text-xs font-bold break-words ${note.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}

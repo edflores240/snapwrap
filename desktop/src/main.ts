@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { appStartUrl, isAllowedUrl, isExternalUrl } from './security.ts';
+import { appStartUrl, isAllowedUrl, isBoothUrl, isExternalUrl } from './security.ts';
+import { createBoothLock, type BoothLock } from './booth-lock.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
@@ -36,7 +37,7 @@ function fromOurPage(event: IpcMainInvokeEvent): boolean {
 }
 
 function showOfflinePage(win: BrowserWindow) {
-    void win.loadFile(join(__dirname, '..', 'assets', 'offline.html'), { query: { target: START_URL } });
+    void win.loadFile(join(__dirname, '..', 'assets', 'offline.html'), { query: { target: boothLock.locked && lockedBoothUrl ? lockedBoothUrl : START_URL } });
 }
 
 /** Kiosk mode: the operator's setting, but only in the installed app (or when a test forces it) */
@@ -44,6 +45,10 @@ const kioskAllowed = () => app.isPackaged || process.env.SNAPWRAP_KIOSK === '1';
 
 /** Set once at start-up; read by openExternally and the download block */
 let kioskActive = false;
+/** Keeps guests on the booth pages; created with the window */
+let boothLock: BoothLock = createBoothLock(() => false, false);
+/** Where a locked kiosk goes back to after a crash or a lost connection (never the admin area) */
+let lockedBoothUrl: string | null = null;
 let exiting = false;
 const quitNow = () => { exiting = true; app.quit(); };
 // Any quit (OS shutdown, installer update, the PIN exit) must get through the close block below
@@ -86,23 +91,30 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
     win.once('ready-to-show', () => win.show());
 
     const wc = win.webContents;
+    boothLock = createBoothLock((u) => isBoothUrl(u, ALLOWED_ORIGINS), kiosk);
     // Rejects when the page is replaced while it is still starting; nothing to do then
     wc.setVisualZoomLevelLimits(1, 1).catch(() => { });
     wc.setWindowOpenHandler(({ url }) => {
         // "Launch booth" and similar links ask for a new tab; the app has one window, so our own pages open in it
-        if (isAllowedUrl(url, ALLOWED_ORIGINS)) void wc.loadURL(url).catch(() => { });
+        if (isAllowedUrl(url, ALLOWED_ORIGINS)) { if (boothLock.allows(url)) void wc.loadURL(url).catch(() => { }); }
         else openExternally(url);
         return { action: 'deny' };
     });
     const guard = (event: { preventDefault(): void }, url: string) => {
-        if (isAllowedUrl(url, ALLOWED_ORIGINS)) return;
+        if (isAllowedUrl(url, ALLOWED_ORIGINS)) {
+            // A guest on the booth cannot be sent anywhere else in the app (the operator unlocks with the PIN)
+            if (!boothLock.allows(url)) event.preventDefault();
+            return;
+        }
         event.preventDefault();
         openExternally(url);
     };
     // Remember which booth is open, so the next start with no network can go straight back to it
     wc.on('did-finish-load', () => {
+        // The "No connection" page is ours too: it must not lift the lock
+        if (/^https?:/.test(wc.getURL())) { boothLock.pageLoaded(wc.getURL()); if (boothLock.locked) lockedBoothUrl = wc.getURL(); }
         const m = /^\/e\/([^/?#]+)$/.exec(new URL(wc.getURL() || 'about:blank').pathname);
-        if (m && wc.getURL().startsWith(START_URL.replace(/\/$/, ''))) offline.boothOpened(m[1]);
+        if (m && new URL(wc.getURL()).origin === new URL(START_URL).origin) offline.boothOpened(m[1]);
     });
     wc.on('will-navigate', guard);
     wc.on('will-redirect', guard);
@@ -118,7 +130,7 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
     // A renderer crash (out of memory on a small PC, GPU trouble) would leave a blank window nobody can fix
     wc.on('render-process-gone', (_e, details) => {
         if (details.reason === 'clean-exit' || win.isDestroyed()) return;
-        setTimeout(() => { if (!win.isDestroyed()) void win.loadURL(START_URL); }, 1000);
+        setTimeout(() => { if (!win.isDestroyed()) void win.loadURL(boothLock.locked && lockedBoothUrl ? lockedBoothUrl : START_URL); }, 1000);
     });
 
     if (kiosk) {
@@ -241,6 +253,18 @@ app.whenReady().then(() => {
         const req = fromOurPage(event) ? parsePhotoBackup(raw) : null;
         if (!req) return { ok: false };
         return { ok: backupPhoto(photoRoot, req.slug, req.fileName, req.bytes).ok };
+    });
+
+    // The operator leaves the booth for the admin area: needs the PIN once one is set
+    ipcMain.handle('admin:unlock', (event, pin: unknown) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        const hash = settings.get().exitPinHash;
+        if (hash) {
+            const ok = typeof pin === 'string' && /^\d{4}$/.test(pin) && verifyPin(pin, hash);
+            if (!throttle.attempt(ok).allowed || !ok) return { ok: false };
+        }
+        boothLock.unlock();
+        return { ok: true };
     });
 
     ipcMain.handle('settings:get', (event) => {
