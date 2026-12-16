@@ -85,7 +85,8 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
     win.once('ready-to-show', () => win.show());
 
     const wc = win.webContents;
-    wc.setVisualZoomLevelLimits(1, 1);
+    // Rejects when the page is replaced while it is still starting; nothing to do then
+    wc.setVisualZoomLevelLimits(1, 1).catch(() => { });
     wc.setWindowOpenHandler(({ url }) => { openExternally(url); return { action: 'deny' }; });
     const guard = (event: { preventDefault(): void }, url: string) => {
         if (isAllowedUrl(url, ALLOWED_ORIGINS)) return;

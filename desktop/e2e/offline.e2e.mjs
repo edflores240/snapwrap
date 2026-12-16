@@ -66,8 +66,8 @@ await upAll();
     });
     await check('a POST is never cached: both reach the server', async () => {
         const before = state.posts;
-        await page.evaluate(() => fetch('/e/test', { method: 'POST' }).then((r) => r.text()));
-        await page.evaluate(() => fetch('/e/test', { method: 'POST' }).then((r) => r.text()));
+        await page.evaluate(() => fetch('/e/test', { method: 'POST', body: new Blob(['photo-bytes']) }).then((r) => r.text()));
+        await page.evaluate(() => fetch('/e/test', { method: 'POST', body: new Blob(['photo-bytes']) }).then((r) => r.text()));
         assert.equal(state.posts, before + 2);
     });
     await app.close();

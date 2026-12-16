@@ -25,7 +25,7 @@ export function installNetCache(opts: NetCacheOptions): void {
 
     const forward = (url: string, request: Request, signal?: AbortSignal) =>
         // Redirects go back to the page as they are, so the address bar and cookies behave as without the cache
-        net.fetch(url, { method: request.method, headers: request.headers, body: request.body, redirect: 'manual', signal, bypassCustomProtocolHandlers: true } as RequestInit & { bypassCustomProtocolHandlers: boolean });
+        net.fetch(url, { method: request.method, headers: request.headers, body: request.body, redirect: 'manual', signal, bypassCustomProtocolHandlers: true, duplex: 'half' } as RequestInit & { bypassCustomProtocolHandlers: boolean; duplex: 'half' });
 
     const fromCache = (key: string, url: string): Response | null => {
         const hit = cache.get(key);
