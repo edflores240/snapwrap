@@ -17,7 +17,7 @@ function Dot({ color }: { color: string }) {
  * The booth computer's own settings (desktop app only): which printer, a test print and whether the app runs as a
  * fullscreen kiosk. Once an operator PIN is set every change needs it.
  */
-export default function BoothComputerSection({ printerOnly = false }: { printerOnly?: boolean } = {}) {
+export default function BoothComputerSection() {
     const desktop = getDesktop();
     const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
     const [settings, setSettings] = useState<DesktopSettings | null>(null);
@@ -44,7 +44,7 @@ export default function BoothComputerSection({ printerOnly = false }: { printerO
     }, [desktop]);
 
     if (!desktop) {
-        return <p className="text-sm text-[var(--sw-muted)]">{printerOnly ? 'The printer belongs to the booth computer. Open this page in the SnapWrap desktop app on that computer to choose it.' : 'The printer and kiosk settings belong to the booth computer. Open this page in the SnapWrap desktop app on that computer.'}</p>;
+        return <p className="text-sm text-[var(--sw-muted)]">The printer and kiosk settings belong to the booth computer. Open this page in the SnapWrap desktop app on that computer.</p>;
     }
 
     const locked = !!settings?.hasExitPin && pin.length !== 4;
@@ -66,7 +66,7 @@ export default function BoothComputerSection({ printerOnly = false }: { printerO
 
     async function openPreferences() {
         setNote(null);
-        const r = await desktop!.printers.openPreferences?.(settings?.hasExitPin ? pin : undefined).catch(() => ({ ok: false }));
+        const r = await desktop!.printers.openPreferences?.(settings?.hasExitPin ? { pin } : undefined).catch(() => ({ ok: false }));
         if (!r?.ok) setNote({ kind: 'error', text: settings?.hasExitPin ? 'Could not open the printer preferences. Check the PIN.' : 'Could not open the printer preferences.' });
     }
 
@@ -81,7 +81,7 @@ export default function BoothComputerSection({ printerOnly = false }: { printerO
 
     return (
         <div className="space-y-5">
-            {!printerOnly && <p className="text-xs text-[var(--sw-muted)]">SnapWrap Booth {desktop.app.version}</p>}
+            <p className="text-xs text-[var(--sw-muted)]">SnapWrap Booth {desktop.app.version}</p>
 
             {settings?.hasExitPin && (
                 <label className="block">
@@ -113,13 +113,13 @@ export default function BoothComputerSection({ printerOnly = false }: { printerO
                         <button onClick={() => void openPreferences()} disabled={locked} className={btn}><Settings2 size={16} /> Printer preferences</button>
                     )}
                 </div>
-                <p className="mt-2 text-xs text-[var(--sw-muted)]">Paper type (for example photo paper) and print quality are set in the printer&apos;s own preferences, once. Photos then print with those settings. On a Mac this opens Printers &amp; Scanners: choose the printer, then Options &amp; Supplies.</p>
+                <p className="mt-2 text-xs text-[var(--sw-muted)]">Paper type (for example photo paper) and print quality are set in the printer&apos;s own preferences. This opens the printer&apos;s dialog on a sample page: on Windows the settings are saved for the printer; on a Mac, pick them in the dialog&apos;s Paper Type/Quality panel.</p>
             </div>
 
-            {!printerOnly && <label className="flex items-center gap-3 text-sm font-medium">
+            <label className="flex items-center gap-3 text-sm font-medium">
                 <input type="checkbox" className="h-5 w-5" checked={settings?.kiosk ?? true} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />
                 <span>Run as a fullscreen kiosk<span className="block text-xs font-normal text-[var(--sw-muted)]">Applies the next time the app starts.</span></span>
-            </label>}
+            </label>
 
             {note && <p role={note.kind === 'error' ? 'alert' : 'status'} className={`text-sm ${note.kind === 'error' ? 'text-red-500' : 'text-emerald-600'}`}>{note.text}</p>}
         </div>

@@ -95,6 +95,33 @@ await check('a saved printer that does not exist gives "printer_missing" and pri
     await page.evaluate(() => window.snapwrapDesktop.settings.set({ printer: null }));
 });
 
+await check('an event\'s own printer that does not exist gives "printer_missing" even though the computer has a valid choice', async () => {
+    const before = pdfs().length;
+    const r = await print({ html: doc(1, 101.6, 152.4), widthMm: 101.6, heightMm: 152.4, printer: 'Event Printer Gone' });
+    assert.equal(r.ok, false);
+    assert.equal(r.error, 'printer_missing');
+    assert.ok(r.message.includes('Event Printer Gone'));
+    assert.equal(pdfs().length, before);
+});
+
+await check('the printer queue answers with a job count (or null when the system does not say) and never trusts bad input', async () => {
+    for (const arg of [undefined, null, 'Does Not Exist', { printer: 'Does Not Exist', before: [] }, { printer: 'x'.repeat(300), before: [] }, { printer: 'P', before: [1, 2] }, { printer: 'P', before: null }]) {
+        const r = await page.evaluate((a) => window.snapwrapDesktop.printers.queue(a), arg);
+        assert.ok(r && (r.jobs === null || Number.isInteger(r.jobs)), JSON.stringify(r));
+    }
+});
+
+await check('print statistics: a good record is kept, bad ones are refused, and the list survives', async () => {
+    const good = { at: Date.now(), copies: 2, printer: 'P', event: 'e2e', sendMs: 1000, printMs: 20000, ok: true };
+    assert.deepEqual(await page.evaluate((r) => window.snapwrapDesktop.stats.record(r), good), { ok: true });
+    for (const bad of [null, { at: 1, copies: 0, ok: true }, { ...good, printer: 'x'.repeat(300) }]) {
+        assert.deepEqual(await page.evaluate((r) => window.snapwrapDesktop.stats.record(r), bad), { ok: false });
+    }
+    const list = await page.evaluate(() => window.snapwrapDesktop.stats.list());
+    assert.ok(list.some((r) => r.event === 'e2e' && r.copies === 2));
+    assert.ok(list.every((r) => r.event !== null || r.at > 0));
+});
+
 await check('a job whose photo never loads is cancelled, and the next job still prints', async () => {
     const before = pdfs().length;
     const stuck = doc(1, 101.6, 152.4, `<img src="http://127.0.0.1:${PORT}/hang">`);

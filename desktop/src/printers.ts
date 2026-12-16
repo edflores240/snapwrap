@@ -54,7 +54,7 @@ export function parseWindowsPrinters(text: string): Map<string, PrinterState> {
     return out;
 }
 
-export type PreferencesAction = { kind: 'run'; file: string; args: string[] } | { kind: 'open'; url: string };
+export type PreferencesAction = { kind: 'run'; file: string; args: string[] } | { kind: 'open'; url: string } | { kind: 'dialog'; printer: string };
 
 /**
  * How to show a printer's own settings window (paper type, quality and the rest live in the driver). The name is only
@@ -66,6 +66,8 @@ export function preferencesAction(platform: string, printer: string | null): Pre
             ? { kind: 'run', file: 'rundll32.exe', args: ['printui.dll,PrintUIEntry', '/e', '/n', printer] }
             : { kind: 'open', url: 'ms-settings:printers' };
     }
+    // macOS and Linux have no separate driver dialog: the system print dialog (paper type, quality, ...) is the place
+    if (printer) return { kind: 'dialog', printer };
     if (platform === 'darwin') return { kind: 'open', url: 'x-apple.systempreferences:com.apple.preference.printfax' };
-    return { kind: 'open', url: `http://localhost:631/printers/${printer ? encodeURIComponent(printer) : ''}` };
+    return { kind: 'open', url: 'http://localhost:631/printers/' };
 }

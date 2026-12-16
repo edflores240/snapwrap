@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Minus, Plus, Printer, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Minus, Plus, Printer, X } from 'lucide-react';
 import {
     DEFAULT_PRINT_SETUP, PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS,
     cellImageCss, paginate, planSheet, printPages, readPrintSetup, type PrintSetup,
 } from '@/lib/print-sheet';
 import s from './print-studio.module.css';
 import Select from '@/components/ui/Select';
+import PrintIndicator from '@/components/booth/PrintIndicator';
 
 interface Photo { id: string; url: string }
 
@@ -217,7 +218,7 @@ export default function PrintStudio({ selectedPhotos, allPhotos, setup: designSe
                         {broken > 0 && ` · ${broken} photo${broken === 1 ? '' : 's'} couldn’t be loaded`}
                     </p>
                     <button type="button" className={s.print} disabled={loading || pages.length === 0 || printing} onClick={() => { setPrintError(null); setPrinting(true); void printPages(pages, plan, setup.fit, aspects).then(r => { setPrinting(false); if (!r.ok) setPrintError(r.message); }); }}>
-                        <Printer size={18} /> {pages.length > 1 ? `Print ${pages.length} pages` : 'Print'}
+                        {printing ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />} {printing ? 'Sending…' : pages.length > 1 ? `Print ${pages.length} pages` : 'Print'}
                     </button>
                     {printError && <p role="alert" style={{ color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>{printError}</p>}
                     <button type="button" className={s.more} onClick={() => setMore(m => !m)} aria-expanded={more}>
@@ -225,6 +226,7 @@ export default function PrintStudio({ selectedPhotos, allPhotos, setup: designSe
                     </button>
                 </div>
             </section>
+            <PrintIndicator />
         </div>
     );
 }

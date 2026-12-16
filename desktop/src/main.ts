@@ -9,6 +9,8 @@ import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
 import { isVirtualPrinter, parseWindowsPrinters, preferencesAction, printerState } from './printers.ts';
 import { execFile } from 'node:child_process';
+import { createStatsStore, parseRecord } from './stats-store.ts';
+import { countNewJobs, defaultPrinterCommand, parseLpstatDefault, parseLpstatJobIds, parseWindowsDefault, parseWindowsJobIds, queueCommand, type QueueCommand } from './queue.ts';
 import { createDiskCache } from './disk-cache.ts';
 import { installNetCache } from './net-cache.ts';
 import { createPackStore } from './offline-pack.ts';
@@ -180,7 +182,28 @@ app.whenReady().then(() => {
     session.defaultSession.on('will-download', (e) => { if (kioskActive) e.preventDefault(); });
 
     const settings = createSettingsStore(join(app.getPath('userData'), 'settings.json'));
+    // Ask the system about print queues (lpstat / PowerShell). Null when it cannot answer.
+    const runQueueCommand = (cmd: QueueCommand | null) => new Promise<string | null>((resolve) => {
+        if (!cmd) { resolve(null); return; }
+        execFile(cmd.file, cmd.args, { timeout: 4000, windowsHide: true, env: { ...process.env, ...cmd.env } }, (err, stdout) => resolve(err ? null : stdout));
+    });
+    const queueJobIds = async (printer: string | null): Promise<string[] | null> => {
+        const out = await runQueueCommand(queueCommand(process.platform, printer));
+        if (out === null) return null;
+        return process.platform === 'win32' ? parseWindowsJobIds(out) : parseLpstatJobIds(out);
+    };
+    // The printer a job will go to (the chosen one, else the system default) and what is already waiting in its queue
+    const snapshotQueue = async (wanted: string | null) => {
+        let name = wanted;
+        if (!name) {
+            const out = await runQueueCommand(defaultPrinterCommand(process.platform));
+            name = out === null ? null : (process.platform === 'win32' ? parseWindowsDefault(out) : parseLpstatDefault(out));
+        }
+        return { printer: name, ids: name ? await queueJobIds(name) : null };
+    };
+
     const printer = createPrinter({
+        snapshotQueue,
         listPrinters: async () => {
             const win = BrowserWindow.getAllWindows()[0];
             return win ? (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, displayName: p.displayName })) : [];
@@ -188,6 +211,7 @@ app.whenReady().then(() => {
         getPrinterName: () => settings.get().printer,
         pdfDir: process.env.SNAPWRAP_PRINT_TO_PDF_DIR,
     });
+    const stats = createStatsStore(join(app.getPath('userData'), 'print-stats.json'));
     const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
     const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, cameraFolder: s.cameraFolder, kioskActive, hasExitPin: s.exitPinHash !== null }; };
 
@@ -207,21 +231,48 @@ app.whenReady().then(() => {
         return list.filter((p) => !isVirtualPrinter(p)).map((p) => ({ name: p.name, displayName: p.displayName, ...(printerState({ options: p.options as Record<string, string> }) ?? winStates.get(p.name) ?? {}) }));
     });
     // The chosen printer's own settings window (paper type, quality ...): the operator sets them once there
-    ipcMain.handle('printers:preferences', async (event, pin: unknown) => {
+    // The system's own print dialog for one printer, on a small sample page (macOS and Linux: paper type and quality live here)
+    const openPrintDialog = (printerName: string) => {
+        const w = new BrowserWindow({ show: false, width: 400, height: 300, webPreferences: { sandbox: true, contextIsolation: true } });
+        const page = '<body style="font:16px sans-serif;text-align:center;padding:40px">SnapWrap printer settings<br><small>Choose the paper type and quality, then print or cancel.</small></body>';
+        void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page)).then(() => {
+            w.webContents.print({ silent: false, printBackground: true, deviceName: printerName }, () => { if (!w.isDestroyed()) w.close(); });
+        }).catch(() => { if (!w.isDestroyed()) w.close(); });
+    };
+    ipcMain.handle('printers:preferences', async (event, raw: unknown) => {
         if (!fromOurPage(event)) throw new Error('invalid');
+        const arg = (typeof raw === 'object' && raw !== null ? raw : {}) as { pin?: unknown; printer?: unknown };
         const hash = settings.get().exitPinHash;
         if (hash) {
-            const ok = typeof pin === 'string' && /^\d{4}$/.test(pin) && verifyPin(pin, hash);
+            const ok = typeof arg.pin === 'string' && /^\d{4}$/.test(arg.pin) && verifyPin(arg.pin, hash);
             if (!throttle.attempt(ok).allowed || !ok) throw new Error('pin');
         }
-        // Only the printer saved in the settings: the page cannot name another one
-        const action = preferencesAction(process.platform, settings.get().printer);
+        // The event's printer or the computer's: either way only a printer this computer really has
+        let name: string | null = settings.get().printer;
+        if (typeof arg.printer === 'string' && arg.printer) {
+            const win = BrowserWindow.fromWebContents(event.sender);
+            const known = win ? (await win.webContents.getPrintersAsync()).some((p) => p.name === arg.printer) : false;
+            if (!known) return { ok: false };
+            name = arg.printer;
+        }
+        const action = preferencesAction(process.platform, name);
         if (process.env.SNAPWRAP_TEST_PREFS_LOG) { appendFileSync(process.env.SNAPWRAP_TEST_PREFS_LOG, JSON.stringify(action) + '\n'); return { ok: true }; }
         try {
             if (action.kind === 'run') execFile(action.file, action.args, { windowsHide: false }, () => { });
+            else if (action.kind === 'dialog') openPrintDialog(action.printer);
             else await shell.openExternal(action.url);
             return { ok: true };
         } catch { return { ok: false }; }
+    });
+    // How many of OUR jobs the printer still has (jobs already queued before ours don't count); null: the system does not say
+    ipcMain.handle('printers:queue', async (event, raw: unknown) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        const arg = (typeof raw === 'object' && raw !== null ? raw : {}) as { printer?: unknown; before?: unknown };
+        const printer = typeof arg.printer === 'string' && arg.printer.length > 0 && arg.printer.length <= 200 ? arg.printer : null;
+        const before = Array.isArray(arg.before) && arg.before.length <= 1000 && arg.before.every((x) => typeof x === 'string' && x.length <= 200) ? (arg.before as string[]) : null;
+        if (!printer || !before) return { jobs: null };
+        const now = await queueJobIds(printer);
+        return { jobs: now === null ? null : countNewJobs(now, before) };
     });
     ipcMain.handle('print:run', async (event, raw: unknown) => {
         const job = fromOurPage(event) ? parsePrintJob(raw) : null;
@@ -347,6 +398,16 @@ app.whenReady().then(() => {
         stopFolderWatch();
     });
 
+    ipcMain.handle('stats:record', (event, raw: unknown) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        const record = parseRecord(raw);
+        if (!record) return { ok: false };
+        try { stats.add(record); return { ok: true }; } catch { return { ok: false }; }
+    });
+    ipcMain.handle('stats:list', (event) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        return stats.list();
+    });
     ipcMain.handle('settings:get', (event) => {
         if (!fromOurPage(event)) throw new Error('invalid');
         return publicSettings();

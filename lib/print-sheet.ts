@@ -6,6 +6,7 @@
  */
 import { buildPrintHtml, htmlAttr } from './print-ready';
 import { getDesktop, type DesktopPrintResult } from './desktop';
+import { createPrintTracker } from './print-status';
 
 export interface PaperSize { name: string; width: number; height: number; /** Page fed sideways (wider than tall) */ landscape?: boolean }
 
@@ -238,12 +239,24 @@ export function printPages(pages: string[][], plan: SheetPlan, fit: PrintSetup['
  * print from a hidden frame (no pop-up to be blocked). Each page is the exact paper size with no margins, so
  * the browser preselects the right paper; with Chrome's --kiosk-printing there's no dialog at all.
  */
+/** What the printer is doing right now: feeds the "Printing…" indicator (desktop app only) */
+export const printTracker = createPrintTracker({
+    // Every finished job goes into this computer's print statistics (Settings → Print statistics)
+    onJob: (record) => { void getDesktop()?.stats?.record(record).catch(() => { }); },
+    pollQueue: (printer, before) => getDesktop()?.printers.queue?.({ printer, before }).then(r => r.jobs).catch(() => null) ?? Promise.resolve(null),
+});
+
+let eventPrinter: string | null = null;
+let eventLabel: string | null = null;
+/** The printer the open event wants (desktop app); null means the computer's own choice. Set by the page that knows the event. */
+export function setEventPrinter(name: string | null | undefined, event?: string | null): void { eventPrinter = name || null; eventLabel = event || null; }
+
 function printDocument(body: string, width: number, height: number, copies = 1): Promise<DesktopPrintResult> {
     const desktop = getDesktop();
     if (desktop) {
         // The job holds the pages once; the printer makes the copies (repeating big photos in the job hits the size limit)
-        return desktop.print({ html: buildPrintHtml(body, width, height, { autoPrint: false }), widthMm: width, heightMm: height, copies })
-            .catch((): DesktopPrintResult => ({ ok: false, error: 'failed', message: 'The print could not be sent. Try again.' }));
+        return printTracker.track(desktop.print({ html: buildPrintHtml(body, width, height, { autoPrint: false }), widthMm: width, heightMm: height, copies, printer: eventPrinter })
+            .catch((): DesktopPrintResult => ({ ok: false, error: 'failed', message: 'The print could not be sent. Try again.' })), { copies, event: eventLabel });
     }
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');

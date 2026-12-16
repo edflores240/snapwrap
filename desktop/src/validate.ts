@@ -8,7 +8,8 @@ export const MAX_PRINT_HTML_BYTES = 40 * 1024 * 1024;
 const MIN_MM = 20;
 const MAX_MM = 1000;
 
-export interface PrintJob { html: string; widthMm: number; heightMm: number; copies: number }
+/** printer: the event's own printer; without it the computer's chosen printer is used */
+export interface PrintJob { html: string; widthMm: number; heightMm: number; copies: number; printer?: string }
 /** currentPin proves the operator is the one changing settings once an exit PIN exists */
 export interface SettingsPatch { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string }
 
@@ -22,7 +23,9 @@ export function parsePrintJob(raw: unknown): PrintJob | null {
     if (typeof html !== 'string' || html.length === 0 || Buffer.byteLength(html) > MAX_PRINT_HTML_BYTES) return null;
     if (!validMm(widthMm) || !validMm(heightMm)) return null;
     if (typeof copies !== 'number' || !Number.isInteger(copies) || copies < 1 || copies > 99) return null;
-    return { html, widthMm, heightMm, copies };
+    const printer = raw.printer;
+    if (printer !== undefined && printer !== null && !(typeof printer === 'string' && printer.length > 0 && printer.length <= 200)) return null;
+    return { html, widthMm, heightMm, copies, ...(typeof printer === 'string' ? { printer } : {}) };
 }
 
 export function parseSettingsPatch(raw: unknown): SettingsPatch | null {

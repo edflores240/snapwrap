@@ -10,7 +10,9 @@ import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
 import { useBoothPin } from '@/lib/use-booth-pin';
 import CameraTester from '@/components/admin/CameraTester';
-import BoothComputerSection from '@/components/admin/BoothComputerSection';
+import EventPrinter from '@/components/admin/EventPrinter';
+import PrintStats from '@/components/admin/PrintStats';
+import { setEventPrinter } from '@/lib/print-sheet';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { 
@@ -199,7 +201,11 @@ export default function EventDetailPage() {
         requirePin: false,
         /** Where the booth gets its photos: the webcam (or a camera shown as one), or a folder the camera saves into */
         cameraSource: 'webcam' as 'webcam' | 'folder',
+        /** Desktop app: this event prints on this printer instead of the computer's own choice (null = the computer's) */
+        printer: null as string | null,
     });
+    // Test prints and the print designer on this page use the event's printer too
+    useEffect(() => { setEventPrinter(boothSettings.printer, event?.slug); return () => setEventPrinter(null); }, [boothSettings.printer, event?.slug]);
     const boothPin = useBoothPin();
     const [savingBooth, setSavingBooth] = useState(false);
     const [boothPhotos, setBoothPhotos] = useState<any[]>([]);
@@ -933,8 +939,12 @@ export default function EventDetailPage() {
                                         </div>
                                         <p className="text-[11px] text-neutral-500 leading-relaxed">The paper size, fill and copies per sheet are set on each template (Template editor → Layout → Print paper).</p>
                                         <div className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 space-y-3">
-                                            <p className="text-[11px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Printer (desktop app)</p>
-                                            <BoothComputerSection printerOnly />
+                                            <p className="text-[11px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Printer for this event (desktop app)</p>
+                                            <EventPrinter value={boothSettings.printer} onChange={printer => setBoothSettings({ ...boothSettings, printer })} />
+                                        </div>
+                                        <div className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 space-y-3">
+                                            <p className="text-[11px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Print statistics for this event</p>
+                                            <PrintStats event={event?.slug} />
                                         </div>
                                         <details className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 text-[12px] text-neutral-600 leading-relaxed">
                                             <summary className="cursor-pointer font-bold text-[#2A2724]">Set up the printer once (recommended)</summary>

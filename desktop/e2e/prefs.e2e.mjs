@@ -27,11 +27,11 @@ try {
         await page.evaluate(() => window.snapwrapDesktop.settings.set({ exitPin: '1234' }));
         const before = readFileSync(log, 'utf8').trim().split('\n').length;
         for (const pin of [undefined, '0000']) {
-            const refused = await page.evaluate((p) => window.snapwrapDesktop.printers.openPreferences(p).then(() => false, () => true), pin);
+            const refused = await page.evaluate((p) => window.snapwrapDesktop.printers.openPreferences(p === undefined ? undefined : { pin: p }).then(() => false, () => true), pin);
             assert.equal(refused, true);
         }
         assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, before);
-        assert.deepEqual(await page.evaluate(() => window.snapwrapDesktop.printers.openPreferences('1234')), { ok: true });
+        assert.deepEqual(await page.evaluate(() => window.snapwrapDesktop.printers.openPreferences({ pin: '1234' })), { ok: true });
         assert.equal(readFileSync(log, 'utf8').trim().split('\n').length, before + 1);
     });
 } finally { await app.close(); server.close(); }

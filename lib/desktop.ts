@@ -4,7 +4,7 @@
  * The desktop package keeps its own copy of these shapes (desktop/src/validate.ts): change both together.
  */
 export type DesktopPrintResult =
-    | { ok: true }
+    | { ok: true; printer?: string | null; before?: string[] | null }
     | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
 
 /** displayName is what people recognise; name is what the system (and a print job) needs */
@@ -22,9 +22,11 @@ export interface SnapwrapDesktop {
     printers: {
         list(): Promise<DesktopPrinter[]>;
         /** Opens the chosen printer's own settings window (paper type, quality ...). Needs the PIN once one is set. Older builds do not have this. */
-        openPreferences?(pin?: string): Promise<{ ok: boolean }>;
+        /** Jobs of ours the printer still has waiting or printing (those in `before` don't count); null when the system does not say. Older builds do not have this. */
+        queue?(opts: { printer: string | null; before: string[] | null }): Promise<{ jobs: number | null }>;
+        openPreferences?(opts?: { pin?: string; printer?: string | null }): Promise<{ ok: boolean }>;
     };
-    print(job: { html: string; widthMm: number; heightMm: number; copies?: number }): Promise<DesktopPrintResult>;
+    print(job: { html: string; widthMm: number; heightMm: number; copies?: number; printer?: string | null }): Promise<DesktopPrintResult>;
     offline: {
         prepareEvent(slug: string, event: unknown): Promise<DesktopPrepareResult>;
         status(slug: string): Promise<DesktopOfflineStatus>;
@@ -41,6 +43,11 @@ export interface SnapwrapDesktop {
         stop(): Promise<void>;
         /** Returns a function that stops listening */
         onPhoto(cb: (photo: { name: string; bytes: Uint8Array }) => void): () => void;
+    };
+    /** Print statistics kept on this computer. Older builds do not have this. */
+    stats?: {
+        record(record: { at: number; copies: number; printer: string | null; event: string | null; sendMs: number | null; printMs: number | null; ok: boolean }): Promise<{ ok: boolean }>;
+        list(): Promise<{ at: number; copies: number; printer: string | null; event: string | null; sendMs: number | null; printMs: number | null; ok: boolean }[]>;
     };
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }

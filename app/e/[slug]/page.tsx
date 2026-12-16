@@ -7,8 +7,9 @@ import { TemplateConfig, PRESET_TEMPLATES } from '@/components/templates/Templat
 import TemplatePreview from '@/components/templates/TemplatePreview';
 import PrintStudio from '@/components/PrintStudio';
 import PrintPreview from '@/components/booth/PrintPreview';
+import PrintIndicator from '@/components/booth/PrintIndicator';
 import OperatorPanel from '@/components/booth/OperatorPanel';
-import { readPrintSetup } from '@/lib/print-sheet';
+import { readPrintSetup, setEventPrinter } from '@/lib/print-sheet';
 import QRCode from 'react-qr-code';
 import { enqueuePhoto, initUploadQueue, newPhotoId, useUploadQueue } from '@/lib/upload-queue';
 import { backupPhotoToDisk, loadBoothEvent, NotPreparedError } from '@/lib/booth-data';
@@ -63,6 +64,8 @@ interface BoothSettings {
     requirePin?: boolean;
     /** Where photos come from: the webcam (default) or a folder the camera saves into (desktop app) */
     cameraSource?: 'webcam' | 'folder';
+    /** Desktop app: this event prints on this printer instead of the computer's own choice */
+    printer?: string | null;
 }
 
 const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
@@ -266,6 +269,9 @@ export default function PublicBoothPage() {
             if (countdownRef.current) clearTimeout(countdownRef.current);
         };
     }, [params.slug]);
+
+    // This event's own printer, if it has one
+    useEffect(() => { setEventPrinter(boothSettings.printer, String(params.slug ?? '')); return () => setEventPrinter(null); }, [boothSettings.printer, params.slug]);
 
     // Desktop app: tell it whether leaving this booth needs the operator PIN (until it knows, it stays locked)
     useEffect(() => {
@@ -1542,6 +1548,9 @@ const handleFallbackDownload = (dataUrl: string) => {
                         </div>
                     </div>
                 )}
+
+                {/* The printer at work, once the print screen is closed (the guest keeps taking photos) */}
+                {!printView && <PrintIndicator />}
 
                 {/* ── FULL PRINT DESIGNER ───────────────────────────────── */}
                 {printView === 'preview' && printCompositeUrl && (

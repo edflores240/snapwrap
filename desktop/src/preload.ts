@@ -3,7 +3,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('snapwrapDesktop', {
     app: { version: ipcRenderer.sendSync('app:version') as string },
-    printers: { list: () => ipcRenderer.invoke('printers:list'), openPreferences: (pin?: unknown) => ipcRenderer.invoke('printers:preferences', pin) },
+    printers: { list: () => ipcRenderer.invoke('printers:list'), openPreferences: (opts?: unknown) => ipcRenderer.invoke('printers:preferences', opts),
+        queue: (opts?: unknown) => ipcRenderer.invoke('printers:queue', opts) },
     print: (job: unknown) => ipcRenderer.invoke('print:run', job),
     offline: {
         prepareEvent: (slug: unknown, event: unknown) => ipcRenderer.invoke('offline:prepare', { slug, event }),
@@ -26,6 +27,10 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
             ipcRenderer.on('camera:photo', handler);
             return () => { ipcRenderer.removeListener('camera:photo', handler); };
         },
+    },
+    stats: {
+        record: (record: unknown) => ipcRenderer.invoke('stats:record', record),
+        list: () => ipcRenderer.invoke('stats:list'),
     },
     settings: {
         get: () => ipcRenderer.invoke('settings:get'),

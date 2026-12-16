@@ -8,12 +8,14 @@ import { withDeadline } from './deadline.ts';
 import { pagePrintOptions } from './print-options.ts';
 
 export interface PrinterInfo { name: string; displayName: string }
-export type PrintResult = { ok: true } | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
+export type PrintResult = { ok: true; /** The printer that took the job (null: not known), so its queue can be watched */ printer?: string | null; /** Ids of the jobs already in its queue before ours (null: not known) */ before?: string[] | null } | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
 
 export interface PrinterDeps {
     listPrinters(): Promise<PrinterInfo[]>;
     /** The printer the operator chose, or null for the system default */
     getPrinterName(): string | null;
+    /** The printer's queue just before a job goes in (the system default when null), to tell our job from old ones */
+    snapshotQueue?(printer: string | null): Promise<{ printer: string | null; ids: string[] | null }>;
     /** Tests only: write each job as a PDF here instead of printing */
     pdfDir?: string;
 }
@@ -33,12 +35,12 @@ export function createPrinter(deps: PrinterDeps) {
     let counter = 0;
 
     async function run(job: PrintJob, win: BrowserWindow): Promise<PrintResult> {
-        const wanted = deps.getPrinterName();
+        const wanted = job.printer ?? deps.getPrinterName();
         if (wanted) {
             const known = (await deps.listPrinters()).filter((p) => !isVirtualPrinter(p));
             // Never fall back to another printer: a photo on the wrong printer is worse than an error
             if (!known.some((p) => p.name === wanted)) {
-                return { ok: false, error: 'printer_missing', message: `Printer not found: ${wanted}. Choose another in the operator panel.` };
+                return { ok: false, error: 'printer_missing', message: `Printer not found: ${wanted}. Choose another in the printer settings.` };
             }
         }
 
@@ -62,6 +64,7 @@ export function createPrinter(deps: PrinterDeps) {
                 return { ok: true };
             }
 
+            const snap = await (deps.snapshotQueue?.(wanted) ?? Promise.resolve({ printer: wanted, ids: null })).catch(() => ({ printer: wanted, ids: null }));
             return await new Promise<PrintResult>((resolve) => {
                 win.webContents.print({
                     silent: true,
@@ -70,7 +73,7 @@ export function createPrinter(deps: PrinterDeps) {
                     printBackground: true,
                     margins: { marginType: 'none' },
                     ...pagePrintOptions(job.widthMm, job.heightMm),
-                }, (success, reason) => resolve(success ? { ok: true } : failed(`The printer did not accept the job${reason ? ` (${reason})` : ''}.`)));
+                }, (success, reason) => resolve(success ? { ok: true, printer: snap.printer, before: snap.ids } : failed(`The printer did not accept the job${reason ? ` (${reason})` : ''}.`)));
             });
         } catch (e) {
             return failed(e instanceof Error ? e.message : 'The print failed.');

@@ -80,3 +80,10 @@ test('a photo backup with wrong types is refused', () => {
         assert.equal(parsePhotoBackup(bad), null, JSON.stringify(bad));
     }
 });
+
+test('a print job may name a printer (the event\'s own), and a bad name is refused', () => {
+    const job = { html: '<p>x</p>', widthMm: 100, heightMm: 150 };
+    assert.deepEqual(parsePrintJob({ ...job, printer: 'EPSON L3150 Series' }), { ...job, copies: 1, printer: 'EPSON L3150 Series' });
+    assert.deepEqual(parsePrintJob({ ...job, printer: null }), { ...job, copies: 1 });
+    for (const bad of ['', 42, 'x'.repeat(201), {}]) assert.equal(parsePrintJob({ ...job, printer: bad }), null, String(bad));
+});

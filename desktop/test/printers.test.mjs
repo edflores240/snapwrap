@@ -90,7 +90,8 @@ test('Windows without a chosen printer opens the Printers settings page', () => 
 });
 
 test('macOS opens Printers & Scanners, Linux the CUPS page of the printer', () => {
-    assert.deepEqual(preferencesAction('darwin', 'Canon_G3070_series'), { kind: 'open', url: 'x-apple.systempreferences:com.apple.preference.printfax' });
-    assert.deepEqual(preferencesAction('linux', 'My Printer'), { kind: 'open', url: 'http://localhost:631/printers/My%20Printer' });
+    assert.deepEqual(preferencesAction('darwin', 'Canon_G3070_series'), { kind: 'dialog', printer: 'Canon_G3070_series' });
+    assert.deepEqual(preferencesAction('darwin', null), { kind: 'open', url: 'x-apple.systempreferences:com.apple.preference.printfax' });
+    assert.deepEqual(preferencesAction('linux', 'My Printer'), { kind: 'dialog', printer: 'My Printer' });
     assert.deepEqual(preferencesAction('linux', null), { kind: 'open', url: 'http://localhost:631/printers/' });
 });

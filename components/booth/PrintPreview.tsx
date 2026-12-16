@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Minus, Plus, Printer, SlidersHorizontal, X } from 'lucide-react';
 import { PAPER_LABELS, printSheet, renderSheet, type PrintSetup, type SheetPlan } from '@/lib/print-sheet';
+import { usePrintStatus } from '@/lib/use-print-status';
 
 interface PrintPreviewProps {
     /** The finished booth photo */
@@ -32,6 +33,9 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
     const [printError, setPrintError] = useState<string | null>(null);
     // A desktop print takes seconds; until it is done Print must not be tappable again (each tap would queue more copies)
     const [printing, setPrinting] = useState(false);
+    // What the printer is doing (desktop app): sending, then printing until its queue is empty
+    const status = usePrintStatus();
+    const printerBusy = status.sending > 0 || status.watching > 0;
 
     useEffect(() => {
         // Mounted fresh for each photo (the booth clears the photo between guests), so no reset needed here
@@ -100,10 +104,15 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
 
                 {sent ? (
                     <div className="flex flex-col items-center gap-3">
-                        <p className="text-lg font-bold">Sent to the printer</p>
+                        <p role="status" className="text-lg font-bold flex items-center gap-2">
+                            {printerBusy
+                                ? <><Loader2 size={20} className="animate-spin" /> {status.sending > 0 ? 'Sending to the printer…' : (status.queued ?? 0) > 1 ? `Printing… ${status.queued} in the queue` : 'Printing…'}</>
+                                : status.error ? 'The print did not go through' : status.finished ? 'Printed ✓' : 'Sent to the printer'}
+                        </p>
+                        {printerBusy && <p className="text-xs text-white/60">You can keep going while it prints.</p>}
                         <div className="flex gap-3">
                             {maxCopies > 0 && <button onClick={() => setSent(false)} className="px-5 py-3 rounded-xl border border-white/20 text-sm font-bold hover:bg-white/10">Print again</button>}
-                            <button onClick={onClose} className="px-8 py-3 rounded-xl text-sm font-black" style={{ background: themeColor, color: '#fff' }}>Done</button>
+                            <button onClick={onClose} className="px-8 py-3 rounded-xl text-sm font-black" style={{ background: themeColor, color: '#fff' }}>{printerBusy ? 'Keep going' : 'Done'}</button>
                         </div>
                     </div>
                 ) : (
@@ -125,6 +134,9 @@ export default function PrintPreview({ photoUrl, setup, themeColor, instant, cop
                         >
                             {printing ? <Loader2 size={20} className="animate-spin" /> : <Printer size={20} />} {printing ? 'Printing…' : 'Print'}
                         </button>
+                        {printing && (
+                            <button onClick={onClose} className="text-sm font-bold text-white/80 underline underline-offset-4 hover:text-white">Keep taking photos while it prints</button>
+                        )}
                         {copiesLeft !== undefined && (
                             <p className="text-[11px] font-bold text-white/50">{maxCopies > 0 ? `${maxCopies} cop${maxCopies === 1 ? 'y' : 'ies'} left for this guest` : 'This guest has used their prints'}</p>
                         )}
