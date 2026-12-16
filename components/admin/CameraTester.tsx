@@ -8,6 +8,9 @@ import Select from '@/components/ui/Select';
 
 export type CameraSource = 'webcam' | 'folder';
 
+/** Where the booth keeps this computer's camera choice (the booth page reads the same key) */
+const CAMERA_KEY = 'cameraInfo.deviceId';
+
 const btn = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#ECE8DF] bg-white px-4 text-[12px] font-bold text-[#2A2724] transition-opacity disabled:opacity-50';
 const bytesLabel = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
@@ -25,7 +28,7 @@ function WebcamTest() {
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-    const [deviceId, setDeviceId] = useState('');
+    const [deviceId, setDeviceId] = useState(() => { try { return localStorage.getItem(CAMERA_KEY) ?? ''; } catch { return ''; } });
     const [live, setLive] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [shot, setShot] = useState<string | null>(null);
@@ -37,15 +40,48 @@ function WebcamTest() {
     }, []);
     useEffect(() => stop, [stop]);
 
+    const listCameras = useCallback(async () => {
+        const all = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
+        return all.filter(d => d.kind === 'videoinput' && d.deviceId);
+    }, []);
+
+    // Show the cameras right away, and again when one is plugged in or removed
+    useEffect(() => {
+        if (!navigator.mediaDevices) return;
+        let live = true;
+        const refresh = async () => {
+            let found = await listCameras();
+            // Names stay hidden until the camera has been allowed once. The desktop app allows it without asking.
+            if (getDesktop() && !found.some(d => d.label)) {
+                const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }).catch(() => null);
+                probe?.getTracks().forEach(t => t.stop());
+                found = await listCameras();
+            }
+            if (live) setDevices(found);
+        };
+        void refresh();
+        navigator.mediaDevices.addEventListener?.('devicechange', refresh);
+        return () => { live = false; navigator.mediaDevices.removeEventListener?.('devicechange', refresh); };
+    }, [listCameras]);
+
+    const connected = devices.some(d => d.deviceId === deviceId);
+
+    function choose(id: string) {
+        setDeviceId(id);
+        try { if (id) localStorage.setItem(CAMERA_KEY, id); else localStorage.removeItem(CAMERA_KEY); } catch { /* private window */ }
+        if (live) void start(id);
+    }
+
     async function start(id = deviceId) {
         stop(); setError(null);
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: id ? { deviceId: { exact: id } } : true, audio: false });
+            // "ideal" so an unplugged saved camera still opens another one instead of failing
+            const stream = await navigator.mediaDevices.getUserMedia({ video: id ? { deviceId: { ideal: id } } : true, audio: false });
             streamRef.current = stream;
             if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play().catch(() => { }); }
             setLive(true);
             // Names only show once the camera has been allowed
-            setDevices((await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'));
+            setDevices(await listCameras());
         } catch {
             setError('The camera could not be opened. Allow camera access, close other programs using it, and try again.');
         }
@@ -63,12 +99,15 @@ function WebcamTest() {
     return (
         <div className="space-y-3">
             <p className="text-[11px] text-neutral-500 leading-relaxed">Shows what the booth would see: a webcam, or a camera connected as one (for example Canon&apos;s EOS Webcam Utility or an HDMI capture card).</p>
-            {devices.length > 1 && (
-                <Select value={deviceId} onChange={e => { setDeviceId(e.target.value); void start(e.target.value); }} className="h-10 w-full rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px]" aria-label="Camera">
+            <div className="space-y-1.5">
+                <p className="text-[12px] font-bold text-[#2A2724]">Camera for the booth on this computer</p>
+                <Select value={deviceId} onChange={e => choose(e.target.value)} className="h-10 w-full rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px]" aria-label="Camera">
                     <option value="">Default camera</option>
-                    {devices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera'}</option>)}
+                    {deviceId && !connected && devices.length > 0 && <option value={deviceId}>The chosen camera is not connected</option>}
+                    {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}
                 </Select>
-            )}
+                <p className="text-[11px] text-neutral-500">{devices.length === 0 ? 'Press Start camera to list the cameras.' : `${devices.length} camera${devices.length === 1 ? '' : 's'} found. The booth uses the one you pick here.`}</p>
+            </div>
             <video ref={videoRef} muted playsInline className={`w-full max-h-72 rounded-lg bg-black object-contain ${live ? '' : 'hidden'}`} />
             <div className="flex flex-wrap gap-2">
                 {!live ? <button onClick={() => void start()} className={btn}><Camera size={14} /> Start camera</button> : (
