@@ -1,5 +1,7 @@
 'use client';
 
+import { printWholeDocument } from '@/lib/print-sheet';
+import PrintIndicator from '@/components/booth/PrintIndicator';
 import React, { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { GALLERY_PAGE_SIZE as PAGE_SIZE, GALLERY_PHOTO_COLUMNS as PHOTO_COLUMNS } from '@/lib/gallery-queries';
@@ -77,9 +79,8 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
     };
 
     const executePrint = (url: string) => {
-        const printWindow = window.open('', '_blank');
-        if (!printWindow) return;
-        printWindow.document.write(`
+        const doc = (autoPrint: boolean) => `
+            <!doctype html>
             <html>
                 <head>
                     <title>SnapWrap Print</title>
@@ -92,10 +93,16 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
                 </head>
                 <body>
                     <img src="${htmlAttr(url)}" />
-                    ${PRINT_WHEN_READY}
+                    ${autoPrint ? PRINT_WHEN_READY : ''}
                 </body>
             </html>
-        `);
+        `;
+        // Desktop app: straight to the printer (4x6 in). It has no pop-up windows to print from.
+        const direct = printWholeDocument(doc(false), 101.6, 152.4);
+        if (direct) return;
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) return;
+        printWindow.document.write(doc(true));
         printWindow.document.close();
     };
 
@@ -103,6 +110,7 @@ export default function GalleryClient({ initialEvent, initialPhotos, initialTota
 
     return (
         <div className="min-h-screen" style={{ background: pageBg, color: themeColor }}>
+            <PrintIndicator />
             {/* Guest album link, when the guest camera is on */}
             {event.config?.guestCamera?.enabled && (() => {
                 const opensAt = event.config.guestCamera.revealAt ? new Date(event.config.guestCamera.revealAt) : null;

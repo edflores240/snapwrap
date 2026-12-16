@@ -35,3 +35,14 @@ export function isBoothUrl(url: string, allowedOrigins: string[]): boolean {
     if (!isAllowedUrl(url, allowedOrigins)) return false;
     return /^\/e\/[^/]+/.test(new URL(url).pathname);
 }
+
+/**
+ * A link that asks for a new tab to one of our pages gets its own window, with a close button, because those pages
+ * (guest camera, galleries, profile) have no way back to the admin area. The booth and the admin area stay in the main
+ * window (the booth has its own Back button and lock), and a kiosk never opens a second window.
+ */
+export function opensInOwnWindow(url: string, allowedOrigins: string[], kiosk: boolean): boolean {
+    if (kiosk || !isAllowedUrl(url, allowedOrigins)) return false;
+    const path = new URL(url).pathname;
+    return !/^\/e\/[^/]+\/?$/.test(path) && !/^\/admin(\/|$)/.test(path);
+}

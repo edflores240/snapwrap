@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { appStartUrl, isAllowedUrl, isBoothUrl, isExternalUrl } from './security.ts';
+import { appStartUrl, isAllowedUrl, isBoothUrl, opensInOwnWindow, isExternalUrl } from './security.ts';
 import { createBoothLock, type BoothLock } from './booth-lock.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
@@ -79,6 +79,29 @@ interface OfflineHooks {
     boothOpened(slug: string): void;
 }
 
+/** A second window for one of our pages; closing it leaves the admin area where it was */
+function openPageWindow(parent: BrowserWindow, url: string) {
+    const child = new BrowserWindow({
+        parent, width: 1000, height: 760, autoHideMenuBar: true, backgroundColor: '#000000',
+        webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: !app.isPackaged },
+    });
+    const wc = child.webContents;
+    wc.setWindowOpenHandler(({ url: next }) => {
+        if (isAllowedUrl(next, ALLOWED_ORIGINS)) { if (boothLock.allows(next)) void wc.loadURL(next).catch(() => { }); }
+        else openExternally(next);
+        return { action: 'deny' };
+    });
+    // The same rules as the main window: other sites go to the browser, and a locked booth cannot be left from here
+    const guard = (event: { preventDefault(): void }, next: string) => {
+        if (isAllowedUrl(next, ALLOWED_ORIGINS)) { if (!boothLock.allows(next)) event.preventDefault(); return; }
+        event.preventDefault();
+        openExternally(next);
+    };
+    wc.on('will-navigate', guard);
+    wc.on('will-redirect', guard);
+    void child.loadURL(url).catch(() => { });
+}
+
 function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: OfflineHooks) {
     const win = new BrowserWindow({
         width: 1280,
@@ -103,7 +126,11 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
     wc.setVisualZoomLevelLimits(1, 1).catch(() => { });
     wc.setWindowOpenHandler(({ url }) => {
         // "Launch booth" and similar links ask for a new tab; the app has one window, so our own pages open in it
-        if (isAllowedUrl(url, ALLOWED_ORIGINS)) { if (boothLock.allows(url)) void wc.loadURL(url).catch(() => { }); }
+        if (isAllowedUrl(url, ALLOWED_ORIGINS)) {
+            if (!boothLock.allows(url)) return { action: 'deny' };
+            if (opensInOwnWindow(url, ALLOWED_ORIGINS, kiosk)) openPageWindow(win, url);
+            else void wc.loadURL(url).catch(() => { });
+        }
         else openExternally(url);
         return { action: 'deny' };
     });
