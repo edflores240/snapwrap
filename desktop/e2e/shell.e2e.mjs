@@ -15,6 +15,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'snapwrap-e2e-'));
 const externalLog = join(tmp, 'external.log');
 
 const PAGE = `<!doctype html><title>Booth</title><body>
+<a id="own" href="/e/launched" target="_blank">launch</a>
 <a id="ext" href="https://example.org/x" target="_blank">external</a>
 <button id="open" onclick="window.open('https://example.org/y')">open</button>
 <p id="ready">booth page</p></body>`;
@@ -29,7 +30,7 @@ const closeServer = (s) => new Promise((r) => { s.closeAllConnections?.(); s.clo
 
 // SNAPWRAP_APP_PATH runs the same checks against a packaged app (the binary inside the build folder)
 const launch = () => electron.launch({
-    ...(process.env.SNAPWRAP_APP_PATH ? { executablePath: process.env.SNAPWRAP_APP_PATH, args: [] } : { args: [root] }),
+    ...(process.env.SNAPWRAP_APP_PATH ? { executablePath: process.env.SNAPWRAP_APP_PATH, args: [] } : { args: [root, `--user-data-dir=${join(tmp, 'profile')}`] }),
     env: { ...process.env, SNAPWRAP_URL: URL_, SNAPWRAP_TEST_EXTERNAL_LOG: externalLog },
 });
 
@@ -63,6 +64,11 @@ async function check(name, fn) {
         assert.equal(app.windows().length, 1);
         const log = existsSync(externalLog) ? readFileSync(externalLog, 'utf8') : '';
         assert.ok(log.includes('https://example.org/x') && log.includes('https://example.org/y'), 'log: ' + log);
+    });
+    await check('a link to our own pages that asks for a new tab (Launch booth) opens in the same window', async () => {
+        await page.click('#own');
+        await page.waitForURL(/\/e\/launched$/, { timeout: 5000 });
+        assert.equal(app.windows().length, 1);
     });
     await app.close();
     await closeServer(server);

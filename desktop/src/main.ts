@@ -87,7 +87,12 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
     const wc = win.webContents;
     // Rejects when the page is replaced while it is still starting; nothing to do then
     wc.setVisualZoomLevelLimits(1, 1).catch(() => { });
-    wc.setWindowOpenHandler(({ url }) => { openExternally(url); return { action: 'deny' }; });
+    wc.setWindowOpenHandler(({ url }) => {
+        // "Launch booth" and similar links ask for a new tab; the app has one window, so our own pages open in it
+        if (isAllowedUrl(url, ALLOWED_ORIGINS)) void wc.loadURL(url).catch(() => { });
+        else openExternally(url);
+        return { action: 'deny' };
+    });
     const guard = (event: { preventDefault(): void }, url: string) => {
         if (isAllowedUrl(url, ALLOWED_ORIGINS)) return;
         event.preventDefault();
