@@ -224,12 +224,14 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
                 </div>
 
                 <button
-                    disabled={locked && !!settings?.kioskActive}
                     onClick={async () => {
-                        // A kiosk keeps guests on the booth: the desktop app only lets the operator out with the PIN
-                        if (settings?.kioskActive && desktop.admin) {
-                            const r = await desktop.admin.unlock(unlock || undefined).catch(() => ({ ok: false }));
-                            if (!r.ok) { setNote({ kind: 'error', text: 'Wrong PIN.' }); return; }
+                        // A locked booth (kiosk, or an event that requires the PIN) lets the operator out only with the PIN
+                        if (desktop.admin) {
+                            const state = await desktop.admin.isLocked().catch(() => null);
+                            if (state?.locked) {
+                                const r = await desktop.admin.unlock(unlock || undefined).catch(() => ({ ok: false }));
+                                if (!r.ok) { setNote({ kind: 'error', text: 'Wrong PIN.' }); return; }
+                            }
                         }
                         const nav = (window as unknown as { navigation?: { canGoBack: boolean } }).navigation;
                         if (nav?.canGoBack) window.history.back();

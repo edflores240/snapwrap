@@ -1,6 +1,7 @@
 /**
  * Keeps guests on the booth. In kiosk mode, once a booth page has been shown, the window may only go to booth pages;
- * the operator lifts it with the PIN, and showing a booth page again puts it back. Before any booth has been shown
+ * outside kiosk mode the same happens when the event requires the PIN. The operator lifts it with the PIN, and
+ * showing a booth page again puts it back. Before any booth has been shown
  * nothing is locked, so the operator can sign in and open one.
  */
 export interface BoothLock {
@@ -18,7 +19,8 @@ export function createBoothLock(isBooth: (url: string) => boolean, kiosk: boolea
     return {
         get locked() { return locked; },
         allows: (url) => !locked || isBooth(url),
-        pageLoaded(url) { onBooth = kiosk && isBooth(url); locked = onBooth; },
+        // A kiosk locks at once (guests must not leave); otherwise the booth page asks for the lock when its event requires the PIN
+        pageLoaded(url) { onBooth = isBooth(url); locked = kiosk && onBooth; },
         configure(requirePin) { locked = onBooth && requirePin; },
         unlock() { locked = false; onBooth = false; },
     };

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import PrintStudio from '@/components/PrintStudio';
-import type { PrintSetup } from '@/lib/print-sheet';
+import { printWholeDocument, type PrintSetup } from '@/lib/print-sheet';
 import { externalizeDataUrls } from '@/lib/config-assets';
 import { eventFontFamilies, resolveEventTheme } from '@/lib/event-theme';
 import {
@@ -239,9 +239,7 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
                 ${card.step ? `<p class="step">${esc(card.step)}</p>` : ''}
                 ${card.note ? `<p class="sub">${esc(card.note)}</p>` : ''}
             </div>`;
-        const w = window.open('', '_blank');
-        if (!w) { setError('Allow pop-ups to print the cards.'); return; }
-        w.document.write(`<!doctype html><html><head><title>Table cards</title><link rel="stylesheet" href="${fonts.stylesheet}"><style>
+        const doc = (autoPrint: boolean) => `<!doctype html><html><head><title>Table cards</title><link rel="stylesheet" href="${fonts.stylesheet}"><style>
             @page { size: A4; margin: 0 }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact }
             body { margin: 0; font-family: '${fonts.body}', Helvetica, Arial, sans-serif; color: ${primary}; background: ${secondary} }
@@ -254,7 +252,18 @@ export default function GuestCameraAdmin({ event, accent, printSetup, onConfigSa
             .sub { margin: 0; font: 3mm '${fonts.body}', Helvetica, Arial, sans-serif; color: ${primary}; opacity: .65 }
             </style></head><body>${Array.from({ length: Math.ceil(cardCount / 4) }).map(() =>
                 `<div class="sheet">${Array.from({ length: 4 }).map(() => html).join('')}</div>`).join('')}
-            <script>(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => window.print(), 200))</script></body></html>`);
+            ${autoPrint ? '<script>(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => window.print(), 200))</script>' : ''}</body></html>`;
+
+        // Desktop app: straight to the printer, no dialog and no pop-up window
+        const direct = printWholeDocument(doc(false), 210, 297);
+        if (direct) {
+            const r = await direct;
+            if (!r.ok) setError(r.message);
+            return;
+        }
+        const w = window.open('', '_blank');
+        if (!w) { setError('Allow pop-ups to print the cards.'); return; }
+        w.document.write(doc(true));
         w.document.close();
     };
 

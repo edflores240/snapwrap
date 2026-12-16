@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, FolderOpen, Loader2 } from 'lucide-react';
-import { getDesktop, type DesktopSettings } from '@/lib/desktop';
+import { getDesktop, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
 import { useBoothPin } from '@/lib/use-booth-pin';
 import Select from '@/components/ui/Select';
 
@@ -147,6 +147,7 @@ function FolderTest() {
             {pinState.hasPin && (
                 <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="PIN" aria-label="PIN to change the folder" className="h-10 w-28 rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px] tracking-[0.3em]" />
             )}
+            {settings?.ftp && <FtpReceiver settings={settings} pin={pin} onChange={setSettings} onError={setError} />}
             <div className="flex flex-wrap gap-2">
                 {!waiting
                     ? <button onClick={() => void begin()} disabled={!folder} className={btn}><Camera size={14} /> Wait for a photo</button>
@@ -160,6 +161,65 @@ function FolderTest() {
                     <img src={photo.url} alt="Latest photo from the camera" className="w-full max-h-72 rounded-lg object-contain bg-black" />
                     <p className="text-[11px] text-neutral-500">{photo.name} · {bytesLabel(photo.size)}</p>
                 </div>
+            )}
+        </div>
+    );
+}
+
+/** Cameras with Wi-Fi can send each photo straight to this computer by FTP; it lands in the camera folder */
+function FtpReceiver({ settings, pin, onChange, onError }: { settings: DesktopSettings; pin: string; onChange: (s: DesktopSettings) => void; onError: (e: string | null) => void }) {
+    const desktop = getDesktop()!;
+    const ftp = settings.ftp!;
+    const locked = settings.hasExitPin && pin.length !== 4;
+    const [port, setPort] = useState(String(ftp.port));
+    const [busy, setBusy] = useState(false);
+
+    async function apply(patch: DesktopSettingsPatch) {
+        setBusy(true); onError(null);
+        try {
+            onChange(await desktop.settings.set(settings.hasExitPin ? { ...patch, currentPin: pin } : patch));
+        } catch {
+            onError(settings.hasExitPin ? 'Could not change the receiver. Check the PIN (Settings, Booth PIN).' : 'Could not change the receiver.');
+        } finally { setBusy(false); }
+    }
+
+    const rows: [string, string][] = [
+        ['Server address', ftp.addresses.join(' or ') || 'No network found'],
+        ['Port', String(ftp.port)],
+        ['User name', ftp.user],
+        ['Password', ftp.password ?? ''],
+    ];
+    const validPort = /^\d+$/.test(port) && (Number(port) === 21 || (Number(port) >= 1024 && Number(port) <= 65535));
+
+    return (
+        <div className="rounded-lg border border-[#ECE8DF] bg-white p-3 space-y-3">
+            <button type="button" role="switch" aria-checked={ftp.enabled} disabled={locked || busy} onClick={() => void apply({ ftpEnabled: !ftp.enabled })} className="flex w-full items-start gap-3 text-left disabled:opacity-50">
+                <span className="mt-0.5 h-4 w-4 shrink-0 rounded border-2" style={{ borderColor: ftp.enabled ? '#2A2724' : '#d4d4d4', background: ftp.enabled ? '#2A2724' : 'transparent' }} />
+                <span>
+                    <span className="block text-[12px] font-bold text-[#2A2724]">Receive photos from a Wi-Fi camera (FTP)</span>
+                    <span className="block text-[11px] text-neutral-500 leading-snug">For cameras that can send photos to an FTP server. Each photo arrives in the folder above.</span>
+                </span>
+            </button>
+            {ftp.enabled && (
+                <>
+                    <p role="status" className={`flex items-center gap-2 text-[12px] font-medium ${ftp.running ? 'text-emerald-700' : 'text-red-600'}`}>
+                        {busy ? <><Loader2 size={14} className="animate-spin" /> Starting…</> : ftp.running ? 'Listening for the camera' : ftp.error ?? 'Not running'}
+                    </p>
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+                        {rows.map(([k, v]) => (
+                            <React.Fragment key={k}>
+                                <dt className="text-neutral-500">{k}</dt>
+                                <dd className="select-all font-mono text-[#2A2724] break-all">{v}</dd>
+                            </React.Fragment>
+                        ))}
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input inputMode="numeric" value={port} onChange={e => setPort(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-label="Port" className="h-10 w-24 rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px]" />
+                        <button onClick={() => void apply({ ftpPort: Number(port) })} disabled={locked || busy || !validPort || Number(port) === ftp.port} className={btn}>Change port</button>
+                        <button onClick={() => void apply({ ftpNewPassword: true })} disabled={locked || busy} className={btn}>New password</button>
+                    </div>
+                    <p className="text-[11px] text-neutral-500 leading-relaxed">On the camera: set up FTP transfer with these four values, turn on passive mode and send JPEG. Camera and computer must be on the same Wi-Fi. FTP is not encrypted, so use a private network. If the computer asks whether to allow incoming connections, allow it.</p>
+                </>
             )}
         </div>
     );

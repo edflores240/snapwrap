@@ -274,6 +274,17 @@ function printDocument(body: string, width: number, height: number, copies = 1):
     return Promise.resolve({ ok: true });
 }
 
+/**
+ * Prints a complete document of your own (table cards, for example) straight to the printer in the desktop app.
+ * Returns null in a browser, where the caller opens its own print window.
+ */
+export function printWholeDocument(html: string, widthMm: number, heightMm: number): Promise<DesktopPrintResult> | null {
+    const desktop = getDesktop();
+    if (!desktop) return null;
+    return printTracker.track(desktop.print({ html, widthMm, heightMm, copies: 1, printer: eventPrinter })
+        .catch((): DesktopPrintResult => ({ ok: false, error: 'failed', message: 'The print could not be sent. Try again.' })), { copies: 1, event: eventLabel });
+}
+
 /** Prints one already-rendered sheet, `copies` times */
 export function printSheet(sheetUrl: string, plan: SheetPlan, copies = 1): Promise<DesktopPrintResult> {
     const page = `<div class="page"><img class="full" src="${htmlAttr(sheetUrl)}"></div>`;

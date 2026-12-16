@@ -10,9 +10,12 @@ export type DesktopPrintResult =
 /** displayName is what people recognise; name is what the system (and a print job) needs */
 export interface DesktopPrinter { name: string; displayName: string; /** Whether it can print right now. Older builds, and a system that does not say, omit these. */ state?: 'ready' | 'offline' | 'attention'; note?: string }
 /** `kiosk` is the saved setting; `kioskActive` is whether this run is actually a kiosk (a dev run never is). Older builds omit it. */
-export interface DesktopSettings { printer: string | null; kiosk: boolean; cameraFolder?: string | null; kioskActive?: boolean; hasExitPin: boolean }
+export interface DesktopSettings { printer: string | null; kiosk: boolean; cameraFolder?: string | null; kioskActive?: boolean; hasExitPin: boolean; ftp?: DesktopFtp }
 /** currentPin is required for any change once an exit PIN is set */
-export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string };
+export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string; ftpEnabled?: boolean; ftpPort?: number; ftpNewPassword?: boolean };
+
+/** The Wi-Fi camera receiver: what to type into the camera, and whether it is listening */
+export interface DesktopFtp { enabled: boolean; port: number; user: string; password: string | null; addresses: string[]; running: boolean; error: string | null }
 
 export interface DesktopOfflineStatus { prepared: boolean; ready: boolean; preparedAt: number | null; bytes: number; failed: string[] }
 export interface DesktopPrepareResult { ready: boolean; bytes: number; failed: string[] }
@@ -35,7 +38,7 @@ export interface SnapwrapDesktop {
     };
     photos: { backup(slug: string, fileName: string, bytes: Uint8Array): Promise<{ ok: boolean }> };
     /** Leave the booth for the admin area. Needs the operator PIN once one is set; older builds do not have this. */
-    admin?: { unlock(pin?: string): Promise<{ ok: boolean }>; configureBooth(requirePin: boolean): Promise<void> };
+    admin?: { unlock(pin?: string): Promise<{ ok: boolean }>; isLocked(): Promise<{ locked: boolean; hasPin: boolean }>; configureBooth(requirePin: boolean): Promise<void> };
     /** Photos from a camera arrive as files in a folder on this computer. Older builds do not have this. */
     camera?: {
         chooseFolder(pin?: string): Promise<{ folder: string | null }>;

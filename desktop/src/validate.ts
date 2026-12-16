@@ -3,6 +3,7 @@
  * The shapes mirror lib/desktop.ts in the website (change both together).
  */
 import { safeEventFolder } from './photo-backup.ts';
+import { isFtpPort } from './settings-store.ts';
 
 export const MAX_PRINT_HTML_BYTES = 40 * 1024 * 1024;
 const MIN_MM = 20;
@@ -11,7 +12,7 @@ const MAX_MM = 1000;
 /** printer: the event's own printer; without it the computer's chosen printer is used */
 export interface PrintJob { html: string; widthMm: number; heightMm: number; copies: number; printer?: string }
 /** currentPin proves the operator is the one changing settings once an exit PIN exists */
-export interface SettingsPatch { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string }
+export interface SettingsPatch { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string; ftpEnabled?: boolean; ftpPort?: number; ftpNewPassword?: boolean }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const validMm = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= MIN_MM && v <= MAX_MM;
@@ -38,6 +39,12 @@ export function parseSettingsPatch(raw: unknown): SettingsPatch | null {
         } else if (key === 'kiosk') {
             if (typeof value !== 'boolean') return null;
             out.kiosk = value;
+        } else if (key === 'ftpEnabled' || key === 'ftpNewPassword') {
+            if (typeof value !== 'boolean') return null;
+            out[key] = value;
+        } else if (key === 'ftpPort') {
+            if (!isFtpPort(value)) return null;
+            out.ftpPort = value;
         } else if (key === 'exitPin') {
             if (value !== null && !(typeof value === 'string' && /^\d{4}$/.test(value))) return null;
             out.exitPin = value as string | null;

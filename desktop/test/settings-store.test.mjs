@@ -9,22 +9,22 @@ const dir = () => mkdtempSync(join(tmpdir(), 'snapwrap-settings-'));
 
 test('defaults when the file is missing', () => {
     const store = createSettingsStore(join(dir(), 'settings.json'));
-    assert.deepEqual(store.get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null });
+    assert.deepEqual(store.get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null });
 });
 
 test('an update is read back by a new store on the same file', () => {
     const file = join(dir(), 'settings.json');
     createSettingsStore(file).update({ printer: 'Canon SELPHY', kiosk: false });
-    assert.deepEqual(createSettingsStore(file).get(), { printer: 'Canon SELPHY', kiosk: false, exitPinHash: null, cameraFolder: null });
+    assert.deepEqual(createSettingsStore(file).get(), { printer: 'Canon SELPHY', kiosk: false, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null });
 });
 
 test('a corrupt or wrongly shaped file falls back to defaults without throwing', () => {
     const d = dir();
     const file = join(d, 'settings.json');
     writeFileSync(file, '{not json');
-    assert.deepEqual(createSettingsStore(file).get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null });
+    assert.deepEqual(createSettingsStore(file).get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null });
     writeFileSync(file, JSON.stringify({ printer: 5, kiosk: 'yes', exitPinHash: {} }));
-    assert.deepEqual(createSettingsStore(file).get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null });
+    assert.deepEqual(createSettingsStore(file).get(), { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null });
 });
 
 test('writes are atomic: no temporary file is left behind', () => {
@@ -39,4 +39,13 @@ test('the camera folder is kept, and a non-text value falls back to none', () =>
     assert.equal(createSettingsStore(file).get().cameraFolder, '/Users/op/Pictures/Booth');
     writeFileSync(file, JSON.stringify({ cameraFolder: 42 }));
     assert.equal(createSettingsStore(file).get().cameraFolder, null);
+});
+
+test('the photo receiver settings are kept, and a bad port falls back to the default', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-set-'));
+    const file = join(dir, 'settings.json');
+    createSettingsStore(file).update({ ftpEnabled: true, ftpPort: 21, ftpPassword: 'abc' });
+    assert.deepEqual([createSettingsStore(file).get().ftpEnabled, createSettingsStore(file).get().ftpPort], [true, 21]);
+    writeFileSync(file, JSON.stringify({ ftpPort: 80 }));
+    assert.equal(createSettingsStore(file).get().ftpPort, 2121);
 });

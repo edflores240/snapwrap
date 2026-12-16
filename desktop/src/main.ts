@@ -9,6 +9,9 @@ import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
 import { isVirtualPrinter, parseWindowsPrinters, preferencesAction, printerState } from './printers.ts';
 import { execFile } from 'node:child_process';
+import { createFtpServer, type FtpServer } from './ftp-server.ts';
+import { randomInt } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
 import { createStatsStore, parseRecord } from './stats-store.ts';
 import { countNewJobs, defaultPrinterCommand, parseLpstatDefault, parseLpstatJobIds, parseWindowsDefault, parseWindowsJobIds, queueCommand, type QueueCommand } from './queue.ts';
 import { createDiskCache } from './disk-cache.ts';
@@ -213,7 +216,39 @@ app.whenReady().then(() => {
     });
     const stats = createStatsStore(join(app.getPath('userData'), 'print-stats.json'));
     const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
-    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, cameraFolder: s.cameraFolder, kioskActive, hasExitPin: s.exitPinHash !== null }; };
+    // ── Wi-Fi cameras: a small FTP receiver that drops photos into the camera folder ──
+    const FTP_USER = 'snapwrap';
+    let ftpServer: FtpServer | null = null;
+    let ftpState: { running: boolean; error: string | null } = { running: false, error: null };
+    let ftpChain: Promise<void> = Promise.resolve();
+    const newFtpPassword = () => Array.from({ length: 8 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('');
+    const lanAddresses = () => Object.values(networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i!.address);
+    // Restarts (or stops) the receiver to match the settings; runs one at a time
+    const applyFtp = () => (ftpChain = ftpChain.then(async () => {
+        await ftpServer?.close();
+        ftpServer = null;
+        ftpState = { running: false, error: null };
+        const s = settings.get();
+        if (!s.ftpEnabled) return;
+        try {
+            let folder = s.cameraFolder;
+            if (!folder) folder = join(app.getPath('pictures'), 'SnapWrap Camera');
+            mkdirSync(folder, { recursive: true });
+            const password = s.ftpPassword ?? newFtpPassword();
+            settings.update({ cameraFolder: folder, ftpPassword: password });
+            const server = createFtpServer({ dir: folder, user: FTP_USER, password, port: s.ftpPort });
+            await server.listen();
+            ftpServer = server;
+            ftpState = { running: true, error: null };
+        } catch (e) {
+            const code = (e as NodeJS.ErrnoException).code;
+            ftpState = { running: false, error: code === 'EADDRINUSE' ? `Port ${s.ftpPort} is already in use.` : code === 'EACCES' ? `This computer does not allow port ${s.ftpPort}.` : 'The photo receiver could not start.' };
+        }
+    }));
+    app.on('will-quit', () => { void ftpServer?.close(); });
+    void applyFtp();
+
+    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, cameraFolder: s.cameraFolder, kioskActive, hasExitPin: s.exitPinHash !== null, ftp: { enabled: s.ftpEnabled, port: s.ftpPort, user: FTP_USER, password: s.ftpPassword, addresses: lanAddresses(), ...ftpState } }; };
 
     ipcMain.on('app:version', (event) => { event.returnValue = app.getVersion(); });
     // Windows does not give a printer's state to the page: ask PowerShell (an answer that never comes just means no indicator)
@@ -345,6 +380,12 @@ app.whenReady().then(() => {
         return { ok: true };
     });
 
+    // Is the window locked to the booth right now? (the page asks when someone presses Back to admin)
+    ipcMain.handle('booth:locked', (event) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        return { locked: boothLock.locked, hasPin: settings.get().exitPinHash !== null };
+    });
+
     // The booth page reports whether this event requires the PIN to leave it
     ipcMain.handle('booth:configure', (event, requirePin: unknown) => {
         if (!fromOurPage(event) || typeof requirePin !== 'boolean') throw new Error('invalid');
@@ -370,7 +411,11 @@ app.whenReady().then(() => {
             const r = await (parent ? dialog.showOpenDialog(parent, { properties: ['openDirectory', 'createDirectory'] }) : dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] }));
             folder = r.canceled ? null : r.filePaths[0] ?? null;
         }
-        if (folder) settings.update({ cameraFolder: folder });
+        if (folder) {
+            settings.update({ cameraFolder: folder });
+            // The receiver writes into the camera folder: move it along
+            if (settings.get().ftpEnabled) await applyFtp();
+        }
         return { folder: settings.get().cameraFolder };
     });
     ipcMain.handle('camera:start', (event) => {
@@ -412,7 +457,7 @@ app.whenReady().then(() => {
         if (!fromOurPage(event)) throw new Error('invalid');
         return publicSettings();
     });
-    ipcMain.handle('settings:set', (event, raw: unknown) => {
+    ipcMain.handle('settings:set', async (event, raw: unknown) => {
         const patch = fromOurPage(event) ? parseSettingsPatch(raw) : null;
         if (!patch) throw new Error('invalid');
         // Once an exit PIN exists, every change needs it: the operator panel is reachable by guests
@@ -426,7 +471,11 @@ app.whenReady().then(() => {
             ...(patch.kiosk !== undefined ? { kiosk: patch.kiosk } : {}),
             // Only a hash is kept; null removes the PIN
             ...(patch.exitPin !== undefined ? { exitPinHash: patch.exitPin === null ? null : hashPin(patch.exitPin) } : {}),
+            ...(patch.ftpEnabled !== undefined ? { ftpEnabled: patch.ftpEnabled } : {}),
+            ...(patch.ftpPort !== undefined ? { ftpPort: patch.ftpPort } : {}),
+            ...(patch.ftpNewPassword ? { ftpPassword: newFtpPassword() } : {}),
         });
+        if (patch.ftpEnabled !== undefined || patch.ftpPort !== undefined || patch.ftpNewPassword) await applyFtp();
         return publicSettings();
     });
 

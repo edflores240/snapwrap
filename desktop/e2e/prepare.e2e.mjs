@@ -20,7 +20,7 @@ const servers = [];
 const serve = (port, handler) => new Promise((r) => { const s = http.createServer(handler).listen(port, '127.0.0.1', r); servers.push(s); });
 await serve(SITE, (req, res) => {
     const url = req.url.split('?')[0];
-    if (url.startsWith('/e/') || url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(BOOTH); }
+    if (url.startsWith('/e/') || url === '/' || url === '/admin/dashboard') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(BOOTH); }
     if (url === '/_next/static/app.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end('window.__js = 1;'); }
     if (url === '/templates/bg.png') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(PNG); }
     res.writeHead(404); res.end('nope');

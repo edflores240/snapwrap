@@ -42,11 +42,42 @@ test('unlocking allows the admin area, and showing a booth page locks again', ()
     assert.equal(lock.allows(ADMIN), false);
 });
 
-test('without kiosk mode nothing is ever locked', () => {
+test('without kiosk mode a booth is not locked until its page says it requires the PIN', () => {
     const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
     lock.pageLoaded(BOOTH);
     assert.equal(lock.locked, false);
     assert.equal(lock.allows(ADMIN), true);
+    lock.configure(true);
+    assert.equal(lock.locked, true);
+    assert.equal(lock.allows(ADMIN), false);
+    assert.equal(lock.allows(`${BOOTH}/slideshow`), true);
+});
+
+test('without kiosk mode a booth that does not require the PIN stays open', () => {
+    const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
+    lock.pageLoaded(BOOTH);
+    lock.configure(false);
+    assert.equal(lock.locked, false);
+    assert.equal(lock.allows(ADMIN), true);
+});
+
+test('a PIN-required booth in a normal run unlocks with unlock(), and a new booth page starts open again', () => {
+    const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
+    lock.pageLoaded(BOOTH);
+    lock.configure(true);
+    lock.unlock();
+    assert.equal(lock.allows(ADMIN), true);
+    lock.pageLoaded(BOOTH);
+    assert.equal(lock.locked, false);
+    lock.configure(true);
+    assert.equal(lock.locked, true);
+});
+
+test('configure before any booth page (admin page) never locks', () => {
+    const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
+    lock.pageLoaded(ADMIN);
+    lock.configure(true);
+    assert.equal(lock.locked, false);
 });
 
 test('a booth that does not require the PIN is not locked, and the next booth page asks again', () => {
@@ -62,13 +93,13 @@ test('a booth that does not require the PIN is not locked, and the next booth pa
     assert.equal(lock.locked, true);
 });
 
-test('configure does nothing outside a booth page or outside kiosk mode', () => {
+test('configure does nothing on a page that is not a booth', () => {
     const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), true);
     lock.pageLoaded(ADMIN);
     lock.configure(true);
     assert.equal(lock.locked, false);
     const open = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
-    open.pageLoaded(BOOTH);
+    open.pageLoaded(ADMIN);
     open.configure(true);
     assert.equal(open.locked, false);
 });

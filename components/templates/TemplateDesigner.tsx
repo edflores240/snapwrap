@@ -27,6 +27,8 @@ import { shotGroups } from '@/lib/template-shots';
 import { backgroundImageCss } from '@/lib/template-render';
 import { normalizeTemplate } from '@/lib/template-normalize';
 import { PAPER_LABELS, PAPER_SIZES, PER_SHEET_OPTIONS, planSheet, readPrintSetup, type PaperSize, type PrintSetup } from '@/lib/print-sheet';
+import { printFrame } from '@/lib/print-frame';
+import NumberField from '@/components/ui/NumberField';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
 import Select from '@/components/ui/Select';
 
@@ -1934,8 +1936,8 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                             </Select>
                                                             {setup.paper.name === 'Custom' && (
                                                                 <div className="grid grid-cols-2 gap-2">
-                                                                    <input type="number" min={20} value={setup.paper.width} onChange={e => { const w = Math.max(20, +e.target.value || 20); applyPaper({ ...setup.paper, name: 'Custom', width: w }, w > setup.paper.height); }} className={numberInput} aria-label="Paper width in mm" />
-                                                                    <input type="number" min={20} value={setup.paper.height} onChange={e => { const h = Math.max(20, +e.target.value || 20); applyPaper({ ...setup.paper, name: 'Custom', height: h }, setup.paper.width > h); }} className={numberInput} aria-label="Paper height in mm" />
+                                                                    <NumberField value={setup.paper.width} min={20} max={1000} unit="mm" aria-label="paper width" onChange={w => applyPaper({ ...setup.paper, name: 'Custom', width: w }, w > setup.paper.height)} />
+                                                                    <NumberField value={setup.paper.height} min={20} max={1000} unit="mm" aria-label="paper height" onChange={h => applyPaper({ ...setup.paper, name: 'Custom', height: h }, setup.paper.width > h)} />
                                                                 </div>
                                                             )}
                                                             <p className="text-xs text-neutral-500">
@@ -1951,18 +1953,17 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                                             </button>
                                                         ))}
                                                     </div>
-                                                    <div className="grid grid-cols-2 gap-2 items-center">
+                                                    <div className="space-y-3">
                                                         <label className="flex items-center gap-2 text-xs font-bold text-neutral-500">
                                                             Per sheet
                                                             <Select value={setup.perSheet} onChange={e => setPrint({ perSheet: +e.target.value })} className={`${numberInput} w-14`}>
                                                                 {PER_SHEET_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
                                                             </Select>
                                                         </label>
-                                                        <label className="flex items-center gap-2 text-xs font-bold text-neutral-500">
+                                                        <div className="flex items-center gap-2 text-xs font-bold text-neutral-500">
                                                             Margin
-                                                            <input type="number" min={0} max={20} value={setup.margin} onChange={e => setPrint({ margin: +e.target.value })} className={`${numberInput} w-14`} />
-                                                            mm
-                                                        </label>
+                                                            <NumberField value={setup.margin} min={0} max={20} unit="mm" aria-label="margin" onChange={margin => setPrint({ margin })} className="w-36" />
+                                                        </div>
                                                     </div>
                                                     {!canvasMatches && setup.perSheet === 1 && (
                                                         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
@@ -2010,49 +2011,21 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-neutral-200">
                                             <div className="space-y-2">
                                                 <label className="text-xs font-semibold text-neutral-500">Custom Width (px)</label>
-                                                <div className="relative group">
-                                                    <input 
-                                                        type="number" min={100} max={4000}
-                                                        key={template.width}
-                                                        defaultValue={template.width}
-                                                        onBlur={(e) => {
-                                                            // Commit when typing is finished, so "600" is not clamped on the way to 600
-                                                            const w = Math.min(4000, Math.max(100, Math.round(+e.target.value) || template.width));
-                                                            if (w !== template.width) {
-                                                                const next = { ...templateRef.current, width: w };
-                                                                setTemplate(next);
-                                                                pushToHistory(next);
-                                                            }
-                                                            localStorage.setItem('snapwrap_last_custom_w', w.toString());
-                                                        }}
-                                                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                                                        className="w-full bg-white border border-neutral-200 rounded-xl px-4 py-3 text-xs font-semibold text-neutral-900 outline-none focus:border-blue-500 transition-all"
-                                                    />
-                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-500 text-xs font-semibold">PX</div>
-                                                </div>
+                                                <NumberField value={template.width} min={100} max={4000} step={10} unit="px" aria-label="canvas width" onChange={v => {
+                                                    const next = { ...templateRef.current, width: Math.round(v) };
+                                                    setTemplate(next);
+                                                    pushToHistory(next);
+                                                    localStorage.setItem('snapwrap_last_custom_w', String(next.width));
+                                                }} />
                                             </div>
                                             <div className="space-y-2">
                                                 <label className="text-xs font-semibold text-neutral-500">Custom Height (px)</label>
-                                                <div className="relative group">
-                                                    <input 
-                                                        type="number" min={100} max={4000}
-                                                        key={template.height}
-                                                        defaultValue={template.height}
-                                                        onBlur={(e) => {
-                                                            // Commit when typing is finished, so "600" is not clamped on the way to 600
-                                                            const h = Math.min(4000, Math.max(100, Math.round(+e.target.value) || template.height));
-                                                            if (h !== template.height) {
-                                                                const next = { ...templateRef.current, height: h };
-                                                                setTemplate(next);
-                                                                pushToHistory(next);
-                                                            }
-                                                            localStorage.setItem('snapwrap_last_custom_h', h.toString());
-                                                        }}
-                                                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                                                        className="w-full bg-white border border-neutral-200 rounded-xl px-4 py-3 text-xs font-semibold text-neutral-900 outline-none focus:border-blue-500 transition-all"
-                                                    />
-                                                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-neutral-500 text-xs font-semibold">PX</div>
-                                                </div>
+                                                <NumberField value={template.height} min={100} max={4000} step={10} unit="px" aria-label="canvas height" onChange={v => {
+                                                    const next = { ...templateRef.current, height: Math.round(v) };
+                                                    setTemplate(next);
+                                                    pushToHistory(next);
+                                                    localStorage.setItem('snapwrap_last_custom_h', String(next.height));
+                                                }} />
                                             </div>
                                         </div>
                                         {localStorage.getItem('snapwrap_last_custom_w') && (
@@ -3118,6 +3091,23 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             </aside>
 
             <main ref={mainRef} className={ui.stage} onPointerDown={beginPan} style={{ cursor: panning ? 'grabbing' : 'default' }}>
+                        {/* What the printer will do with the canvas: white margin around it, and any trimmed edges */}
+                        {(() => {
+                            const setup = readPrintSetup(template.print);
+                            const frame = printFrame(template.width, template.height, planSheet(template.width, template.height, setup), setup.fit);
+                            const place = { position: 'absolute' as const, transform: `translate(${workspacePan.x}px, ${workspacePan.y}px) scale(${workspaceZoom})`, transformOrigin: 'center center', pointerEvents: 'none' as const };
+                            const showPaper = frame.margin > 0.5 || frame.paper.w - template.width > 0.5 || frame.paper.h - template.height > 0.5;
+                            return (
+                                <>
+                                    {showPaper && <div aria-hidden style={{ ...place, width: frame.paper.w, height: frame.paper.h, background: '#fff', boxShadow: '0 0 0 1px rgba(0,0,0,.18), 0 10px 40px rgba(0,0,0,.18)' }} />}
+                                    {frame.trimmed && (
+                                        <div aria-hidden style={{ ...place, width: template.width, height: template.height, zIndex: 120, overflow: 'hidden' }}>
+                                            <div style={{ position: 'absolute', left: (template.width - frame.printed.w) / 2, top: (template.height - frame.printed.h) / 2, width: frame.printed.w, height: frame.printed.h, outline: `${2 / workspaceZoom}px dashed #ef4444`, boxShadow: '0 0 0 9999px rgba(239,68,68,.18)' }} />
+                                        </div>
+                                    )}
+                                </>
+                            );
+                        })()}
                         {/* Template Container */}
                         <div 
                             ref={previewRef}

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
     },
     admin: {
         unlock: (pin?: unknown) => ipcRenderer.invoke('admin:unlock', pin),
+        isLocked: () => ipcRenderer.invoke('booth:locked'),
         configureBooth: (requirePin: unknown) => ipcRenderer.invoke('booth:configure', requirePin),
     },
     camera: {
