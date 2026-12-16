@@ -29,7 +29,7 @@ export interface SnapwrapDesktop {
     };
     photos: { backup(slug: string, fileName: string, bytes: Uint8Array): Promise<{ ok: boolean }> };
     /** Leave the booth for the admin area. Needs the operator PIN once one is set; older builds do not have this. */
-    admin?: { unlock(pin?: string): Promise<{ ok: boolean }> };
+    admin?: { unlock(pin?: string): Promise<{ ok: boolean }>; configureBooth(requirePin: boolean): Promise<void> };
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }
 

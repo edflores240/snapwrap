@@ -267,6 +267,12 @@ app.whenReady().then(() => {
         return { ok: true };
     });
 
+    // The booth page reports whether this event requires the PIN to leave it
+    ipcMain.handle('booth:configure', (event, requirePin: unknown) => {
+        if (!fromOurPage(event) || typeof requirePin !== 'boolean') throw new Error('invalid');
+        boothLock.configure(requirePin);
+    });
+
     ipcMain.handle('settings:get', (event) => {
         if (!fromOurPage(event)) throw new Error('invalid');
         return publicSettings();

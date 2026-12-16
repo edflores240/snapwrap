@@ -8,14 +8,18 @@ export interface BoothLock {
     allows(url: string): boolean;
     pageLoaded(url: string): void;
     unlock(): void;
+    /** The booth page says whether this event requires the PIN. A page that never says is treated as requiring it. */
+    configure(requirePin: boolean): void;
 }
 
 export function createBoothLock(isBooth: (url: string) => boolean, kiosk: boolean): BoothLock {
     let locked = false;
+    let onBooth = false;
     return {
         get locked() { return locked; },
         allows: (url) => !locked || isBooth(url),
-        pageLoaded(url) { locked = kiosk && isBooth(url); },
-        unlock() { locked = false; },
+        pageLoaded(url) { onBooth = kiosk && isBooth(url); locked = onBooth; },
+        configure(requirePin) { locked = onBooth && requirePin; },
+        unlock() { locked = false; onBooth = false; },
     };
 }

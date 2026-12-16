@@ -13,7 +13,10 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
     photos: {
         backup: (slug: unknown, fileName: unknown, bytes: unknown) => ipcRenderer.invoke('photos:backup', { slug, fileName, bytes }),
     },
-    admin: { unlock: (pin?: unknown) => ipcRenderer.invoke('admin:unlock', pin) },
+    admin: {
+        unlock: (pin?: unknown) => ipcRenderer.invoke('admin:unlock', pin),
+        configureBooth: (requirePin: unknown) => ipcRenderer.invoke('booth:configure', requirePin),
+    },
     settings: {
         get: () => ipcRenderer.invoke('settings:get'),
         set: (patch: unknown) => ipcRenderer.invoke('settings:set', patch),

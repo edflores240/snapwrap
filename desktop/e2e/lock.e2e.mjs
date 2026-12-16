@@ -42,6 +42,14 @@ try {
         assert.equal(await go('/e/test'), '/e/test');
         assert.equal(await go('/admin/dashboard'), '/e/test');
     });
+    await check('an event that does not require the PIN is not locked, and the next booth page asks again', async () => {
+        await page.evaluate(() => window.snapwrapDesktop.admin.configureBooth(false));
+        assert.equal(await go('/admin/dashboard'), '/admin/dashboard');
+        assert.equal(await go('/e/test'), '/e/test');
+        assert.equal(await go('/admin/dashboard'), '/e/test');
+        await page.evaluate(() => window.snapwrapDesktop.admin.configureBooth(true));
+        assert.equal(await go('/admin/dashboard'), '/e/test');
+    });
 } finally {
     await app.close();
     server.close();

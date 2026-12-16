@@ -48,3 +48,27 @@ test('without kiosk mode nothing is ever locked', () => {
     assert.equal(lock.locked, false);
     assert.equal(lock.allows(ADMIN), true);
 });
+
+test('a booth that does not require the PIN is not locked, and the next booth page asks again', () => {
+    const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), true);
+    lock.pageLoaded(BOOTH);
+    assert.equal(lock.locked, true);
+    lock.configure(false);
+    assert.equal(lock.locked, false);
+    assert.equal(lock.allows(ADMIN), true);
+    lock.pageLoaded(`${BOOTH}/gallery`);
+    assert.equal(lock.locked, true);
+    lock.configure(true);
+    assert.equal(lock.locked, true);
+});
+
+test('configure does nothing outside a booth page or outside kiosk mode', () => {
+    const lock = createBoothLock(url => isBoothUrl(url, ORIGINS), true);
+    lock.pageLoaded(ADMIN);
+    lock.configure(true);
+    assert.equal(lock.locked, false);
+    const open = createBoothLock(url => isBoothUrl(url, ORIGINS), false);
+    open.pageLoaded(BOOTH);
+    open.configure(true);
+    assert.equal(open.locked, false);
+});

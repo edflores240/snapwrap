@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
+import { useBoothPin } from '@/lib/use-booth-pin';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { 
@@ -192,7 +193,10 @@ export default function EventDetailPage() {
         burstMode: false,
         /** Copies each guest may print per session (0 = no limit) */
         maxPrintsPerSession: 0,
+        /** Desktop app kiosk: leaving this booth for the admin area needs the operator PIN */
+        requirePin: false,
     });
+    const boothPin = useBoothPin();
     const [savingBooth, setSavingBooth] = useState(false);
     const [boothPhotos, setBoothPhotos] = useState<any[]>([]);
     const [photoCount, setPhotoCount] = useState<number | null>(null);
@@ -936,6 +940,34 @@ export default function EventDetailPage() {
                                                 <li>Set the printer&apos;s default paper size in the computer&apos;s printer settings to the same size, so nothing needs changing at the event.</li>
                                             </ol>
                                         </details>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Booth lock (desktop app)</label>
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={!!boothSettings.requirePin}
+                                            onClick={() => setBoothSettings({ ...boothSettings, requirePin: !boothSettings.requirePin })}
+                                            className="w-full p-4 rounded-xl border-2 text-left transition-all flex gap-3"
+                                            style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : '#ECE8DF', background: boothSettings.requirePin ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                        >
+                                            <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : '#d4d4d4', background: boothSettings.requirePin ? boothSettings.themeColor : 'transparent' }} />
+                                            <span>
+                                                <span className="block text-[11px] font-black text-[#2A2724]">Require the PIN to leave this booth</span>
+                                                <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">In the desktop app&apos;s kiosk, guests stay on the booth. Going back to admin asks for the operator PIN.</span>
+                                            </span>
+                                        </button>
+                                        {boothSettings.requirePin && boothPin.inDesktop && boothPin.hasPin === false && (
+                                            <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-[12px] leading-relaxed text-amber-900">
+                                                No PIN is set on this computer yet, so anyone at the booth could go back to admin. <Link href="/admin/settings#booth-pin" className="font-bold underline">Set the PIN in Settings</Link>, in the Booth PIN section.
+                                            </p>
+                                        )}
+                                        {boothSettings.requirePin && !boothPin.inDesktop && (
+                                            <p className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 text-[12px] leading-relaxed text-neutral-600">
+                                                The PIN is kept on the booth computer. Set it in the desktop app: <Link href="/admin/settings#booth-pin" className="font-bold underline">Settings, Booth PIN</Link>.
+                                            </p>
+                                        )}
                                     </div>
 
                                     <div className="sticky bottom-[calc(var(--sw-tabbar)+0.5rem)] lg:bottom-4 z-20 pt-4 flex justify-end [&>button]:w-full md:[&>button]:w-auto">

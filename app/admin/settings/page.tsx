@@ -9,6 +9,8 @@ import { useAdmin } from '../layout';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { BASE_EVENT_DEFAULTS, type EventDefaults } from '@/lib/event-defaults';
 import Select from '@/components/ui/Select';
+import BoothPinSection from '@/components/admin/BoothPinSection';
+import BoothComputerSection from '@/components/admin/BoothComputerSection';
 
 const input = 'h-11 w-full rounded-xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-3.5 text-sm text-[var(--sw-ink)] outline-none transition-colors placeholder:text-[var(--sw-muted2)] focus:border-[var(--sw-ink)]';
 const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-[transform,opacity] duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100';
@@ -280,6 +282,16 @@ export default function SettingsPage() {
                 </div>
                 {defMsg && <Message kind={defMsg.kind}>{defMsg.text}</Message>}
             </Section>
+
+            <Section title="Booth computer" description="Printer and kiosk mode for the computer running the SnapWrap desktop app.">
+                <BoothComputerSection />
+            </Section>
+
+            <div id="booth-pin" className="scroll-mt-24">
+                <Section title="Booth PIN" description="Keeps guests on the booth. Set on the booth computer, in the SnapWrap desktop app.">
+                    <BoothPinSection />
+                </Section>
+            </div>
 
             <Section title="Your data" description="Download everything tied to this account.">
                 <button onClick={exportData} disabled={exporting} className={btnGhost}>

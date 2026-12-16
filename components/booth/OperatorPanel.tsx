@@ -136,7 +136,6 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
     const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
     const [settings, setSettings] = useState<DesktopSettings | null>(null);
     const [note, setNote] = useState<Note | null>(null);
-    const [pin, setPin] = useState('');
     // Once an exit PIN is set, guests could still open this panel: every change needs the PIN
     const [unlock, setUnlock] = useState('');
     const [offline, setOffline] = useState<DesktopOfflineStatus | null>(null);
@@ -187,11 +186,6 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
         } finally {
             setPreparing(false);
         }
-    }
-
-    async function savePin() {
-        if (!/^\d{4}$/.test(pin)) { setNote({ kind: 'error', text: 'The PIN is 4 digits.' }); return; }
-        if (await apply({ exitPin: pin })) { setPin(''); setUnlock(pin); setNote({ kind: 'ok', text: 'Operator PIN saved.' }); }
     }
 
     const locked = !!settings?.hasExitPin && unlock.length !== 4;
@@ -265,20 +259,6 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
                         <p className="text-xs text-white/50 mt-1">{offlineCopy ? 'This booth is running from its saved copy. Connect to the internet to prepare again.' : 'Do this with the internet on, before the event: it saves the templates, fonts and images.'}</p>
                     </div>
                 )}
-
-                <label className="flex items-center gap-3 text-sm font-bold">
-                    <input type="checkbox" className="w-5 h-5" checked={settings?.kiosk ?? true} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />
-                    <span>Run fullscreen kiosk<span className="block text-xs font-normal text-white/50">Applies the next time the app starts.</span></span>
-                </label>
-
-                <div>
-                    <label htmlFor="op-pin" className="text-xs font-bold text-white/70">Operator PIN (4 digits)</label>
-                    <div className="flex gap-2 mt-1">
-                        <input id="op-pin" type="password" disabled={locked} inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" className={`${field} w-28 tracking-[0.3em]`} />
-                        <button onClick={() => void savePin()} disabled={locked} className="px-4 h-11 rounded-xl bg-white/10 border border-white/15 text-xs font-black">Save PIN</button>
-                    </div>
-                    <p className="text-xs text-white/50 mt-1">{settings?.hasExitPin ? 'PIN is set. It is needed to go back to admin, quit the booth and change these settings.' : 'No PIN yet: anyone at the booth can go back to admin or quit. Set one to lock the booth.'}</p>
-                </div>
 
                 {note && <p role="status" className={`text-xs font-bold break-words ${note.kind === 'ok' ? 'text-emerald-300' : 'text-red-300'}`}>{note.text}</p>}
             </div>

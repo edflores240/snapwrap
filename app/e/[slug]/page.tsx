@@ -17,6 +17,7 @@ import { drawTextElement, loadTextFonts } from '@/lib/template-text';
 import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
 import CameraScreen from '@/components/booth/CameraScreen';
 import BoothBackButton from '@/components/booth/BoothBackButton';
+import { getDesktop } from '@/lib/desktop';
 import { useTemplateFonts } from '@/lib/fonts';
 import { drawSticker, drawTemplateBackground } from '@/lib/template-render';
 
@@ -58,6 +59,8 @@ interface BoothSettings {
     burstMode?: boolean;
     /** Copies a guest may print per session (0 = no limit) */
     maxPrintsPerSession?: number;
+    /** Desktop app kiosk: leaving this booth for the admin area needs the operator PIN */
+    requirePin?: boolean;
 }
 
 const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
@@ -258,6 +261,12 @@ export default function PublicBoothPage() {
             if (countdownRef.current) clearTimeout(countdownRef.current);
         };
     }, [params.slug]);
+
+    // Desktop app: tell it whether leaving this booth needs the operator PIN (until it knows, it stays locked)
+    useEffect(() => {
+        if (!event) return;
+        void getDesktop()?.admin?.configureBooth(!!boothSettings.requirePin).catch(() => { });
+    }, [event, boothSettings.requirePin]);
 
     const fetchEvent = async () => {
         try {
