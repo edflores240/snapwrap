@@ -28,7 +28,7 @@ Settings live in `settings.json` in the app's user-data folder (Windows: `%APPDA
 
 ## Building the installer
 
-The Windows installer is built by GitHub Actions (`.github/workflows/desktop-build.yml`): push a tag like `desktop-v0.1.0`, or run the workflow by hand, then download the `snapwrap-booth-windows` artifact. Building the Windows installer from a Mac is not supported here.
+The Windows installer is built by GitHub Actions (`.github/workflows/desktop-build.yml`): push a tag like `desktop-v0.1.0`, or run the workflow by hand, then download the `snapwrap-booth-windows` artifact. The same run also builds the Apple Silicon disk image (`snapwrap-booth-mac`). Building the Windows installer from a Mac is not supported here.
 
 On a Mac you can build an unpacked app to check that the packaging works:
 

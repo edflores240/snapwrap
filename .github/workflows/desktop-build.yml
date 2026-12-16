@@ -27,3 +27,34 @@ jobs:
           name: snapwrap-booth-windows
           path: desktop/release/*.exe
           if-no-files-found: error
+
+  mac:
+    # Apple Silicon runner. Ad-hoc signed only, not notarised (see desktop/README.md)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --mac
+      - name: Sign and make the disk image
+        run: |
+          app="release/mac-arm64/SnapWrap Booth.app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep "$app"
+          mkdir release/dmg
+          cp -R "$app" release/dmg/
+          ln -s /Applications release/dmg/Applications
+          hdiutil create -volname "SnapWrap Booth" -srcfolder release/dmg -format UDZO -ov "release/SnapWrapBooth-$(node -p 'require("./package.json").version')-arm64.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapwrap-booth-mac
+          path: desktop/release/*.dmg
+          if-no-files-found: error
