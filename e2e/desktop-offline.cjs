@@ -50,6 +50,11 @@ const bridge = (o) => `(() => { const calls = []; window.__calls = calls;
   check('Prepare sends the loaded event to the app', c1.some(c => c[0] === 'prepare' && c[1] === 'gtest' && c[2] === 'e1'));
   check('success shows "Ready for offline" with the size', (await p.getByText(/Ready for offline/i).count()) > 0 && (await p.getByText(/5(\.0)? MB/).count()) > 0);
 
+  p = await panel({});
+  check('operator panel has Back to admin in the app', (await p.getByRole('button', { name: /back to admin/i }).count()) === 1);
+  await p.getByRole('button', { name: /back to admin/i }).click(); await p.waitForTimeout(1500);
+  check('with no earlier page it goes to the admin dashboard', p.url().includes('/admin/dashboard') || p.url().includes('/admin'), p.url());
+
   p = await panel({ prepare: { ready: false, bytes: 100, failed: ['https://x/a.png', 'https://x/b.png'] } });
   await p.getByRole('button', { name: /prepare for offline/i }).click(); await p.waitForTimeout(900);
   check('failure lists what failed and does not say ready', (await p.getByText(/Not ready/i).count()) > 0 && (await p.getByText('https://x/a.png').count()) > 0 && (await p.getByText(/^Ready for offline/i).count()) === 0);

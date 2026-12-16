@@ -25,6 +25,7 @@ import {
     Plus,
 } from 'lucide-react';
 import Sheet, { sheetRow } from '@/components/admin/Sheet';
+import DesktopBackButton from '@/components/admin/DesktopBackButton';
 
 // ── Context ─────────────────────────────────────────────────────────────────
 interface AdminContextValue {
@@ -179,6 +180,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className={`sw-app ${serif.variable} min-h-dvh`}>
             <ThemeScript />
             {inner}
+            <DesktopBackButton />
         </div>
     );
 

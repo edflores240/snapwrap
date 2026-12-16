@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Camera, CloudUpload, Monitor, Printer, RefreshCw, RotateCcw, Wifi, WifiOff, X } from 'lucide-react';
+import { ArrowLeft, Camera, CloudUpload, Monitor, Printer, RefreshCw, RotateCcw, Wifi, WifiOff, X } from 'lucide-react';
 import { lastUploadError, retryUploadsNow, type QueueStatus } from '@/lib/upload-queue';
 import { PAPER_LABELS, type PrintSetup } from '@/lib/print-sheet';
 import { getDesktop, type DesktopOfflineStatus, type DesktopPrinter, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
@@ -226,6 +226,17 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
                         <Printer size={13} /> Test print
                     </button>
                 </div>
+
+                <button
+                    onClick={() => {
+                        const nav = (window as unknown as { navigation?: { canGoBack: boolean } }).navigation;
+                        if (nav?.canGoBack) window.history.back();
+                        else window.location.href = '/admin/dashboard';
+                    }}
+                    className="px-4 py-2 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black flex items-center gap-2"
+                >
+                    <ArrowLeft size={13} /> Back to admin
+                </button>
 
                 {eventSlug && !!eventData && (
                     <div>
