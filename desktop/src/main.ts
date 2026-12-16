@@ -174,7 +174,7 @@ app.whenReady().then(() => {
         pdfDir: process.env.SNAPWRAP_PRINT_TO_PDF_DIR,
     });
     const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
-    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, hasExitPin: s.exitPinHash !== null }; };
+    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, kioskActive, hasExitPin: s.exitPinHash !== null }; };
 
     ipcMain.on('app:version', (event) => { event.returnValue = app.getVersion(); });
     ipcMain.handle('printers:list', async (event) => {

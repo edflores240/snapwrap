@@ -9,7 +9,8 @@ export type DesktopPrintResult =
 
 /** displayName is what people recognise; name is what the system (and a print job) needs */
 export interface DesktopPrinter { name: string; displayName: string }
-export interface DesktopSettings { printer: string | null; kiosk: boolean; hasExitPin: boolean }
+/** `kiosk` is the saved setting; `kioskActive` is whether this run is actually a kiosk (a dev run never is). Older builds omit it. */
+export interface DesktopSettings { printer: string | null; kiosk: boolean; kioskActive?: boolean; hasExitPin: boolean }
 /** currentPin is required for any change once an exit PIN is set */
 export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string };
 

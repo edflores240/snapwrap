@@ -16,6 +16,7 @@ import { applyCssFilterByHand, makeThumbnail } from '@/lib/image-utils';
 import { drawTextElement, loadTextFonts } from '@/lib/template-text';
 import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
 import CameraScreen from '@/components/booth/CameraScreen';
+import BoothBackButton from '@/components/booth/BoothBackButton';
 import { useTemplateFonts } from '@/lib/fonts';
 import { drawSticker, drawTemplateBackground } from '@/lib/template-render';
 
@@ -23,7 +24,7 @@ import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
 import { usePhonePairing, type PhoneCmd, type BoothPhase } from '@/lib/phone-pair';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
-    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Download, Share2
+    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Download, Share2, Camera, QrCode
 } from 'lucide-react';
 
 interface Event {
@@ -1225,6 +1226,8 @@ const handleFallbackDownload = (dataUrl: string) => {
 
             <canvas ref={canvasRef} className="hidden" />
 
+            {step === 'welcome' && <BoothBackButton />}
+
             {/* Running without the internet: say so, and that nothing is lost */}
             {(fromPack || uploadQueue.status === 'offline') && (
                 <div role="status" className="fixed top-2 left-1/2 -translate-x-1/2 z-[90] px-3 py-1 rounded-full bg-amber-500/90 text-black text-[11px] font-bold pointer-events-none">
@@ -1266,14 +1269,32 @@ const handleFallbackDownload = (dataUrl: string) => {
                             <h1 className="text-4xl sm:text-6xl short:text-3xl font-bold leading-tight text-balance mb-4 short:mb-1">{event.name}</h1>
                             {boothSettings.welcomeMessage && <p className="text-lg sm:text-2xl text-white/80 mb-2">{boothSettings.welcomeMessage}</p>}
                             {event.description && <p className="text-white/50 max-w-md short:hidden">{event.description}</p>}
+                            {templates.length > 0 && (
+                                <div className="mt-8 flex flex-col items-center gap-3 short:hidden" aria-hidden="true">
+                                    <div className="flex items-end justify-center -space-x-4">
+                                        {templates.slice(0, 4).map((tpl, i, all) => (
+                                            <span
+                                                key={tpl.id}
+                                                className="rounded-md shadow-2xl ring-1 ring-white/10"
+                                                style={{ transform: `rotate(${(i - (all.length - 1) / 2) * 6}deg) translateY(${Math.abs(i - (all.length - 1) / 2) * 6}px)` }}
+                                            >
+                                                <TemplatePreview template={tpl} width={Math.round(Math.min(130, 190 * tpl.width / tpl.height))} showLabels={false} />
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <p className="text-sm text-white/50">
+                                        {templates.length === 1 ? '1 photo style' : `${templates.length} photo styles to choose from`}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                         <div className="w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1">
                             <button
                                 onClick={startBooth}
-                                className="w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform"
+                                className="w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform flex items-center justify-center gap-3"
                                 style={{ background: themeGradient, boxShadow: themeShadow }}
                             >
-                                Take photos
+                                <Camera size={24} /> Take photos
                             </button>
                             {handheld && <a href={`/e/${event.slug}/gallery`} className="text-sm text-white/60 underline underline-offset-4 py-2">See the event gallery</a>}
                         </div>
@@ -1350,9 +1371,9 @@ const handleFallbackDownload = (dataUrl: string) => {
 
                 {/* ── STEP: Review ──────────────────────────────────────── */}
                 {step === 'review' && selectedTemplate && (
-                    <div className="flex-1 min-h-0 flex flex-col items-center gap-3 px-4 py-4 animate-slideUp landscape:flex-row landscape:justify-center landscape:gap-8">
-                        <div className="flex-1 min-h-0 w-full flex flex-col items-center gap-2 landscape:h-full">
-                            <h2 className="text-xl sm:text-3xl font-bold short:hidden">Looking good!</h2>
+                    <div className="flex-1 min-h-0 flex flex-col items-center gap-3 px-4 py-4 animate-slideUp landscape:flex-row landscape:justify-center landscape:items-center landscape:gap-12 landscape:px-10">
+                        <div className="flex-1 min-h-0 w-full flex flex-col items-center gap-2 landscape:h-full landscape:flex-none landscape:w-[min(46vw,560px)]">
+                            <h2 className="text-xl sm:text-3xl font-bold short:hidden landscape:hidden">Looking good!</h2>
                             <div className="flex-1 min-h-0 w-full grid place-items-center" style={{ containerType: 'size' }}>
                                 <div
                                     onMouseMove={handleWorkspaceMouseMove}
@@ -1395,10 +1416,14 @@ const handleFallbackDownload = (dataUrl: string) => {
                                     />
                                 </div>
                             </div>
-                            <p className="text-xs text-white/50">Tap a photo to retake it</p>
+                            <p className="text-xs text-white/50 landscape:hidden">Tap a photo to retake it</p>
                         </div>
 
-                        <div className="w-full max-w-sm flex flex-col gap-2 landscape:w-64 landscape:shrink-0">
+                        <div className="w-full max-w-sm flex flex-col gap-2 landscape:w-80 landscape:shrink-0 landscape:gap-3 landscape:rounded-3xl landscape:bg-white/5 landscape:border landscape:border-white/10 landscape:p-7">
+                            <div className="hidden landscape:block text-center mb-2">
+                                <h2 className="text-3xl font-bold">Looking good!</h2>
+                                <p className="mt-2 text-sm text-white/50">Tap a photo to retake it</p>
+                            </div>
                             {handheld ? (
                                 <>
                                     <button onClick={saveToPhone} disabled={!photoFile} className="w-full py-4 short:py-2.5 rounded-full bg-white text-gray-900 font-bold flex items-center justify-center gap-2 disabled:opacity-60 active:scale-95 transition-transform">
@@ -1413,10 +1438,10 @@ const handleFallbackDownload = (dataUrl: string) => {
                                 </>
                             ) : (
                                 <>
-                                    <button id="confirm-qr-button" onClick={handleConfirmAndGenerateQR} disabled={uploadingComposite} className="w-full py-4 rounded-full text-white font-bold disabled:opacity-60 active:scale-95 transition-transform" style={{ background: themeGradient, boxShadow: themeShadow }}>
-                                        {uploadingComposite ? 'Getting it ready…' : 'Get my photo'}
+                                    <button id="confirm-qr-button" onClick={handleConfirmAndGenerateQR} disabled={uploadingComposite} className="w-full py-4 rounded-full text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60 active:scale-95 transition-transform" style={{ background: themeGradient, boxShadow: themeShadow }}>
+                                        {uploadingComposite ? 'Getting it ready…' : <><QrCode size={20} /> Get my photo</>}
                                     </button>
-                                    <button onClick={handleRetake} className="w-full py-3 rounded-full bg-white/10 font-semibold">Start over</button>
+                                    <button onClick={handleRetake} className="w-full py-3 rounded-full bg-white/10 font-semibold flex items-center justify-center gap-2"><RotateCcw size={16} /> Start over</button>
                                 </>
                             )}
                             {/* On a guest's own phone there is no printer, unless the event prints for them */}
