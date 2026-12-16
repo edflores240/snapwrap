@@ -23,3 +23,9 @@ export function isExternalUrl(url: string, allowedOrigins: string[]): boolean {
     if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) return false;
     return !isAllowedUrl(url, allowedOrigins);
 }
+
+/** The desktop app is for the operator, so a bare site address opens the admin area (it asks to sign in), not the marketing page. */
+export function appStartUrl(url: string): string {
+    const u = new URL(url);
+    return u.pathname === '/' ? `${u.origin}/admin/dashboard` : url;
+}

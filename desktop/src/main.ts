@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isAllowedUrl, isExternalUrl } from './security.ts';
+import { appStartUrl, isAllowedUrl, isExternalUrl } from './security.ts';
 import { createSettingsStore } from './settings-store.ts';
 import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
@@ -14,7 +14,8 @@ import { prepareEvent } from './prepare.ts';
 import { backupPhoto } from './photo-backup.ts';
 import { cacheKey, classifyRequest } from './cache-policy.ts';
 
-const START_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
+const SITE_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
+const START_URL = appStartUrl(SITE_URL);
 // The public project address (the same one the website uses); only its public storage is ever recorded
 const SUPABASE_ORIGIN = new URL(process.env.SNAPWRAP_SUPABASE_URL || 'https://bflapladkadonukddknj.supabase.co').origin;
 const ALLOWED_ORIGINS = [new URL(START_URL).origin];

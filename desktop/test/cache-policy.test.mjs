@@ -40,3 +40,8 @@ test('cacheKey: same URL same key, different query different key, fragment ignor
     assert.equal(cacheKey(`${OUR}/e/a#top`), cacheKey(`${OUR}/e/a`));
     assert.match(cacheKey(`${OUR}/e/a`), /^[0-9a-f]{64}$/);
 });
+
+test('build files from a local dev server are never served from the saved copy (their names are reused)', () => {
+    assert.equal(classifyRequest('http://localhost:3000/_next/static/chunks/app_page.js', 'GET', 'http://localhost:3000', null), 'network-first');
+    assert.equal(classifyRequest('http://127.0.0.1:3000/_next/static/chunks/app_page.js', 'GET', 'http://127.0.0.1:3000', null), 'network-first');
+});

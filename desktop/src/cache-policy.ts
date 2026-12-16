@@ -18,7 +18,9 @@ export function classifyRequest(url: string, method: string, ourOrigin: string, 
     if (u.pathname.includes('//') || u.pathname.split('/').includes('..')) return 'bypass';
 
     if (u.origin === ourOrigin) {
-        if (u.pathname.startsWith('/_next/static/')) return 'immutable';
+        // Only a real site's build files have names that change with their content. A local dev server reuses names,
+        // so a kept copy would show old code after every edit.
+        if (u.pathname.startsWith('/_next/static/')) return u.protocol === 'https:' ? 'immutable' : 'network-first';
         return OUR_PUBLIC.test(u.pathname) ? 'network-first' : 'bypass';
     }
     if (supabaseOrigin && u.origin === supabaseOrigin) {
