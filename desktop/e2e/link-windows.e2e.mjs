@@ -61,6 +61,30 @@ try {
     });
 } finally {
     await app.close();
+}
+
+// The installed app starts in kiosk mode: the operator in the admin area still must not get stuck
+const kiosk = await electron.launch({ args: [root, `--user-data-dir=${join(tmp, 'kiosk')}`], env: { ...process.env, SNAPWRAP_URL: `${BASE}/admin/dashboard`, SNAPWRAP_KIOSK: '1' } });
+try {
+    const k = await kiosk.firstWindow();
+    await k.waitForLoadState('load');
+    const count = () => kiosk.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+    await check('kiosk, in the admin area: a new-tab link opens a window that can be closed', async () => {
+        const [c] = await Promise.all([kiosk.waitForEvent('window'), k.click('#guest')]);
+        await c.waitForLoadState('load');
+        await c.close();
+        assert.equal(path(k), '/admin/dashboard');
+    });
+    await check('kiosk, on the booth: no second window', async () => {
+        await k.evaluate(() => { location.href = '/e/wedding'; });
+        await k.waitForURL('**/e/wedding');
+        await k.waitForLoadState('load');
+        await k.evaluate(() => { window.open('/g/wedding', '_blank'); });
+        await k.waitForTimeout(600);
+        assert.equal(await count(), 1);
+    });
+} finally {
+    await kiosk.close();
     server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');

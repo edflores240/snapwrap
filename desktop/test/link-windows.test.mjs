@@ -17,7 +17,7 @@ test('the booth itself and the admin area stay in the main window', () => {
     }
 });
 
-test('a kiosk never opens another window, and other sites are not ours to open', () => {
+test('a kiosk guest never gets another window, and other sites are not ours to open', () => {
     assert.equal(opensInOwnWindow(at('/g/wedding'), O, true), false);
     assert.equal(opensInOwnWindow('https://evil.example/g/wedding', O, false), false);
     assert.equal(opensInOwnWindow('about:blank', O, false), false);

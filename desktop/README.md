@@ -20,7 +20,7 @@ Development runs (`npm start`) are never locked into kiosk mode; the installed a
 - **Camera sources.** Per event (Booth settings → Camera): *Webcam or HDMI* (a webcam, or a camera that shows as one, e.g. Canon EOS Webcam Utility) or *Camera folder*: the camera, or its USB tether software (e.g. Canon EOS Utility), saves JPEGs into a folder and the booth takes each new photo from there (the camera's shutter takes the photo; set the camera to JPEG). The folder is chosen per computer in the same place, where a **Camera test** shows the webcam view or waits for a photo from the folder. Only JPEG and PNG are used (RAW is ignored); photos already in the folder when the booth starts are skipped.
 - **Print progress.** While a photo prints, a small badge shows "Sending to the printer…", then "Printing…" (with how many jobs are waiting) until the printer's queue is empty, then "Printed"; a failure stays on screen until dismissed. The print screen has "Keep taking photos while it prints": the print carries on in the background. The queue comes from the system (macOS/Linux `lpstat`, Windows PowerShell `Get-PrintJob`); when it can't be read the badge just ends once the job is handed over.
 - **Wi-Fi camera (FTP).** In an event's Camera test (folder mode), "Receive photos from a Wi-Fi camera" starts a small upload-only FTP server (JPEG/PNG into the camera folder; nothing can be read or deleted). Address, port (default 2121, or 21), user `snapwrap` and a generated password are shown there. Plain FTP: use a private network. Test: `node e2e/ftp.e2e.mjs`.
-- **New-tab links.** Links to pages with no way back (guest camera, galleries, profile) open in a second window that you just close; the booth and admin stay in the main window. A kiosk never opens a second window. Test: `node e2e/link-windows.e2e.mjs`.
+- **New-tab links.** Links to pages with no way back (guest camera, galleries, profile) open in a second window that you just close; the booth and admin stay in the main window. In kiosk mode the booth never opens a second window. Test: `node e2e/link-windows.e2e.mjs`.
 - **Kiosk.** Fullscreen, the window cannot be closed, reload and developer-tool shortcuts are off, the screen never sleeps. Exit with **Ctrl+Shift+Q**: with no PIN set the app quits at once; with a PIN it asks for it (5 wrong tries lock it for 30 seconds). **Set an operator PIN on every booth you hand over:** in the app, Admin → Settings → Booth PIN (the PIN is kept on this computer only). Then turn on "Require the PIN to leave this booth" in the event's Booth settings. With that on, the app only lets the window visit booth pages once the booth is showing, and "Back to admin" in the operator panel asks for the PIN (with no PIN set it goes straight through). Why the PIN matters: the operator panel opens with a long press on the "Powered by SnapWrap" footer, so without a PIN a guest could change the printer, turn kiosk off, or set their own PIN. Once a PIN is set, every desktop setting asks for it. Printers that save to a file or open a dialog (Print to PDF, XPS, OneNote) are never offered. The kiosk setting applies the next time the app starts.
 - **No connection.** If the site cannot be reached the app shows a "No connection" page and opens the booth by itself when the connection returns.
 
@@ -77,3 +77,17 @@ Automatic shutdown and logoff: the app lets Windows end the session, but this ha
 8. Restart the PC from the Start menu while the booth runs: it must restart without a "preventing shutdown" message. Start the app twice: the second start must just bring the first forward.
 9. Offline: at the venue with Wi-Fi on, open the event and press **Prepare for offline** (check it says Ready). Switch Wi-Fi off, close the app and open it again: the booth must open by itself. Take three sessions, print, then switch Wi-Fi on: the uploads finish, the QR pages open, and the photos are also in `Documents\SnapWrap\<event>\`.
 10. Leave it idle for 10 minutes: the screen must not sleep.
+
+## Mac disk image (Apple Silicon)
+
+`npm run dist -- --mac` builds the app into `release/mac-arm64`. To hand it to someone, ad-hoc sign it and wrap it in a disk image with macOS's own tools:
+
+```bash
+codesign --force --deep --sign - "release/mac-arm64/SnapWrap Booth.app"
+```
+
+```bash
+hdiutil create -volname "SnapWrap Booth" -srcfolder "release/mac-arm64/SnapWrap Booth.app" -format UDZO -ov release/SnapWrapBooth.dmg
+```
+
+It is not notarised, so another Mac asks to allow it under System Settings → Privacy & Security. The installed app starts in kiosk mode; Cmd+Shift+Q quits it.

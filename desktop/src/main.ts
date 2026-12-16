@@ -128,7 +128,8 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
         // "Launch booth" and similar links ask for a new tab; the app has one window, so our own pages open in it
         if (isAllowedUrl(url, ALLOWED_ORIGINS)) {
             if (!boothLock.allows(url)) return { action: 'deny' };
-            if (opensInOwnWindow(url, ALLOWED_ORIGINS, kiosk)) openPageWindow(win, url);
+            // In a kiosk only the operator, away from the booth, gets a second window
+            if (opensInOwnWindow(url, ALLOWED_ORIGINS, kiosk && isBoothUrl(wc.getURL(), ALLOWED_ORIGINS))) openPageWindow(win, url);
             else void wc.loadURL(url).catch(() => { });
         }
         else openExternally(url);
