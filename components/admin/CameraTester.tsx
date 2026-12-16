@@ -1,0 +1,166 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Camera, FolderOpen, Loader2 } from 'lucide-react';
+import { getDesktop, type DesktopSettings } from '@/lib/desktop';
+import { useBoothPin } from '@/lib/use-booth-pin';
+import Select from '@/components/ui/Select';
+
+export type CameraSource = 'webcam' | 'folder';
+
+const btn = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#ECE8DF] bg-white px-4 text-[12px] font-bold text-[#2A2724] transition-opacity disabled:opacity-50';
+const bytesLabel = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+/** Try the camera here, in the event settings, instead of on the booth. */
+export default function CameraTester({ source }: { source: CameraSource }) {
+    return (
+        <div className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 space-y-3">
+            <p className="text-[11px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Camera test</p>
+            {source === 'webcam' ? <WebcamTest /> : <FolderTest />}
+        </div>
+    );
+}
+
+function WebcamTest() {
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+    const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+    const [deviceId, setDeviceId] = useState('');
+    const [live, setLive] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [shot, setShot] = useState<string | null>(null);
+
+    const stop = useCallback(() => {
+        streamRef.current?.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+        setLive(false);
+    }, []);
+    useEffect(() => stop, [stop]);
+
+    async function start(id = deviceId) {
+        stop(); setError(null);
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: id ? { deviceId: { exact: id } } : true, audio: false });
+            streamRef.current = stream;
+            if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play().catch(() => { }); }
+            setLive(true);
+            // Names only show once the camera has been allowed
+            setDevices((await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'));
+        } catch {
+            setError('The camera could not be opened. Allow camera access, close other programs using it, and try again.');
+        }
+    }
+
+    function takeShot() {
+        const v = videoRef.current;
+        if (!v || !v.videoWidth) return;
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d')?.drawImage(v, 0, 0);
+        setShot(c.toDataURL('image/jpeg', 0.92));
+    }
+
+    return (
+        <div className="space-y-3">
+            <p className="text-[11px] text-neutral-500 leading-relaxed">Shows what the booth would see: a webcam, or a camera connected as one (for example Canon&apos;s EOS Webcam Utility or an HDMI capture card).</p>
+            {devices.length > 1 && (
+                <Select value={deviceId} onChange={e => { setDeviceId(e.target.value); void start(e.target.value); }} className="h-10 w-full rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px]" aria-label="Camera">
+                    <option value="">Default camera</option>
+                    {devices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.label || 'Camera'}</option>)}
+                </Select>
+            )}
+            <video ref={videoRef} muted playsInline className={`w-full max-h-72 rounded-lg bg-black object-contain ${live ? '' : 'hidden'}`} />
+            <div className="flex flex-wrap gap-2">
+                {!live ? <button onClick={() => void start()} className={btn}><Camera size={14} /> Start camera</button> : (
+                    <>
+                        <button onClick={takeShot} className={btn}><Camera size={14} /> Take a test photo</button>
+                        <button onClick={stop} className={btn}>Stop</button>
+                    </>
+                )}
+            </div>
+            {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
+            {shot && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shot} alt="Test photo from the camera" className="w-full max-h-72 rounded-lg object-contain bg-black" />
+            )}
+        </div>
+    );
+}
+
+function FolderTest() {
+    const desktop = getDesktop();
+    const pinState = useBoothPin();
+    const [settings, setSettings] = useState<DesktopSettings | null>(null);
+    const [pin, setPin] = useState('');
+    const [waiting, setWaiting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [photo, setPhoto] = useState<{ url: string; name: string; size: number } | null>(null);
+
+    useEffect(() => {
+        if (!desktop) return;
+        let live = true;
+        desktop.settings.get().then(s => { if (live) setSettings(s); }).catch(() => { });
+        return () => { live = false; };
+    }, [desktop]);
+
+    // Listen while waiting; leaving the page or stopping ends it
+    useEffect(() => {
+        if (!desktop?.camera || !waiting) return;
+        const off = desktop.camera.onPhoto(p => {
+            const url = URL.createObjectURL(new Blob([p.bytes as BlobPart], { type: /\.png$/i.test(p.name) ? 'image/png' : 'image/jpeg' }));
+            setPhoto(prev => { if (prev) URL.revokeObjectURL(prev.url); return { url, name: p.name, size: p.bytes.length }; });
+        });
+        return () => { off(); void desktop.camera?.stop(); };
+    }, [desktop, waiting]);
+
+    if (!desktop?.camera) {
+        return <p className="text-[12px] text-neutral-600 leading-relaxed">Folder mode belongs to the booth computer. Open this page in the SnapWrap desktop app on that computer (update it if this message stays).</p>;
+    }
+    const camera = desktop.camera;
+
+    async function choose() {
+        setError(null);
+        try {
+            const r = await camera.chooseFolder(settings?.hasExitPin ? pin : undefined);
+            setSettings(s => s ? { ...s, cameraFolder: r.folder } : s);
+        } catch {
+            setError(settings?.hasExitPin ? 'Could not change the folder. Check the PIN (Settings, Booth PIN).' : 'Could not change the folder.');
+        }
+    }
+
+    async function begin() {
+        setError(null); setPhoto(null);
+        const r = await camera.start().catch(() => null);
+        if (!r) { setError('Could not start watching the folder.'); return; }
+        if (!r.ok) { setError(r.error === 'no_folder' ? 'Choose the camera folder first.' : 'That folder cannot be read. Choose another one.'); return; }
+        setWaiting(true);
+    }
+
+    const folder = settings?.cameraFolder ?? null;
+    return (
+        <div className="space-y-3">
+            <p className="text-[11px] text-neutral-500 leading-relaxed">The camera, or the software that controls it (for example Canon EOS Utility), saves each photo as a JPEG into one folder. SnapWrap picks up every new photo from there. Set the camera to JPEG (or RAW+JPEG).</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 truncate rounded-lg border border-[#ECE8DF] bg-white px-3 py-2.5 text-[12px] text-[#2A2724]" title={folder ?? undefined}>{folder ?? 'No folder chosen yet'}</span>
+                <button onClick={() => void choose()} disabled={!!settings?.hasExitPin && pin.length !== 4} className={btn}><FolderOpen size={14} /> Choose folder</button>
+            </div>
+            {pinState.hasPin && (
+                <input type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="PIN" aria-label="PIN to change the folder" className="h-10 w-28 rounded-lg border border-[#ECE8DF] bg-white px-3 text-[12px] tracking-[0.3em]" />
+            )}
+            <div className="flex flex-wrap gap-2">
+                {!waiting
+                    ? <button onClick={() => void begin()} disabled={!folder} className={btn}><Camera size={14} /> Wait for a photo</button>
+                    : <button onClick={() => setWaiting(false)} className={btn}>Stop</button>}
+            </div>
+            {waiting && !photo && <p role="status" className="flex items-center gap-2 text-[12px] text-neutral-600"><Loader2 size={14} className="animate-spin" /> Waiting for a photo. Take one with the camera.</p>}
+            {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
+            {photo && (
+                <div className="space-y-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photo.url} alt="Latest photo from the camera" className="w-full max-h-72 rounded-lg object-contain bg-black" />
+                    <p className="text-[11px] text-neutral-500">{photo.name} · {bytesLabel(photo.size)}</p>
+                </div>
+            )}
+        </div>
+    );
+}

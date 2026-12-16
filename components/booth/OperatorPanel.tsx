@@ -6,6 +6,7 @@ import { lastUploadError, retryUploadsNow, type QueueStatus } from '@/lib/upload
 import { PAPER_LABELS, type PrintSetup } from '@/lib/print-sheet';
 import { getDesktop, type DesktopOfflineStatus, type DesktopPrinter, type DesktopSettings, type DesktopSettingsPatch } from '@/lib/desktop';
 import { buildPrintHtml, htmlAttr } from '@/lib/print-ready';
+import Select from '@/components/ui/Select';
 
 interface OperatorPanelProps {
     queue: { pending: number; status: QueueStatus };
@@ -211,11 +212,12 @@ function DesktopSection({ printSetup, row, label, eventSlug, eventData, offlineC
 
                 <div>
                     <label htmlFor="op-printer" className="text-xs font-bold text-white/70">Printer</label>
-                    <select id="op-printer" value={saved} disabled={locked} onChange={e => void apply({ printer: e.target.value || null })} className={`${field} w-full mt-1`}>
+                    <Select id="op-printer" value={saved} disabled={locked} onChange={e => void apply({ printer: e.target.value || null })} className={`${field} w-full mt-1`}>
                         <option value="">Use system default</option>
                         {saved && !known && <option value={saved}>{saved} (not found)</option>}
-                        {printers.map(p => <option key={p.name} value={p.name}>{p.displayName}</option>)}
-                    </select>
+                        {printers.map(p => <option key={p.name} value={p.name}>{p.displayName}{p.state === 'offline' ? ' (offline)' : p.state === 'attention' ? ` (${p.note ?? 'needs attention'})` : ''}</option>)}
+                    </Select>
+                    {saved && known && printers.find(p => p.name === saved)?.state === 'offline' && <p role="status" className="text-xs font-bold text-red-300 mt-2">This printer is offline. Check it is switched on and connected.</p>}
                     <button onClick={() => void testPrint()} className="mt-3 px-4 py-2 rounded-full bg-white text-black text-xs font-black flex items-center gap-2">
                         <Printer size={13} /> Test print
                     </button>

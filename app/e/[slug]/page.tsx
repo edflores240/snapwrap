@@ -61,6 +61,8 @@ interface BoothSettings {
     maxPrintsPerSession?: number;
     /** Desktop app kiosk: leaving this booth for the admin area needs the operator PIN */
     requirePin?: boolean;
+    /** Where photos come from: the webcam (default) or a folder the camera saves into (desktop app) */
+    cameraSource?: 'webcam' | 'folder';
 }
 
 const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
@@ -161,6 +163,9 @@ export default function PublicBoothPage() {
     /** Front or back camera on phones and tablets; null = use the chosen device */
     const facingRef = useRef<'user' | 'environment' | null>(null);
     const [cameraError, setCameraError] = useState(false);
+    // Desktop app: the camera saves its photos into a folder and the booth takes them from there
+    const folderCamera = boothSettings.cameraSource === 'folder' && !!getDesktop()?.camera;
+    const [folderTry, setFolderTry] = useState(0);
     const [touch, setTouch] = useState(false);
     /** A guest on their own phone: they keep the photo right there instead of scanning a code */
     const [handheld, setHandheld] = useState(false);
@@ -306,6 +311,7 @@ export default function PublicBoothPage() {
     const startCamera = async () => {
         stopCamera(); // Ensure previous stream stops
         setCameraError(false);
+        if (folderCamera) return;
         const gen = ++cameraGenRef.current;
         // A paired phone is the camera until it disconnects
         if (remoteRef.current) {
@@ -537,6 +543,45 @@ export default function PublicBoothPage() {
 
         countdownRef.current = setTimeout(tick, 1000);
     }, [captureSubState, timer, takePhoto, currentSlotIndex, selectedTemplate]);
+
+    /** A photo from the camera folder takes the place of the snap: cropped to the slot and filtered like a webcam shot */
+    const acceptExternalPhoto = async (bytes: Uint8Array) => {
+        if (captureSubState !== 'live' || !selectedTemplate || !canvasRef.current) return;
+        let bitmap: ImageBitmap;
+        try { bitmap = await createImageBitmap(new Blob([bytes as BlobPart])); } catch { return; }
+        const canvas = canvasRef.current;
+        const ratio = slotAspect(selectedTemplate, currentSlotIndex);
+        let sx = 0, sy = 0, sw = bitmap.width, sh = bitmap.height;
+        if (bitmap.width / bitmap.height > ratio) { sw = bitmap.height * ratio; sx = (bitmap.width - sw) / 2; }
+        else { sh = bitmap.width / ratio; sy = (bitmap.height - sh) / 2; }
+        // Camera photos are large: keep what the sheet needs, not every pixel
+        const scale = Math.min(1, 2400 / Math.max(sw, sh));
+        canvas.width = Math.round(sw * scale);
+        canvas.height = Math.round(sh * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { bitmap.close(); return; }
+        ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        const activeFilter = FILTERS.find(f => f.id === selectedFilter)?.css || 'none';
+        if (activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
+        const photo = canvas.toDataURL('image/jpeg', 0.95);
+        setCapturedPhotos(prev => {
+            const next = [...prev];
+            groupOfSlot(shotGroups(selectedTemplate.slots), currentSlotIndex).forEach(i => { next[i] = photo; });
+            return next;
+        });
+        setCaptureSubState('preview');
+    };
+    const acceptExternalRef = useRef(acceptExternalPhoto);
+    useEffect(() => { acceptExternalRef.current = acceptExternalPhoto; });
+    useEffect(() => {
+        if (!folderCamera || step !== 'capture') return;
+        const cam = getDesktop()?.camera;
+        if (!cam) return;
+        const off = cam.onPhoto(p => { void acceptExternalRef.current(p.bytes); });
+        cam.start().then(r => setCameraError(!r.ok)).catch(() => setCameraError(true));
+        return () => { off(); void cam.stop().catch(() => { }); };
+    }, [folderCamera, step, folderTry]);
 
     /** The Snap button. In burst mode the first tap also starts the run through every remaining shot. */
     const burstRef = useRef(false);
@@ -1359,6 +1404,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                         timer={timer}
                         ready={remoteReady}
                         error={cameraError}
+                        external={folderCamera}
                         canSwitchCamera={devices.length > 1}
                         phonePanel={handheld ? undefined : <PhoneCameraPanel pairing={phonePairing} />}
                         holdProps={{ onPointerDown: startHold, onPointerUp: endHold, onPointerLeave: endHold, onContextMenu: e => e.preventDefault() }}
@@ -1374,7 +1420,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                         onSwitchCamera={switchCamera}
                         onFisheye={() => setFisheyeEnabled(f => !f)}
                         onFisheyeStatus={setFisheyeLive}
-                        onRetry={() => void startCamera()}
+                        onRetry={() => (folderCamera ? setFolderTry(n => n + 1) : void startCamera())}
                     />
                 )}
 

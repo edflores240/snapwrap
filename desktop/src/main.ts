@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, session, shell, type Input, type IpcMainInvokeEvent } from 'electron';
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { appStartUrl, isAllowedUrl, isBoothUrl, isExternalUrl } from './security.ts';
 import { createBoothLock, type BoothLock } from './booth-lock.ts';
@@ -7,12 +7,14 @@ import { createSettingsStore } from './settings-store.ts';
 import { parsePhotoBackup, parsePrepareRequest, parsePrintJob, parseSettingsPatch } from './validate.ts';
 import { createPrinter } from './print.ts';
 import { createThrottle, hashPin, verifyPin } from './pin.ts';
-import { isVirtualPrinter } from './printers.ts';
+import { isVirtualPrinter, parseWindowsPrinters, preferencesAction, printerState } from './printers.ts';
+import { execFile } from 'node:child_process';
 import { createDiskCache } from './disk-cache.ts';
 import { installNetCache } from './net-cache.ts';
 import { createPackStore } from './offline-pack.ts';
 import { prepareEvent } from './prepare.ts';
 import { backupPhoto } from './photo-backup.ts';
+import { createFolderWatcher, type FolderWatcher } from './folder-watch.ts';
 import { cacheKey, classifyRequest } from './cache-policy.ts';
 
 const SITE_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
@@ -187,14 +189,39 @@ app.whenReady().then(() => {
         pdfDir: process.env.SNAPWRAP_PRINT_TO_PDF_DIR,
     });
     const throttle = createThrottle(Date.now, Number(process.env.SNAPWRAP_TEST_PIN_LOCK_MS) || undefined);
-    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, kioskActive, hasExitPin: s.exitPinHash !== null }; };
+    const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, cameraFolder: s.cameraFolder, kioskActive, hasExitPin: s.exitPinHash !== null }; };
 
     ipcMain.on('app:version', (event) => { event.returnValue = app.getVersion(); });
+    // Windows does not give a printer's state to the page: ask PowerShell (an answer that never comes just means no indicator)
+    const windowsStates = () => new Promise<ReturnType<typeof parseWindowsPrinters>>((resolve) => {
+        if (process.platform !== 'win32') { resolve(new Map()); return; }
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-Printer | Select-Object Name,PrinterStatus,WorkOffline | ConvertTo-Json -Compress'],
+            { timeout: 5000, windowsHide: true }, (err, stdout) => resolve(err ? new Map() : parseWindowsPrinters(stdout)));
+    });
     ipcMain.handle('printers:list', async (event) => {
         if (!fromOurPage(event)) throw new Error('invalid');
         const win = BrowserWindow.fromWebContents(event.sender);
+        if (!win) return [];
+        const [list, winStates] = await Promise.all([win.webContents.getPrintersAsync(), windowsStates()]);
         // Printers that save a file or open a dialog are never offered
-        return win ? (await win.webContents.getPrintersAsync()).map((p) => ({ name: p.name, displayName: p.displayName })).filter((p) => !isVirtualPrinter(p)) : [];
+        return list.filter((p) => !isVirtualPrinter(p)).map((p) => ({ name: p.name, displayName: p.displayName, ...(printerState({ options: p.options as Record<string, string> }) ?? winStates.get(p.name) ?? {}) }));
+    });
+    // The chosen printer's own settings window (paper type, quality ...): the operator sets them once there
+    ipcMain.handle('printers:preferences', async (event, pin: unknown) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        const hash = settings.get().exitPinHash;
+        if (hash) {
+            const ok = typeof pin === 'string' && /^\d{4}$/.test(pin) && verifyPin(pin, hash);
+            if (!throttle.attempt(ok).allowed || !ok) throw new Error('pin');
+        }
+        // Only the printer saved in the settings: the page cannot name another one
+        const action = preferencesAction(process.platform, settings.get().printer);
+        if (process.env.SNAPWRAP_TEST_PREFS_LOG) { appendFileSync(process.env.SNAPWRAP_TEST_PREFS_LOG, JSON.stringify(action) + '\n'); return { ok: true }; }
+        try {
+            if (action.kind === 'run') execFile(action.file, action.args, { windowsHide: false }, () => { });
+            else await shell.openExternal(action.url);
+            return { ok: true };
+        } catch { return { ok: false }; }
     });
     ipcMain.handle('print:run', async (event, raw: unknown) => {
         const job = fromOurPage(event) ? parsePrintJob(raw) : null;
@@ -271,6 +298,53 @@ app.whenReady().then(() => {
     ipcMain.handle('booth:configure', (event, requirePin: unknown) => {
         if (!fromOurPage(event) || typeof requirePin !== 'boolean') throw new Error('invalid');
         boothLock.configure(requirePin);
+    });
+
+    // ── Camera folder: photos from a camera (or its tether software) arrive as files in a folder ──
+    const MAX_CAMERA_PHOTO_BYTES = 40 * 1024 * 1024;
+    let folderWatch: FolderWatcher | null = null;
+    const stopFolderWatch = () => { folderWatch?.stop(); folderWatch = null; };
+    ipcMain.handle('camera:chooseFolder', async (event, pin: unknown) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        const hash = settings.get().exitPinHash;
+        if (hash) {
+            const ok = typeof pin === 'string' && /^\d{4}$/.test(pin) && verifyPin(pin, hash);
+            if (!throttle.attempt(ok).allowed || !ok) throw new Error('pin');
+        }
+        // Tests cannot click a system dialog: they name the folder instead
+        const forced = process.env.SNAPWRAP_TEST_CHOOSE_FOLDER;
+        let folder: string | null = forced || null;
+        if (!forced) {
+            const parent = BrowserWindow.fromWebContents(event.sender);
+            const r = await (parent ? dialog.showOpenDialog(parent, { properties: ['openDirectory', 'createDirectory'] }) : dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] }));
+            folder = r.canceled ? null : r.filePaths[0] ?? null;
+        }
+        if (folder) settings.update({ cameraFolder: folder });
+        return { folder: settings.get().cameraFolder };
+    });
+    ipcMain.handle('camera:start', (event) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        stopFolderWatch();
+        const folder = settings.get().cameraFolder;
+        if (!folder) return { ok: false, error: 'no_folder' };
+        const sender = event.sender;
+        try {
+            folderWatch = createFolderWatcher(folder, (photo) => {
+                if (sender.isDestroyed() || photo.size > MAX_CAMERA_PHOTO_BYTES) return;
+                try {
+                    if (!statSync(photo.path).isFile()) return;
+                    const bytes = new Uint8Array(readFileSync(photo.path));
+                    sender.send('camera:photo', { name: photo.name, bytes });
+                } catch { /* gone or unreadable: the camera will write the next one */ }
+            });
+        } catch { return { ok: false, error: 'unreadable', folder }; }
+        // Watching belongs to the page that asked: leaving it ends it
+        sender.once('did-start-navigation', (_e, _url, inPlace, isMainFrame) => { if (isMainFrame && !inPlace) stopFolderWatch(); });
+        return { ok: true, folder };
+    });
+    ipcMain.handle('camera:stop', (event) => {
+        if (!fromOurPage(event)) throw new Error('invalid');
+        stopFolderWatch();
     });
 
     ipcMain.handle('settings:get', (event) => {

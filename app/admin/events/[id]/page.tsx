@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import Link from 'next/link';
 import { useBoothPin } from '@/lib/use-booth-pin';
+import CameraTester from '@/components/admin/CameraTester';
+import BoothComputerSection from '@/components/admin/BoothComputerSection';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { 
@@ -195,6 +197,8 @@ export default function EventDetailPage() {
         maxPrintsPerSession: 0,
         /** Desktop app kiosk: leaving this booth for the admin area needs the operator PIN */
         requirePin: false,
+        /** Where the booth gets its photos: the webcam (or a camera shown as one), or a folder the camera saves into */
+        cameraSource: 'webcam' as 'webcam' | 'folder',
     });
     const boothPin = useBoothPin();
     const [savingBooth, setSavingBooth] = useState(false);
@@ -928,6 +932,10 @@ export default function EventDetailPage() {
                                             })}
                                         </div>
                                         <p className="text-[11px] text-neutral-500 leading-relaxed">The paper size, fill and copies per sheet are set on each template (Template editor → Layout → Print paper).</p>
+                                        <div className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 space-y-3">
+                                            <p className="text-[11px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Printer (desktop app)</p>
+                                            <BoothComputerSection printerOnly />
+                                        </div>
                                         <details className="rounded-xl border border-[#ECE8DF] bg-[#FAF8F5] p-4 text-[12px] text-neutral-600 leading-relaxed">
                                             <summary className="cursor-pointer font-bold text-[#2A2724]">Set up the printer once (recommended)</summary>
                                             <ol className="list-decimal pl-5 mt-3 space-y-1.5">
@@ -940,6 +948,34 @@ export default function EventDetailPage() {
                                                 <li>Set the printer&apos;s default paper size in the computer&apos;s printer settings to the same size, so nothing needs changing at the event.</li>
                                             </ol>
                                         </details>
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Camera</label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            {([
+                                                ['webcam', 'Webcam or HDMI', 'A webcam, or a camera that shows up as one (Canon EOS Webcam Utility, HDMI capture card). Live view on screen.'],
+                                                ['folder', 'Camera folder (desktop app)', 'A camera that saves its photos into a folder, with Canon EOS Utility or similar. Full-quality photos; the shutter is on the camera.'],
+                                            ] as const).map(([key, title, hint]) => {
+                                                const on = boothSettings.cameraSource === key;
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        type="button"
+                                                        onClick={() => setBoothSettings({ ...boothSettings, cameraSource: key })}
+                                                        className="p-4 rounded-xl border-2 text-left transition-all flex gap-3"
+                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                    >
+                                                        <span className="mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : '#d4d4d4', background: on ? boothSettings.themeColor : 'transparent' }} />
+                                                        <span>
+                                                            <span className="block text-[11px] font-black text-[#2A2724]">{title}</span>
+                                                            <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</span>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <CameraTester key={boothSettings.cameraSource} source={boothSettings.cameraSource} />
                                     </div>
 
                                     <div className="space-y-4">

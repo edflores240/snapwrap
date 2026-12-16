@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('snapwrapDesktop', {
     app: { version: ipcRenderer.sendSync('app:version') as string },
-    printers: { list: () => ipcRenderer.invoke('printers:list') },
+    printers: { list: () => ipcRenderer.invoke('printers:list'), openPreferences: (pin?: unknown) => ipcRenderer.invoke('printers:preferences', pin) },
     print: (job: unknown) => ipcRenderer.invoke('print:run', job),
     offline: {
         prepareEvent: (slug: unknown, event: unknown) => ipcRenderer.invoke('offline:prepare', { slug, event }),
@@ -16,6 +16,16 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
     admin: {
         unlock: (pin?: unknown) => ipcRenderer.invoke('admin:unlock', pin),
         configureBooth: (requirePin: unknown) => ipcRenderer.invoke('booth:configure', requirePin),
+    },
+    camera: {
+        chooseFolder: (pin?: unknown) => ipcRenderer.invoke('camera:chooseFolder', pin),
+        start: () => ipcRenderer.invoke('camera:start'),
+        stop: () => ipcRenderer.invoke('camera:stop'),
+        onPhoto: (cb: (photo: { name: string; bytes: Uint8Array }) => void) => {
+            const handler = (_e: unknown, photo: { name: string; bytes: Uint8Array }) => cb(photo);
+            ipcRenderer.on('camera:photo', handler);
+            return () => { ipcRenderer.removeListener('camera:photo', handler); };
+        },
     },
     settings: {
         get: () => ipcRenderer.invoke('settings:get'),

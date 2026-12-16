@@ -31,6 +31,8 @@ interface Props {
     timer: number;
     ready: boolean;
     error: boolean;
+    /** The photo comes from a camera that saves into a folder: no live picture and no shutter here, the camera takes it */
+    external?: boolean;
     canSwitchCamera: boolean;
     /** Booth-only control for using a phone as the camera */
     phonePanel?: React.ReactNode;
@@ -114,15 +116,21 @@ export default function CameraScreen({ attachVideo, ...p }: Props) {
                     {/* The photo just taken covers the camera; the camera keeps running underneath */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {taken && <img src={taken} alt="The photo you just took" />}
+                    {p.external && live && !p.error && (
+                        <div className={s.error} role="status">
+                            <p style={{ fontSize: 20, fontWeight: 700 }}>Get ready!</p>
+                            <p>Press the shutter on the camera.</p>
+                        </div>
+                    )}
                     {p.error && (
                         <div className={s.error}>
-                            <p>We can’t reach the camera. Allow camera access, then try again.</p>
+                            <p>{p.external ? 'We can’t read the camera folder. Check the folder in the event settings, then try again.' : 'We can’t reach the camera. Allow camera access, then try again.'}</p>
                             <button type="button" onClick={p.onRetry}>Try again</button>
                         </div>
                     )}
                 </div>
                 {p.countdown !== null && <span key={p.countdown} className={s.count}>{p.countdown}</span>}
-                {live && !p.error && <button type="button" className={s.zoom} onClick={p.onZoom} aria-label="Zoom">{p.zoom}×</button>}
+                {live && !p.error && !p.external && <button type="button" className={s.zoom} onClick={p.onZoom} aria-label="Zoom">{p.zoom}×</button>}
             </div>
 
             <div className={s.filters} style={{ visibility: live ? 'visible' : 'hidden' }}>
@@ -158,11 +166,11 @@ export default function CameraScreen({ attachVideo, ...p }: Props) {
                             )}
                         />
                         {live ? (
-                            <button type="button" id="snap-button" className={s.shutter} onClick={p.onShutter} disabled={!p.ready || p.error} aria-label="Take photo"><i /></button>
+                            <button type="button" id="snap-button" className={s.shutter} onClick={p.onShutter} disabled={!p.ready || p.error || p.external} aria-label="Take photo"><i /></button>
                         ) : (
                             <button type="button" className={s.shutter} onClick={p.onCancel} aria-label="Cancel"><X size={28} /></button>
                         )}
-                        <button type="button" className={s.timer} onClick={p.onTimer} disabled={!live} aria-label={`Countdown ${p.timer} seconds`}>
+                        <button type="button" className={s.timer} onClick={p.onTimer} disabled={!live || p.external} aria-label={`Countdown ${p.timer} seconds`}>
                             <Timer size={16} />{p.timer}s
                         </button>
                     </>

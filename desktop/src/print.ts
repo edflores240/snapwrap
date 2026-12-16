@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { PrintJob } from './validate.ts';
 import { isVirtualPrinter } from './printers.ts';
 import { withDeadline } from './deadline.ts';
+import { pagePrintOptions } from './print-options.ts';
 
 export interface PrinterInfo { name: string; displayName: string }
 export type PrintResult = { ok: true } | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
@@ -68,8 +69,7 @@ export function createPrinter(deps: PrinterDeps) {
                     copies: job.copies,
                     printBackground: true,
                     margins: { marginType: 'none' },
-                    // Microns: 1 mm = 1000
-                    pageSize: { width: Math.round(job.widthMm * 1000), height: Math.round(job.heightMm * 1000) },
+                    ...pagePrintOptions(job.widthMm, job.heightMm),
                 }, (success, reason) => resolve(success ? { ok: true } : failed(`The printer did not accept the job${reason ? ` (${reason})` : ''}.`)));
             });
         } catch (e) {

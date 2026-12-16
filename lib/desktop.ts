@@ -8,9 +8,9 @@ export type DesktopPrintResult =
     | { ok: false; error: 'printer_missing' | 'invalid' | 'failed'; message: string };
 
 /** displayName is what people recognise; name is what the system (and a print job) needs */
-export interface DesktopPrinter { name: string; displayName: string }
+export interface DesktopPrinter { name: string; displayName: string; /** Whether it can print right now. Older builds, and a system that does not say, omit these. */ state?: 'ready' | 'offline' | 'attention'; note?: string }
 /** `kiosk` is the saved setting; `kioskActive` is whether this run is actually a kiosk (a dev run never is). Older builds omit it. */
-export interface DesktopSettings { printer: string | null; kiosk: boolean; kioskActive?: boolean; hasExitPin: boolean }
+export interface DesktopSettings { printer: string | null; kiosk: boolean; cameraFolder?: string | null; kioskActive?: boolean; hasExitPin: boolean }
 /** currentPin is required for any change once an exit PIN is set */
 export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; exitPin?: string | null; currentPin?: string };
 
@@ -19,7 +19,11 @@ export interface DesktopPrepareResult { ready: boolean; bytes: number; failed: s
 
 export interface SnapwrapDesktop {
     app: { version: string };
-    printers: { list(): Promise<DesktopPrinter[]> };
+    printers: {
+        list(): Promise<DesktopPrinter[]>;
+        /** Opens the chosen printer's own settings window (paper type, quality ...). Needs the PIN once one is set. Older builds do not have this. */
+        openPreferences?(pin?: string): Promise<{ ok: boolean }>;
+    };
     print(job: { html: string; widthMm: number; heightMm: number; copies?: number }): Promise<DesktopPrintResult>;
     offline: {
         prepareEvent(slug: string, event: unknown): Promise<DesktopPrepareResult>;
@@ -30,6 +34,14 @@ export interface SnapwrapDesktop {
     photos: { backup(slug: string, fileName: string, bytes: Uint8Array): Promise<{ ok: boolean }> };
     /** Leave the booth for the admin area. Needs the operator PIN once one is set; older builds do not have this. */
     admin?: { unlock(pin?: string): Promise<{ ok: boolean }>; configureBooth(requirePin: boolean): Promise<void> };
+    /** Photos from a camera arrive as files in a folder on this computer. Older builds do not have this. */
+    camera?: {
+        chooseFolder(pin?: string): Promise<{ folder: string | null }>;
+        start(): Promise<{ ok: true; folder: string } | { ok: false; error: 'no_folder' | 'unreadable'; folder?: string }>;
+        stop(): Promise<void>;
+        /** Returns a function that stops listening */
+        onPhoto(cb: (photo: { name: string; bytes: Uint8Array }) => void): () => void;
+    };
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }
 
