@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState, createContext, useContext } from 'r
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import LocalCopyBar from '@/components/admin/LocalCopyBar';
+import { clearCopy } from '@/lib/local/copy';
 import { claimReferral, myPlan, REFERRAL_CODE_KEY } from '@/lib/plans';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/lib/auth';
@@ -64,6 +66,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [pendingBookingCount, setPendingBookingCount] = useState(0);
     const [superadmin, setSuperadmin] = useState(false);
     const [freePlan, setFreePlan] = useState(false);
+    const [unreachable, setUnreachable] = useState(false);
 
     useEffect(() => {
         if (!profile?.id) { setFreePlan(false); return; }
@@ -84,11 +87,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }, [profile?.id]);
 
     const fetchProfile = async (userId: string) => {
-        const { data } = await supabase
+        const { data, error } = await supabase
             .from('profiles')
             .select('*')
             .eq('id', userId)
             .single();
+        // PGRST116 means there is no profile yet; anything else means it could not be read
+        if (error && error.code !== 'PGRST116') throw error;
         return (data as Profile) || null;
     };
 
@@ -134,6 +139,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         checkUser();
 
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            // Offline, the first answer can be empty although a sign-in is stored; checkUser below decides
+            if (event === 'INITIAL_SESSION' && !session) return;
             if (event === 'SIGNED_OUT' || !session) {
                 checkedUserRef.current = null;
                 setUser(null);
@@ -180,7 +187,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             return;
         }
 
-        const p = await fetchProfile(session.user.id);
+        let p: Profile | null;
+        try { p = await fetchProfile(session.user.id); }
+        catch { setUnreachable(true); setLoading(false); return; }
+        setUnreachable(false);
         if (!p) {
             // First time — send to onboarding
             router.push('/onboarding');
@@ -195,6 +205,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     useEffect(() => { setMoreOpen(false); }, [pathname]);
 
     const handleLogout = async () => {
+        await clearCopy();
         await supabase.auth.signOut();
         router.push('/admin/login');
     };
@@ -308,6 +319,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Main */}
                 <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
                     <main className="flex-1">
+                        <LocalCopyBar userId={profile?.id} />
+                        {unreachable && (
+                            <div role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                                Your account could not be loaded. Connect to the internet and open the app again.
+                            </div>
+                        )}
                         {freePlan && /^\/admin\/(profile|bookings)/.test(pathname || '') && (
                             <div className="border-b border-[var(--sw-line)] bg-[var(--sw-surface2)] px-4 py-3 text-sm">
                                 Your public page and bookings are only visible on Pro. <Link href="/admin/plan" className="font-semibold underline">See plans</Link>

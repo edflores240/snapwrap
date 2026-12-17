@@ -19,10 +19,16 @@ test('the booth page, its data requests and public files are network-first', () 
 });
 
 test('private pages, APIs and other sites are never cached', () => {
-    for (const u of [`${OUR}/admin/events`, `${OUR}/auth/callback`, `${OUR}/api/x`, `${OUR}/u/someone`, `${OUR}/`, `${OUR}/e`, `${OUR}/g/abc`,
+    for (const u of [`${OUR}/admin/bookings`, `${OUR}/superadmin`, `${OUR}/auth/callback`, `${OUR}/api/x`, `${OUR}/u/someone`, `${OUR}/`, `${OUR}/e`, `${OUR}/g/abc`,
         `${SB}/rest/v1/events?select=*`, `${SB}/auth/v1/token`, `${SB}/realtime/v1/websocket`, `${SB}/storage/v1/object/authenticated/x`, `${SB}/storage/v1/object/sign/x`,
         'https://example.org/e/my-event', 'data:text/plain,hi', 'blob:https://www.snapwrap.online/x', 'file:///etc/passwd', 'not a url']) {
         assert.equal(c(u), 'bypass', u);
+    }
+});
+
+test('the admin screens used offline are kept: they are empty shells, the data is read separately', () => {
+    for (const path of ['/admin/dashboard', '/admin/events', '/admin/events/new', '/admin/events/3f2a9c10-1111-2222-3333-444455556666', '/admin/events?_rsc=abc', '/admin/templates/new', '/admin/settings', '/admin/login']) {
+        assert.equal(c(`${OUR}${path}`), 'network-first', path);
     }
 });
 

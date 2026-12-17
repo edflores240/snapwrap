@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
         prepareEvent: (slug: unknown, event: unknown) => ipcRenderer.invoke('offline:prepare', { slug, event }),
         status: (slug: unknown) => ipcRenderer.invoke('offline:status', slug),
         loadEvent: (slug: unknown) => ipcRenderer.invoke('offline:load', slug),
+        savePages: (paths: unknown) => ipcRenderer.invoke('offline:savePages', paths),
     },
     photos: {
         backup: (slug: unknown, fileName: unknown, bytes: unknown) => ipcRenderer.invoke('photos:backup', { slug, fileName, bytes }),

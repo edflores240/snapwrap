@@ -29,8 +29,8 @@ function startServer() {
 const closeServer = (s) => new Promise((r) => { s.closeAllConnections?.(); s.close(r); });
 
 // SNAPWRAP_APP_PATH runs the same checks against a packaged app (the binary inside the build folder)
-const launch = () => electron.launch({
-    ...(process.env.SNAPWRAP_APP_PATH ? { executablePath: process.env.SNAPWRAP_APP_PATH, args: [] } : { args: [root, `--user-data-dir=${join(tmp, 'profile')}`] }),
+const launch = (profile = 'profile') => electron.launch({
+    ...(process.env.SNAPWRAP_APP_PATH ? { executablePath: process.env.SNAPWRAP_APP_PATH, args: [] } : { args: [root, `--user-data-dir=${join(tmp, profile)}`] }),
     env: { ...process.env, SNAPWRAP_URL: URL_, SNAPWRAP_TEST_EXTERNAL_LOG: externalLog },
 });
 
@@ -74,9 +74,19 @@ async function check(name, fn) {
     await closeServer(server);
 }
 
-// 2. Launched with no connection: friendly page, then the booth by itself once the site answers
+// 2. Opened before, then no connection: the saved screen
 {
     const app = await launch();
+    const page = await app.firstWindow();
+    await check('an app that has opened before shows its saved screen with no connection', async () => {
+        await page.waitForSelector('#ready', { timeout: 10000 });
+    });
+    await app.close();
+}
+
+// 3. Never opened and no connection: friendly page, then the booth by itself once the site answers
+{
+    const app = await launch('new-profile');
     const page = await app.firstWindow();
     await check('shows "No connection" when the site cannot be reached', async () => {
         await page.waitForSelector('text=No connection', { timeout: 10000 });

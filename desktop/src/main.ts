@@ -356,7 +356,7 @@ app.whenReady().then(() => {
         for (let i = 0; i < 20; i++) { if (diskCache.get(key)) return { ok: true, bytes }; await sleep(100); }
         return { ok: false, bytes: 0 };
     };
-    const warmBoothPage = async (slug: string): Promise<{ ok: boolean }> => {
+    const warmPage = async (path: string): Promise<{ ok: boolean }> => {
         const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         try {
@@ -364,7 +364,7 @@ app.whenReady().then(() => {
                 win.webContents.once('did-finish-load', () => resolve(true));
                 win.webContents.once('did-fail-load', () => resolve(false));
             });
-            void win.loadURL(`${ourOrigin}/e/${slug}`);
+            void win.loadURL(`${ourOrigin}${path}`);
             if (!(await Promise.race([loaded, sleep(40_000).then(() => false)]))) return { ok: false };
             await sleep(2000); // let scripts and styles settle
             // Every font the page declared is downloaded now, not only the ones on screen
@@ -375,6 +375,17 @@ app.whenReady().then(() => {
             if (!win.isDestroyed()) win.destroy();
         }
     };
+    const warmBoothPage = (slug: string) => warmPage(`/e/${slug}`);
+    // Keeps the admin screens (and the scripts they load) so the app can open with no internet
+    ipcMain.handle('offline:savePages', async (event, raw: unknown) => {
+        if (!fromOurPage(event) || !Array.isArray(raw) || raw.length > 200) throw new Error('invalid');
+        let saved = 0;
+        for (const path of raw) {
+            if (typeof path !== 'string' || !path.startsWith('/admin/') || classifyRequest(`${ourOrigin}${path}`, 'GET', ourOrigin, SUPABASE_ORIGIN) === 'bypass') continue;
+            if ((await warmPage(path)).ok && diskCache.get(cacheKey(`${ourOrigin}${path}`))) saved++;
+        }
+        return { saved };
+    });
     ipcMain.handle('offline:prepare', async (event, raw: unknown) => {
         const req = fromOurPage(event) ? parsePrepareRequest(raw) : null;
         if (!req) throw new Error('invalid');

@@ -37,6 +37,7 @@ import {
 import TemplateDesigner, { TemplateConfig } from '@/components/templates/TemplateDesigner';
 import GuestCameraAdmin from '@/components/admin/GuestCameraAdmin';
 import EventPlanBar from '@/components/plans/EventPlanBar';
+import { KeepOnComputer } from '@/components/admin/LocalCopyBar';
 import ColorSchemeBar from '@/components/admin/ColorSchemeBar';
 import { applyColorScheme, resolveEventTheme, type ColorScheme } from '@/lib/event-theme';
 import ImageViewer, { viewerButton, viewerButtonPrimary } from '@/components/ui/ImageViewer';
@@ -642,6 +643,8 @@ export default function EventDetailPage() {
                     </button>
                 ))}
             </nav>
+
+            <KeepOnComputer eventId={event.id} />
 
             <EventPlanBar eventId={event.id} guestCameraOn={!!event.config?.guestCamera?.enabled} />
 

@@ -5,8 +5,11 @@ export type CacheClass = 'immutable' | 'network-first' | 'bypass';
 /** Our own pages and files that are public and safe to keep a copy of: the booth and its build files */
 const OUR_PUBLIC = /^\/(e\/[^/]+|_next\/static\/.+|_next\/image|favicon\.ico|templates\/.+|[^/]+\.(png|jpe?g|svg|webp|gif|ico|woff2?|css|js|json))$/i;
 
+/** The admin screens that work offline. Their HTML holds nothing private: it is drawn in the browser. */
+const OUR_ADMIN = /^\/admin\/(dashboard|settings|login|templates\/new|events(\/new|\/[0-9a-f-]{36})?)$/;
+
 /**
- * Decides what may be cached. Only public booth content is: never admin, auth, API, other pages, other sites or
+ * Decides what may be cached. Only public booth content and those screens are: never auth, API, other pages, other sites or
  * anything but a plain GET. Everything not listed here goes straight to the network.
  */
 export function classifyRequest(url: string, method: string, ourOrigin: string, supabaseOrigin: string | null): CacheClass {
@@ -21,7 +24,7 @@ export function classifyRequest(url: string, method: string, ourOrigin: string, 
         // Only a real site's build files have names that change with their content. A local dev server reuses names,
         // so a kept copy would show old code after every edit.
         if (u.pathname.startsWith('/_next/static/')) return u.protocol === 'https:' ? 'immutable' : 'network-first';
-        return OUR_PUBLIC.test(u.pathname) ? 'network-first' : 'bypass';
+        return OUR_PUBLIC.test(u.pathname) || OUR_ADMIN.test(u.pathname) ? 'network-first' : 'bypass';
     }
     if (supabaseOrigin && u.origin === supabaseOrigin) {
         return u.pathname.startsWith('/storage/v1/object/public/') ? 'network-first' : 'bypass';

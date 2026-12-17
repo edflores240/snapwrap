@@ -91,3 +91,11 @@ hdiutil create -volname "SnapWrap Booth" -srcfolder "release/mac-arm64/SnapWrap 
 ```
 
 It is not notarised, so another Mac asks to allow it under System Settings → Privacy & Security. The installed app opens as a normal window; with kiosk mode switched on, Cmd+Shift+Q quits it.
+
+## Working without internet
+
+While it has a connection the app saves the account (profile, events with their designs, the newest photos), the
+admin screens, and everything upcoming events need to run. Without one, the admin pages read that copy and say so.
+Older events are kept only when "Keep on this computer" is ticked on the event. Creating and editing offline is not
+built yet.
+

@@ -35,6 +35,8 @@ export interface SnapwrapDesktop {
         status(slug: string): Promise<DesktopOfflineStatus>;
         /** The saved event, or null when it was never prepared or the last Prepare did not finish */
         loadEvent(slug: string): Promise<unknown | null>;
+        /** Keeps admin screens for use with no internet. Older builds do not have this. */
+        savePages?(paths: string[]): Promise<{ saved: number }>;
     };
     photos: { backup(slug: string, fileName: string, bytes: Uint8Array): Promise<{ ok: boolean }> };
     /** Leave the booth for the admin area. Needs the operator PIN once one is set; older builds do not have this. */
