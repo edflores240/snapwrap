@@ -10,8 +10,8 @@ win:
   target:
     - target: nsis
       arch: [x64]
+  icon: build/icon-win.png
   # No signing certificate yet: the installer is unsigned (see README)
-  signAndEditExecutable: false
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -22,5 +22,6 @@ mac:
     - target: dir
       arch: [arm64]
   identity: null
+  icon: build/icon-mac.png
 # No publish block: automatic updates are phase 4
 publish: null
