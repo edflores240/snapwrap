@@ -9,6 +9,7 @@ import PrintStudio from '@/components/PrintStudio';
 import PrintPreview from '@/components/booth/PrintPreview';
 import PrintIndicator from '@/components/booth/PrintIndicator';
 import OperatorPanel from '@/components/booth/OperatorPanel';
+import { useEventPlan } from '@/components/plans/useEventPlan';
 import { readPrintSetup, setEventPrinter } from '@/lib/print-sheet';
 import QRCode from 'react-qr-code';
 import { enqueuePhoto, initUploadQueue, newPhotoId, useUploadQueue } from '@/lib/upload-queue';
@@ -131,6 +132,9 @@ export default function PublicBoothPage() {
     const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
     const [uploadingComposite, setUploadingComposite] = useState(false);
     const uploadQueue = useUploadQueue();
+    // Asked again after each upload; photos still waiting to upload count as used
+    const eventPlanNow = useEventPlan(event?.id, `${uploadQueue.pending}:${step === 'welcome'}`);
+    const photosLeft = eventPlanNow?.left == null ? null : Math.max(0, eventPlanNow.left - uploadQueue.pending);
 
     // Resume any photos left in the queue from a previous session, and warn before closing with unsynced photos
     useEffect(() => { initUploadQueue(); }, []);
@@ -499,6 +503,7 @@ export default function PublicBoothPage() {
     };
 
     const startBooth = () => {
+        if (photosLeft === 0) return;
         if (templates.length === 1) void handleSelectTemplate(templates[0]);
         else setStep('select-template');
     };
@@ -1365,6 +1370,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                         <div className="w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1">
                             <button
                                 onClick={startBooth}
+                                disabled={photosLeft === 0}
                                 className="w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform flex items-center justify-center gap-3"
                                 style={{ background: themeGradient, boxShadow: themeShadow }}
                             >
@@ -1639,6 +1645,11 @@ const handleFallbackDownload = (dataUrl: string) => {
                 )}
 
                 {/* Branding */}
+                {step === 'welcome' && photosLeft !== null && !eventPlanNow?.paid && (
+                    <p role="status" className={`text-center text-xs font-semibold ${photosLeft === 0 ? 'text-red-400' : 'text-gray-500'}`}>
+                        {photosLeft === 0 ? 'This booth has reached its free photo limit. Ask the host.' : `${photosLeft} photos left`}
+                    </p>
+                )}
                 {step !== 'capture' && <div
                     className="text-center py-3 short:py-1 text-xs text-gray-600 select-none"
                     onPointerDown={startHold}
@@ -1646,7 +1657,8 @@ const handleFallbackDownload = (dataUrl: string) => {
                     onPointerLeave={endHold}
                     onContextMenu={e => e.preventDefault()}
                 >
-                    Powered by <span className="font-semibold text-gray-400">SnapWrap</span>
+                    {/* Paid events show no branding; the spot stays, because holding it opens the operator panel */}
+                    <span className={eventPlanNow?.paid ? 'invisible' : ''}>Powered by <span className="font-semibold text-gray-400">SnapWrap</span></span>
                 </div>}
 
                 {/* ── Context Menu ── */}

@@ -5,6 +5,7 @@ import type { Profile } from '@/lib/auth';
 import { migrateToCustomLinks } from '@/lib/auth';
 import ProfileView from './ProfileView';
 import ReferralCapture from './ReferralCapture';
+import NotPublic from './NotPublic';
 import { SITE_URL } from '@/lib/site';
 import { businessJsonLd } from '@/lib/profile-jsonld';
 
@@ -88,6 +89,10 @@ export default async function PublicProfilePage({ params }: Props) {
     const { username } = await params;
     const data = await getData(username);
     if (!data) notFound();
+
+    // Part of Pro. Before the plans migration is applied the call fails, and the page shows as before.
+    const { data: isPublic } = await supabase.rpc('profile_is_public', { p_username: username });
+    if (isPublic === false) return <NotPublic />;
 
     const { profile, portfolioItems } = data;
     const social = profile.social_links ?? {};

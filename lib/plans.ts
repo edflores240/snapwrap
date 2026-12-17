@@ -1,88 +1,53 @@
-import type { Profile } from './auth';
+// Free, event pass and Pro. The limits are enforced by the database
+// (supabase/migrations/20261219000000_plans_promos_referrals.sql); the numbers here are for showing them.
+import { supabase } from './supabase';
 
 export type PlanName = 'free' | 'pro' | 'business';
 
-export type Feature =
-    | 'guest_capture'
-    | 'profile_page'
-    | 'ai_background'
-    | 'unlimited_events'
-    | 'realtime_gallery';
+export const PRICE = { pass: 299, pro: 799 } as const;
+export const peso = (n: number) => `\u20b1${n.toLocaleString('en-PH')}`;
 
-const PLAN_FEATURES: Record<PlanName, Feature[]> = {
-    free: [],
-    pro: ['guest_capture', 'profile_page', 'ai_background', 'unlimited_events', 'realtime_gallery'],
-    business: ['guest_capture', 'profile_page', 'ai_background', 'unlimited_events', 'realtime_gallery'],
-};
-
-const MONTHLY_EVENT_LIMITS: Record<PlanName, number> = {
-    free: 2,
-    pro: Infinity,
-    business: Infinity,
-};
-
-const AI_CREDIT_LIMITS: Record<PlanName, number> = {
-    free: 0,
-    pro: 20,
-    business: Infinity,
-};
-
-export function canUseFeature(profile: Profile | null, feature: Feature): boolean {
-    if (!profile) return false;
-    const plan = (profile.subscription_status as PlanName) || 'free';
-    return PLAN_FEATURES[plan]?.includes(feature) ?? false;
-}
-
-export function canCreateEvent(profile: Profile | null): boolean {
-    if (!profile) return false;
-    const plan = (profile.subscription_status as PlanName) || 'free';
-    const limit = MONTHLY_EVENT_LIMITS[plan];
-    if (limit === Infinity) return true;
-    return profile.events_created_this_month < limit;
-}
-
-export function remainingAiCredits(profile: Profile | null): number {
-    if (!profile) return 0;
-    const plan = (profile.subscription_status as PlanName) || 'free';
-    const limit = AI_CREDIT_LIMITS[plan];
-    if (limit === Infinity) return 999;
-    return Math.max(0, limit - profile.ai_credits_used_this_month);
-}
-
-export function getPlanLabel(status: string): string {
-    const labels: Record<string, string> = { free: 'Free', pro: 'Pro', business: 'Business' };
-    return labels[status] || 'Free';
-}
+/** How someone pays today: they message, pay by GCash, and the plan is recorded in superadmin */
+export const UPGRADE_CONTACT = { email: 'edflores240@gmail.com', phone: '09480285798', instagram: 'eddyjayflores' };
 
 export const PLANS = [
-    {
-        id: 'free' as PlanName,
-        name: 'Free',
-        price: '$0',
-        priceMonthly: 0,
-        description: 'Try it out',
-        features: ['2 events / month', '50 photos per event', 'QR download links', 'Public gallery'],
-        cta: 'Get started free',
-        stripePriceId: null,
-    },
-    {
-        id: 'pro' as PlanName,
-        name: 'Pro',
-        price: '$29',
-        priceMonthly: 29,
-        description: 'For active operators',
-        features: ['Unlimited events', '500 photos per event', 'Guest self-capture', 'Public business profile', '20 AI backgrounds / month', 'Realtime gallery'],
-        cta: 'Start Pro',
-        stripePriceId: process.env.NEXT_PUBLIC_STRIPE_PRO_PRICE_ID || '',
-    },
-    {
-        id: 'business' as PlanName,
-        name: 'Business',
-        price: '$79',
-        priceMonthly: 79,
-        description: 'For high-volume teams',
-        features: ['Everything in Pro', 'Unlimited photos', 'Unlimited AI backgrounds', 'Priority support'],
-        cta: 'Start Business',
-        stripePriceId: process.env.NEXT_PUBLIC_STRIPE_BUSINESS_PRICE_ID || '',
-    },
+    { id: 'free' as PlanName, name: 'Free', price: peso(0), priceMonthly: 0, description: 'Try it out', cta: 'Get started free', stripePriceId: null,
+      features: ['2 events in total', '30 photos per event', 'Booth, QR downloads, gallery and phone camera'] },
+    { id: 'pro' as PlanName, name: 'Pro', price: peso(PRICE.pro), priceMonthly: PRICE.pro, description: 'For active operators', cta: 'Get Pro', stripePriceId: null,
+      features: ['Unlimited events', '1,000 photos per event', 'Guest camera', 'Public profile and bookings', 'No SnapWrap branding'] },
 ];
+
+export const getPlanLabel = (status: string) => ({ free: 'Free', pro: 'Pro', business: 'Business' } as Record<string, string>)[status] || 'Free';
+
+export interface Payment { at: string; kind: 'pro' | 'pass'; quantity: number; amount: number; discount: number }
+export interface Billing {
+    plan: PlanName; plan_until: string | null;
+    /** null when there is no limit */
+    events_left: number | null;
+    passes_unused: number; discount: number; payments: Payment[];
+}
+export interface EventPlan { paid: boolean; limit: number | null; used: number; left: number | null; pass_until: string | null }
+
+async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+    const { data, error } = await supabase.rpc(fn, args);
+    if (error) throw error;
+    return data as T;
+}
+/** These answer null when offline or before the migration is applied: then nothing is limited or shown */
+const quietly = <T,>(p: Promise<T>) => p.catch(() => null);
+
+export const myPlan = () => quietly(call<Billing>('my_plan'));
+export const eventPlan = (eventId: string) => quietly(call<EventPlan>('event_plan', { p_event: eventId }));
+export const startEventPass = (eventId: string) => call<string>('use_event_pass', { p_event: eventId });
+export const redeemPromo = (code: string) => call<{ kind: 'pro_days' | 'event_pass' | 'discount'; amount: number }>('redeem_promo', { p_code: code });
+export const myReferral = () => quietly(call<{ code: string; joined: number; rewarded: number }>('my_referral'));
+export const claimReferral = (code: string) => call<boolean>('claim_referral', { p_code: code });
+
+export const REFERRAL_CODE_KEY = 'sw-invited-by';
+
+export function planError(error: unknown): string | null {
+    const message = (error as { message?: string } | null)?.message ?? '';
+    if (message.includes('plan_event_limit')) return 'You have used both free events. Get an event pass or Pro to make another.';
+    if (message.includes('plan_photo_limit')) return 'This event has reached its photo limit.';
+    return null;
+}

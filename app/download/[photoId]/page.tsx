@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { useEventPlan } from '@/components/plans/useEventPlan';
 import { resolveEventTheme, eventFontFamilies, contrastOn } from '@/lib/event-theme';
 import { downloadImage, saveBlob } from '@/lib/download-file';
 import { loadFrames, makeGif } from '@/lib/animated-export';
@@ -28,6 +29,7 @@ interface PhotoData {
 export default function DownloadPage() {
     const params = useParams();
     const [photo, setPhoto] = useState<PhotoData | null>(null);
+    const eventPlanNow = useEventPlan(photo?.event_id);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     const [downloading, setDownloading] = useState(false);
@@ -214,7 +216,7 @@ export default function DownloadPage() {
                     <Check size={14} />
                     Taken {new Date(photo.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} at {new Date(photo.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                 </p>
-                <p className="text-center text-xs opacity-45 mt-6">Made with SnapWrap</p>
+                {eventPlanNow && !eventPlanNow.paid && <p className="text-center text-xs opacity-45 mt-6">Made with SnapWrap</p>}
             </div>
 
             <style jsx>{`

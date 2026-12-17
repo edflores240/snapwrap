@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { planError } from '@/lib/plans';
 
 
 
@@ -96,9 +97,9 @@ export default function NewEventPage() {
             router.push('/admin/events');
         } catch (error: any) {
             console.error('Error creating event:', error);
-            alert(error?.code === '23505'
+            alert(planError(error) ?? (error?.code === '23505'
                 ? 'That link is already taken. Pick a different event link.'
-                : 'Failed to create event: ' + error.message);
+                : 'Failed to create event: ' + error.message));
         } finally {
             setLoading(false);
         }

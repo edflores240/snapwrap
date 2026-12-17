@@ -4,6 +4,7 @@ import { resolveAppearance } from '@/lib/themes';
 import { migrateToCustomLinks, type ServicePackage } from '@/lib/auth';
 import { messageLinks } from '@/lib/message-links';
 import BookingFlow from './BookingFlow';
+import NotPublic from '../NotPublic';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -31,6 +32,10 @@ export default async function BookPage({ params, searchParams }: Props) {
         .eq('username', username)
         .single();
     if (!profile) notFound();
+
+    // Part of Pro. Before the plans migration is applied the call fails, and the page shows as before.
+    const { data: isPublic } = await supabase.rpc('profile_is_public', { p_username: username });
+    if (isPublic === false) return <NotPublic />;
 
     const look = resolveAppearance(profile);
     const services: ServicePackage[] = Array.isArray(profile.services) ? profile.services : [];

@@ -1,7 +1,7 @@
 // Everything the superadmin pages ask the database. Each function checks on the database side that the
 // caller is a superadmin (supabase/migrations/20261218000000_superadmin.sql); the page is not the protection.
 import { supabase } from './supabase';
-import type { PlanName } from './plans';
+import type { Billing, PlanName } from './plans';
 
 export interface Overview {
     accounts: number; new_accounts: number; paid: number; suspended: number;
@@ -48,3 +48,14 @@ export async function removePhoto(id: string, reason: string): Promise<boolean> 
     const { data, error } = await supabase.storage.from('booth-photos').remove(paths);
     return !error && (data?.length ?? 0) > 0;
 }
+
+export interface Promo { code: string; kind: 'pro_days' | 'event_pass' | 'discount'; amount: number; max_uses: number | null; uses: number; used_by: string | null; expires_at: string | null; active: boolean }
+export interface Referral { referrer: string; referred: string; at: string; rewarded: boolean }
+
+export const billing = (id: string) => call<Billing>('admin_billing', { p_user: id });
+export const recordPayment = (id: string, kind: 'pro' | 'pass', quantity: number) => call<number>('admin_record_payment', { p_user: id, p_kind: kind, p_quantity: quantity });
+export const promos = () => call<Promo[]>('admin_promos');
+export const createPromo = (p: { code: string; kind: Promo['kind']; amount: number; maxUses: number | null; expires: string | null }) =>
+    call<void>('admin_promo_create', { p_code: p.code, p_kind: p.kind, p_amount: p.amount, p_max_uses: p.maxUses, p_expires: p.expires });
+export const setPromoActive = (code: string, active: boolean) => call<void>('admin_promo_set_active', { p_code: code, p_active: active });
+export const referrals = () => call<Referral[]>('admin_referrals');

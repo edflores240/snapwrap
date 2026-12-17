@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import TemplateDesigner, { TemplateConfig } from '@/components/templates/TemplateDesigner';
 import GuestCameraAdmin from '@/components/admin/GuestCameraAdmin';
+import EventPlanBar from '@/components/plans/EventPlanBar';
 import ColorSchemeBar from '@/components/admin/ColorSchemeBar';
 import { applyColorScheme, resolveEventTheme, type ColorScheme } from '@/lib/event-theme';
 import ImageViewer, { viewerButton, viewerButtonPrimary } from '@/components/ui/ImageViewer';
@@ -641,6 +642,8 @@ export default function EventDetailPage() {
                     </button>
                 ))}
             </nav>
+
+            <EventPlanBar eventId={event.id} guestCameraOn={!!event.config?.guestCamera?.enabled} />
 
             {optimizing && (
                 <div className="rounded-2xl border border-[#ECE8DF] bg-white px-5 py-3 text-xs font-bold text-neutral-500 flex items-center gap-3">

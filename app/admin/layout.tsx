@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, createContext, useContext } from 'r
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { claimReferral, myPlan, REFERRAL_CODE_KEY } from '@/lib/plans';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/lib/auth';
 import { Instrument_Serif } from 'next/font/google';
@@ -24,6 +25,7 @@ import {
     LayoutTemplate,
     Plus,
     ShieldCheck,
+    Ticket,
 } from 'lucide-react';
 import Sheet, { sheetRow } from '@/components/admin/Sheet';
 import DesktopBackButton from '@/components/admin/DesktopBackButton';
@@ -61,6 +63,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [pendingReviewCount, setPendingReviewCount] = useState(0);
     const [pendingBookingCount, setPendingBookingCount] = useState(0);
     const [superadmin, setSuperadmin] = useState(false);
+    const [freePlan, setFreePlan] = useState(false);
+
+    useEffect(() => {
+        if (!profile?.id) { setFreePlan(false); return; }
+        myPlan().then((b) => setFreePlan(b?.plan === 'free'));
+        // Whoever invited this account is noted once, now that it exists
+        try {
+            const ref = localStorage.getItem(REFERRAL_CODE_KEY);
+            if (ref) claimReferral(ref).then(() => localStorage.removeItem(REFERRAL_CODE_KEY), () => { });
+        } catch { /* private mode */ }
+    }, [profile?.id, pathname]);
     const [suspension, setSuspension] = useState<{ suspended: boolean; reason: string | null } | null>(null);
 
     // Both answer with an error until the superadmin migration is applied: then nothing extra shows
@@ -260,6 +273,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                     </Link>
                                 );
                             })}
+                            <Link href="/admin/plan" className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]">
+                                <Ticket size={18} strokeWidth={1.75} />
+                                <span className="text-sm font-medium tracking-tight">Plan & invites</span>
+                            </Link>
                             {superadmin && (
                                 <Link href="/superadmin" className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]">
                                     <ShieldCheck size={18} strokeWidth={1.75} />
@@ -291,6 +308,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Main */}
                 <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
                     <main className="flex-1">
+                        {freePlan && /^\/admin\/(profile|bookings)/.test(pathname || '') && (
+                            <div className="border-b border-[var(--sw-line)] bg-[var(--sw-surface2)] px-4 py-3 text-sm">
+                                Your public page and bookings are only visible on Pro. <Link href="/admin/plan" className="font-semibold underline">See plans</Link>
+                            </div>
+                        )}
                         {suspension?.suspended && (
                             <div role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
                                 <strong>Your account is suspended.</strong> Your events are switched off and your public page is hidden.{suspension.reason ? ` Reason: ${suspension.reason}` : ''}
@@ -336,6 +358,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <Link href="/admin/profile/appearance" className={sheetRow} onClick={() => setMoreOpen(false)}><Palette size={19} /> Page design</Link>
                         <Link href="/admin/templates/new" className={sheetRow} onClick={() => setMoreOpen(false)}><LayoutTemplate size={19} /> New print template</Link>
                         <Link href="/admin/settings" className={sheetRow} onClick={() => setMoreOpen(false)}><SettingsIcon size={19} /> Settings</Link>
+                        <Link href="/admin/plan" className={sheetRow} onClick={() => setMoreOpen(false)}><Ticket size={19} /> Plan & invites</Link>
                         {superadmin && <Link href="/superadmin" className={sheetRow} onClick={() => setMoreOpen(false)}><ShieldCheck size={19} /> Superadmin</Link>}
                         <div className="flex items-center justify-between gap-3 min-h-14 px-3 border-t border-[var(--sw-line)] mt-2">
                             <span className="text-[15px] font-medium">Theme</span>

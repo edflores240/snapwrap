@@ -7,20 +7,22 @@ import { ArrowLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import Logo from '@/components/ui/Logo';
 import ThemeToggle from '@/components/ui/ThemeToggle';
-import Tabs from './Tabs';
+import Tabs, { type Tab } from './Tabs';
+import PromosTab from '@/components/superadmin/PromosTab';
+import ReferralsTab from '@/components/superadmin/ReferralsTab';
 import AccountPanel from '@/components/superadmin/AccountPanel';
 import { btnGhost, card, day, input, Pill } from '@/components/superadmin/ui';
 import { ThemeScript, useSwTheme } from '@/lib/sw-theme';
 import { accounts, activity, isPlatformAdmin, message, notSetUp, overview, PAGE_SIZE, type AccountRow, type Activity, type Overview } from '@/lib/superadmin';
 
 type Access = 'checking' | 'yes' | 'no' | 'setup' | 'error';
-const ACTIONS: Record<string, string> = { set_plan: 'Changed plan', suspend: 'Suspended', unsuspend: 'Lifted suspension', lock_event: 'Locked event', unlock_event: 'Unlocked event', remove_photo: 'Removed photo' };
+const ACTIONS: Record<string, string> = { payment: 'Recorded payment from', promo_create: 'Created code', promo_on: 'Switched on code', promo_off: 'Switched off code', set_plan: 'Changed plan', suspend: 'Suspended', unsuspend: 'Lifted suspension', lock_event: 'Locked event', unlock_event: 'Unlocked event', remove_photo: 'Removed photo' };
 
 export default function SuperadminPage() {
     useSwTheme();
     const router = useRouter();
     const [access, setAccess] = useState<Access>('checking');
-    const [tab, setTab] = useState<'accounts' | 'activity'>('accounts');
+    const [tab, setTab] = useState<Tab>('accounts');
     const [selected, setSelected] = useState<string | null>(null);
     const [totals, setTotals] = useState<Overview | null>(null);
     const [typed, setTyped] = useState('');
@@ -51,7 +53,7 @@ export default function SuperadminPage() {
         const fail = (e: unknown) => { if (!stale) setError(message(e)); };
         overview().then((o) => !stale && setTotals(o), fail);
         if (tab === 'accounts') accounts(search, offset).then((r) => !stale && setRows(r), fail);
-        else activity().then((a) => !stale && setLog(a), fail);
+        else if (tab === 'activity') activity().then((a) => !stale && setLog(a), fail);
         return () => { stale = true; };
     }, [access, selected, tab, search, offset]);
 
@@ -127,6 +129,9 @@ export default function SuperadminPage() {
                                 )}
                             </>
                         )}
+
+                        {tab === 'promos' && <PromosTab />}
+                        {tab === 'referrals' && <ReferralsTab />}
 
                         {tab === 'activity' && (
                             <section className={card}>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { REFERRAL_CODE_KEY } from '@/lib/plans';
 import AuthShell, { AuthButton, AuthError, AuthField } from '@/components/auth/AuthShell';
 
 export default function SignupPage() {
@@ -20,6 +21,11 @@ export default function SignupPage() {
             const { data: { session } } = await supabase.auth.getSession();
             if (session) router.replace('/admin/dashboard');
         };
+        // Invited by another operator: kept until the new account exists
+        try {
+            const ref = new URLSearchParams(window.location.search).get('ref');
+            if (ref && /^[A-Za-z0-9]{6,32}$/.test(ref)) localStorage.setItem(REFERRAL_CODE_KEY, ref);
+        } catch { /* private mode */ }
         check();
     }, [router]);
 

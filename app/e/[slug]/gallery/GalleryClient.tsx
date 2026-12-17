@@ -5,6 +5,7 @@ import React, { useEffect, useState, useRef, type CSSProperties } from 'react';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { motion, MotionConfig, type TargetAndTransition } from 'framer-motion';
+import { useEventPlan } from '@/components/plans/useEventPlan';
 import AmbientMotion from '@/components/gallery/AmbientMotion';
 import ImageViewer, { viewerButtonPrimary } from '@/components/ui/ImageViewer';
 import { entranceProps, hoverProps, patternStyle } from '@/lib/gallery-effects';
@@ -79,6 +80,7 @@ interface Props {
 
 export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
     const [event, setEvent] = useState<Event | null>(initialEvent);
+    const eventPlanNow = useEventPlan(event?.id);
     const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
@@ -508,7 +510,7 @@ export default function GalleryClient({ initialEvent, initialPhotos }: Props) {
 
             {/* Footer */}
             <footer className="relative z-10 py-10 text-center opacity-30 text-[10px] font-black uppercase tracking-[0.3em]">
-                Powered by SnapWrap
+                {!eventPlanNow?.paid && 'Powered by SnapWrap'}
             </footer>
         </main>
         </MotionConfig>

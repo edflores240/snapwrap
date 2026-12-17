@@ -6,6 +6,7 @@ import Select from '@/components/ui/Select';
 import Sheet from '@/components/admin/Sheet';
 import { account, message, removePhoto, setEventLocked, setPlan, setSuspended, type Account } from '@/lib/superadmin';
 import type { PlanName } from '@/lib/plans';
+import PaymentCard from './PaymentCard';
 import { btn, btnDanger, btnGhost, card, day, input, Pill } from './ui';
 
 /** A change that needs a yes first */
@@ -75,7 +76,7 @@ export default function AccountPanel({ id, onBack }: { id: string; onBack: () =>
             <div className="grid gap-4 lg:grid-cols-2">
                 <section className={card}>
                     <h3 className="font-semibold">Plan</h3>
-                    <p className="mt-1 text-sm text-[var(--sw-muted)]">Recorded on the account. The app does not limit features by plan yet.</p>
+                    <p className="mt-1 text-sm text-[var(--sw-muted)]">Set by hand, without a payment: a gift or a correction. Use “Record a payment” when money came in.</p>
                     <div className="mt-4 flex flex-wrap items-end gap-3">
                         <label className="flex flex-col gap-1 text-xs font-medium text-[var(--sw-muted)]">Plan
                             <Select value={plan} onChange={(e) => setPlanChoice(e.target.value as PlanName)} className={`${input} w-40`}>
@@ -106,6 +107,8 @@ export default function AccountPanel({ id, onBack }: { id: string; onBack: () =>
                     )}
                 </section>
             </div>
+
+            <PaymentCard planNow={`${data.plan}:${data.plan_until}`} id={id} who={who} onPaid={() => void load()} />
 
             <section className={card}>
                 <h3 className="font-semibold">Events ({data.events.length})</h3>
