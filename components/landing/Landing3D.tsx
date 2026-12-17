@@ -345,6 +345,42 @@ function Story({ onDrawn }: { onDrawn: () => void }) {
   );
 }
 
+/** Turns light while a light section is under it */
+function Header({ loggedIn }: { loggedIn: boolean }) {
+  const [light, setLight] = useState(false);
+  const { scrollY } = useScroll();
+  const check = () => setLight([...document.querySelectorAll('[data-light]')].some(el => {
+    const r = el.getBoundingClientRect();
+    return r.top <= 40 && r.bottom > 40;
+  }));
+  useMotionValueEvent(scrollY, 'change', check);
+  // a reload part of the way down starts on the right one
+  useEffect(() => { const id = requestAnimationFrame(check); return () => cancelAnimationFrame(id); }, []);
+  const quiet = light ? 'text-[#0B0B0C]/70' : 'text-[#F4F2EC]/70';
+
+  return (
+    <header className={`fixed inset-x-0 top-0 z-30 transition-colors duration-300 ${light ? 'text-[#0B0B0C]' : ''}`}>
+      {/* two fades laid over each other: a gradient itself cannot be animated */}
+      <div aria-hidden className={`absolute inset-0 bg-gradient-to-b from-[#0B0B0C] via-[#0B0B0C]/80 to-transparent transition-opacity duration-300 ${light ? 'opacity-0' : ''}`} />
+      <div aria-hidden className={`absolute inset-0 bg-gradient-to-b from-[#F4F2EC] via-[#F4F2EC]/85 to-transparent transition-opacity duration-300 ${light ? '' : 'opacity-0'}`} />
+      <nav className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="SnapWrap home"><Logo size={32} priority /><span className="text-[17px] font-semibold tracking-tight">SnapWrap</span></Link>
+        <div className={`flex items-center gap-1 rounded-full border p-1 transition-colors duration-300 ${light ? 'border-black/10 bg-white/95' : 'border-white/10 bg-[#141416]/95'}`}>
+          <Link href="/explore" className={`hidden rounded-full px-4 py-2 text-sm sm:block ${quiet}`}>Find a booth</Link>
+          {loggedIn ? (
+            <Link href="/admin/dashboard" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Dashboard</Link>
+          ) : (
+            <>
+              <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm ${quiet}`}>Sign in</Link>
+              <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Get started</Link>
+            </>
+          )}
+        </div>
+      </nav>
+    </header>
+  );
+}
+
 export default function Landing3D() {
   const [loggedIn, setLoggedIn] = useState(false);
   const reduce = useReducedMotion();
@@ -392,22 +428,7 @@ export default function Landing3D() {
     <Ready.Provider value={ready}>
     <div className={`${sans.className} min-h-screen bg-[#0B0B0C] text-[#F4F2EC] antialiased selection:bg-[#D4FF3A] selection:text-[#0B0B0C] ${PHOTOS_LOCKED}`}>
       <Loader progress={progress} done={ready} />
-      <header className="fixed inset-x-0 top-0 z-30 bg-gradient-to-b from-[#0B0B0C] via-[#0B0B0C]/80 to-transparent">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="SnapWrap home"><Logo size={32} priority /><span className="text-[17px] font-semibold tracking-tight">SnapWrap</span></Link>
-          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-[#141416]/95 p-1">
-            <Link href="/explore" className="hidden rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 sm:block">Find a booth</Link>
-            {loggedIn ? (
-              <Link href="/admin/dashboard" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Dashboard</Link>
-            ) : (
-              <>
-                <Link href="/admin/login" className="rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70">Sign in</Link>
-                <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Get started</Link>
-              </>
-            )}
-          </div>
-        </nav>
-      </header>
+      <Header loggedIn={loggedIn} />
 
       <Story onDrawn={drawn.done} />
 
@@ -441,7 +462,7 @@ export default function Landing3D() {
 
       {/* ── Guest camera ── */}
       {/* clip, not hidden: hidden would stop the scene inside from sticking */}
-      <section className="relative overflow-clip bg-[#F4F2EC] text-[#0B0B0C]">
+      <section data-light className="relative overflow-clip bg-[#F4F2EC] text-[#0B0B0C]">
         <GuestShutter />
         <div className="relative mx-auto max-w-6xl px-5 pb-28 lg:pb-40">
           <GuestCards />
@@ -483,7 +504,7 @@ export default function Landing3D() {
       </section>
 
       {/* ── The booth computer (desktop app) ── */}
-      <section className="bg-[#F4F2EC] text-[#0B0B0C]">
+      <section data-light className="bg-[#F4F2EC] text-[#0B0B0C]">
         <div className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
           <div className="grid items-center gap-12 lg:grid-cols-[1fr_220px]">
             <Reveal>

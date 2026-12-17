@@ -1,0 +1,11 @@
+/* Two copies of the same list slide by half their length, so the loop has no seam */
+.up { animation: up 48s linear infinite; }
+.down { animation: up 60s linear infinite reverse; }
+.across { animation: across 40s linear infinite; }
+
+@keyframes up { to { transform: translateY(-50%); } }
+@keyframes across { to { transform: translateX(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .up, .down, .across { animation: none; }
+}
