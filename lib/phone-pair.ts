@@ -43,6 +43,31 @@ function parseCmd(raw: unknown): PhoneCmd | null {
 }
 type Msg = { from: string; to?: string; data?: any };
 
+// The video is only the live view, so it is kept light. The photo itself is grabbed on the phone at full
+// size and sent over the data channel when the booth asks for it.
+const PREVIEW_SIDE = 960;
+const PREVIEW_BITRATE = 1_500_000;
+const CHUNK = 16 * 1024;
+const MAX_STILL = 8 * 1024 * 1024;
+
+/** A JSON data channel message of the given type, or null */
+function parseMsg(raw: unknown, type: string): { id: number; size: number } | null {
+    try {
+        const m = typeof raw === 'string' ? JSON.parse(raw) : null;
+        return m && m.type === type ? { id: num(m.id, 0, 1e9, 0), size: num(m.size, 0, MAX_STILL, 0) } : null;
+    } catch { return null; }
+}
+
+/** Phone → booth: a header, then the JPEG in pieces, waiting whenever the channel is full */
+async function sendStill(chan: RTCDataChannel, id: number, blob: Blob | null) {
+    const bytes = blob && blob.size <= MAX_STILL ? await blob.arrayBuffer() : new ArrayBuffer(0);
+    chan.send(JSON.stringify({ type: 'still-data', id, size: bytes.byteLength }));
+    for (let at = 0; at < bytes.byteLength && chan.readyState === 'open'; at += CHUNK) {
+        while (chan.bufferedAmount > 1024 * 1024 && chan.readyState === 'open') await new Promise((r) => setTimeout(r, 20));
+        chan.send(bytes.slice(at, at + CHUNK));
+    }
+}
+
 function open(secret: string, me: string, onSignal: (ev: string, m: Msg) => void, onSubscribed: () => void) {
     const ch: RealtimeChannel = supabase.channel(`pair-${secret}`, { config: { broadcast: { self: false } } });
     for (const ev of ['hello', 'ready', 'offer', 'answer', 'ice', 'bye']) {
@@ -54,7 +79,7 @@ function open(secret: string, me: string, onSignal: (ev: string, m: Msg) => void
 }
 
 /** Booth side: receives the phone's video. */
-export function hostPairing(secret: string, onStream: (s: MediaStream | null) => void, onState: (s: PairState) => void, onCommand?: (c: PhoneCmd) => void): Handle & { sendUi: (u: BoothUi) => void } {
+export function hostPairing(secret: string, onStream: (s: MediaStream | null) => void, onState: (s: PairState) => void, onCommand?: (c: PhoneCmd) => void): Handle & { sendUi: (u: BoothUi) => void; requestStill: (ms?: number) => Promise<Blob | null> } {
     const me = peerId();
     let pc: RTCPeerConnection | null = null;
     let phone: string | null = null; // the one phone we talk to
@@ -62,6 +87,22 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
     let dc: RTCDataChannel | null = null;
     let lastUi: string | null = null;
+    // The photo being received, if the booth is waiting for one
+    let still: { id: number; size: number; got: number; parts: ArrayBuffer[]; done: (b: Blob | null) => void } | null = null;
+    let stillId = 0;
+    const onStillData = (data: unknown) => {
+        if (!still) return;
+        if (typeof data === 'string') {
+            const head = parseMsg(data, 'still-data');
+            if (head?.id !== still.id) return;
+            if (!head.size) still.done(null);
+            else still.size = head.size;
+        } else if (data instanceof ArrayBuffer && still.size) {
+            still.parts.push(data);
+            still.got += data.byteLength;
+            if (still.got >= still.size) still.done(new Blob(still.parts, { type: 'image/jpeg' }));
+        }
+    };
     const pending: RTCIceCandidateInit[] = [];
     const clearGrace = () => { if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; } };
 
@@ -82,8 +123,9 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
             const conn = (pc = new RTCPeerConnection(ICE));
             conn.ondatachannel = (e) => {
                 dc = e.channel;
+                dc.binaryType = 'arraybuffer';
                 dc.onopen = () => { if (lastUi) dc?.send(lastUi); };
-                dc.onmessage = (ev) => { const c = parseCmd(ev.data); if (c) onCommand?.(c); };
+                dc.onmessage = (ev) => { const c = parseCmd(ev.data); if (c) onCommand?.(c); else onStillData(ev.data); };
             };
             conn.ontrack = (e) => { clearGrace(); onStream(e.streams[0] ?? new MediaStream([e.track])); onState('connected'); };
             conn.onicecandidate = (e) => { if (e.candidate) send('ice', phone!, e.candidate.toJSON()); };
@@ -113,6 +155,15 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
 
     onState('waiting');
     return {
+        /** A full-size photo from the phone, or null if it does not arrive in time */
+        requestStill: (ms = 10000) => new Promise<Blob | null>((resolve) => {
+            if (dc?.readyState !== 'open') { resolve(null); return; }
+            still?.done(null);
+            const id = ++stillId;
+            const timer = setTimeout(() => still?.id === id && still.done(null), ms);
+            still = { id, size: 0, got: 0, parts: [], done: (b) => { clearTimeout(timer); still = null; resolve(b); } };
+            dc.send(JSON.stringify({ type: 'still', id }));
+        }),
         sendUi: (u: BoothUi) => {
             lastUi = JSON.stringify(u);
             if (dc?.readyState === 'open') dc.send(lastUi);
@@ -129,7 +180,7 @@ export function hostPairing(secret: string, onStream: (s: MediaStream | null) =>
 }
 
 /** Phone side: sends its camera to the booth. */
-export function joinPairing(secret: string, getStream: () => MediaStream, onState: (s: PairState) => void, onUi?: (u: BoothUi) => void): Handle & { sendCmd: (c: PhoneCmd) => void; replaceVideoTrack: (t: MediaStreamTrack) => Promise<void> } {
+export function joinPairing(secret: string, getStream: () => MediaStream, onState: (s: PairState) => void, onUi?: (u: BoothUi) => void, getStill?: () => Promise<Blob | null>): Handle & { sendCmd: (c: PhoneCmd) => void; replaceVideoTrack: (t: MediaStreamTrack) => Promise<void> } {
     // Same id after a reload, so the booth recognises this phone instead of treating it as a second one
     let me: string;
     try { const k = `sw-pair-peer-${secret}`; me = sessionStorage.getItem(k) || peerId(); sessionStorage.setItem(k, me); } catch { me = peerId(); }
@@ -151,17 +202,27 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
         stream.getTracks().forEach((t) => {
             const sender = conn.addTrack(t, stream);
             if (t.kind === 'video') {
-                // Photos are cropped from this video: keep resolution high instead of letting WebRTC trade it away
+                // Live view only: smooth matters more than sharp, and a weak network must not stall it
+                const { width = 0, height = 0 } = t.getSettings();
                 const p = sender.getParameters();
                 p.encodings = p.encodings?.length ? p.encodings : [{}];
-                p.encodings[0].maxBitrate = 8_000_000;
-                (p as any).degradationPreference = 'maintain-resolution';
+                p.encodings[0].maxBitrate = PREVIEW_BITRATE;
+                p.encodings[0].scaleResolutionDownBy = Math.max(1, Math.max(width, height) / PREVIEW_SIDE);
+                (p as any).degradationPreference = 'maintain-framerate';
                 sender.setParameters(p).catch(() => { });
             }
         });
         // Control channel: created before the offer so the booth receives it with the connection
         const chan = (dc = conn.createDataChannel('ctl'));
-        chan.onmessage = (ev) => { const u = parseUi(ev.data); if (u) onUi?.(u); };
+        chan.onmessage = (ev) => {
+            const want = parseMsg(ev.data, 'still');
+            if (want) {
+                void (getStill?.() ?? Promise.resolve(null)).catch(() => null).then((b) => sendStill(chan, want.id, b)).catch(() => { });
+                return;
+            }
+            const u = parseUi(ev.data);
+            if (u) onUi?.(u);
+        };
         conn.onicecandidate = (e) => { if (e.candidate) sendFn('ice', booth!, e.candidate.toJSON()); };
         conn.onconnectionstatechange = () => {
             if (pc !== conn || closed) return;
@@ -230,7 +291,7 @@ export function joinPairing(secret: string, getStream: () => MediaStream, onStat
 export function usePhonePairing(onStream: (s: MediaStream | null) => void, onCommand?: (c: PhoneCmd) => void) {
     const [secret, setSecret] = useState<string | null>(null);
     const [state, setState] = useState<PairState>('idle');
-    const handle = useRef<(Handle & { sendUi: (u: BoothUi) => void }) | null>(null);
+    const handle = useRef<ReturnType<typeof hostPairing> | null>(null);
     const cb = useRef(onStream);
     cb.current = onStream;
     const cmd = useRef(onCommand);
@@ -249,5 +310,6 @@ export function usePhonePairing(onStream: (s: MediaStream | null) => void, onCom
 
     const url = secret && typeof window !== 'undefined' ? `${window.location.origin}/pair#${secret}` : '';
     const sendUi = useCallback((u: BoothUi) => { lastUi.current = u; handle.current?.sendUi(u); }, []);
-    return { state, url, start, stop, sendUi, active: !!secret };
+    const requestStill = useCallback(() => handle.current?.requestStill() ?? Promise.resolve(null), []);
+    return { state, url, start, stop, sendUi, requestStill, active: !!secret };
 }

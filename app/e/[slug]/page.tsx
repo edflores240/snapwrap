@@ -418,12 +418,16 @@ export default function PublicBoothPage() {
 
 
 
-    const takePhoto = useCallback(() => {
+    /** `still` is a full-size picture from a paired phone; without it the frame comes from the live video */
+    const takePhoto = useCallback((still?: ImageBitmap) => {
         if (!videoRef.current || !canvasRef.current || !selectedTemplate) return;
         const video = videoRef.current;
         const canvas = canvasRef.current;
         // No live picture (camera still starting or stopped): don't store an empty photo
-        if (!video.videoWidth || !video.videoHeight) return;
+        const source = still ?? video;
+        const sourceWidth = still ? still.width : video.videoWidth;
+        const sourceHeight = still ? still.height : video.videoHeight;
+        if (!sourceWidth || !sourceHeight) return;
         const activeFilter = FILTERS.find(f => f.id === selectedFilter)?.css || 'none';
 
         // 1. Calculate the Target Aspect Ratio (from Template Slot Grid)
@@ -431,19 +435,19 @@ export default function PublicBoothPage() {
         const targetRatio = slotAspect(selectedTemplate, currentSlotIndex);
 
         // 2. Video Source Ratio
-        const videoRatio = video.videoWidth / video.videoHeight;
+        const videoRatio = sourceWidth / sourceHeight;
 
-        let sx = 0, sy = 0, sWidth = video.videoWidth, sHeight = video.videoHeight;
+        let sx = 0, sy = 0, sWidth = sourceWidth, sHeight = sourceHeight;
 
         // 3. Crop (Cover Logic)
         if (videoRatio > targetRatio) {
             // Video wider than slot
-            sWidth = video.videoHeight * targetRatio;
-            sx = (video.videoWidth - sWidth) / 2;
+            sWidth = sourceHeight * targetRatio;
+            sx = (sourceWidth - sWidth) / 2;
         } else {
             // Video tall/narrower than slot
-            sHeight = video.videoWidth / targetRatio;
-            sy = (video.videoHeight - sHeight) / 2;
+            sHeight = sourceWidth / targetRatio;
+            sy = (sourceHeight - sHeight) / 2;
         }
 
         canvas.width = sWidth;
@@ -463,7 +467,7 @@ export default function PublicBoothPage() {
         const zx = sx + (sWidth - zWidth) / 2;
         const zy = sy + (sHeight - zHeight) / 2;
 
-        ctx.drawImage(video, zx, zy, zWidth, zHeight, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(source, zx, zy, zWidth, zHeight, 0, 0, canvas.width, canvas.height);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         // Filters are applied by hand: canvas `ctx.filter` is missing or ignored on Safari/iPad, which left saved photos unfiltered
         if (activeFilter !== 'none') applyCssFilterByHand(ctx, canvas.width, canvas.height, activeFilter);
@@ -511,8 +515,10 @@ export default function PublicBoothPage() {
      * Runs a 3-2-1 countdown then captures the current slot.
      */
     // Always the newest takePhoto, so the filter and lens chosen on screen are the ones used when the timer fires
-    const takePhotoRef = useRef<() => string | undefined>(() => undefined);
+    const takePhotoRef = useRef<(still?: ImageBitmap) => string | undefined>(() => undefined);
     useEffect(() => { takePhotoRef.current = takePhoto; });
+    const subStateRef = useRef(captureSubState);
+    useEffect(() => { subStateRef.current = captureSubState; });
     const snapWithCountdown = useCallback((seconds?: number) => {
         if (captureSubState !== 'live') return;
         setCaptureSubState('countdown');
@@ -531,8 +537,17 @@ export default function PublicBoothPage() {
                 setCountdown(null);
                 setFlashActive(true);
                 // Tracked like the countdown so Cancel during the flash still stops the capture
-                countdownRef.current = setTimeout(() => {
-                    const photo = takePhotoRef.current();
+                const shot: ReturnType<typeof setTimeout> = setTimeout(async () => {
+                    let still: ImageBitmap | undefined;
+                    if (remoteRef.current && streamRef.current === remoteRef.current) {
+                        setFlashActive(false);
+                        const blob = await phonePairing.requestStill();
+                        if (blob) still = await createImageBitmap(blob).catch(() => undefined);
+                        // Cancelled, or snapped again, while the photo was on its way
+                        if (countdownRef.current !== shot || subStateRef.current !== 'countdown') { still?.close(); return; }
+                    }
+                    const photo = takePhotoRef.current(still);
+                    still?.close();
                     setFlashActive(false);
                     if (photo) {
                         setCapturedPhotos(prev => {
@@ -544,6 +559,7 @@ export default function PublicBoothPage() {
                     // No picture came back (camera not ready): stay live so the guest can snap again
                     setCaptureSubState(photo ? 'preview' : 'live');
                 }, 150);
+                countdownRef.current = shot;
             }
         };
 
@@ -695,15 +711,13 @@ export default function PublicBoothPage() {
     const phoneShot = Math.max(1, phoneGroups.findIndex(g => g.includes(currentSlotIndex)) + 1);
     const phoneAspect = selectedTemplate ? slotAspect(selectedTemplate, currentSlotIndex) : 1.5;
     const sendPhoneUi = phonePairing.sendUi;
-    // A phone stream starts small and sharpens over the first seconds: only allow the shutter once it is big enough
+    // Only allow the shutter once the phone's picture has arrived. Its size does not matter: the photo is sent at full size.
     const [remoteReady, setRemoteReady] = useState(true);
     useEffect(() => {
         if (!liveStream || liveStream !== remoteRef.current) { setRemoteReady(true); return; }
-        const since = Date.now();
         const t = setInterval(() => {
             const v = videoRef.current;
-            // Sharp enough, or give up waiting after 8s (weak network or small camera): a lower-quality photo beats no photo
-            setRemoteReady(!!v && (Math.min(v.videoWidth, v.videoHeight) >= 480 || Date.now() - since > 8000));
+            setRemoteReady(!!v?.videoWidth);
         }, 500);
         return () => clearInterval(t);
     }, [liveStream]);

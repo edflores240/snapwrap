@@ -36,6 +36,17 @@ export default function PairPhonePage() {
     const getCamera = (facing: 'environment' | 'user') =>
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
 
+    // The booth asks for the photo itself: the full camera picture, not the lighter live view
+    const grabStill = useCallback(() => new Promise<Blob | null>((resolve) => {
+        const v = videoRef.current;
+        if (!v?.videoWidth) { resolve(null); return; }
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext('2d')?.drawImage(v, 0, 0);
+        c.toBlob(resolve, 'image/jpeg', 0.9);
+    }), []);
+
     useEffect(() => {
         if (!secret) return;
         let cancelled = false;
@@ -46,7 +57,7 @@ export default function PairPhonePage() {
                 if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
                 streamRef.current = stream;
                 if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
-                handleRef.current = joinPairing(secret, () => streamRef.current!, (s) => !cancelled && setState(s), (u) => !cancelled && setUi(u));
+                handleRef.current = joinPairing(secret, () => streamRef.current!, (s) => !cancelled && setState(s), (u) => !cancelled && setUi(u), grabStill);
                 try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
             } catch {
                 if (!cancelled) setState('denied');
@@ -60,7 +71,7 @@ export default function PairPhonePage() {
             streamRef.current = null;
             wake?.release().catch(() => { });
         };
-    }, [secret]);
+    }, [secret, grabStill]);
 
     // Flip camera by swapping the track, so the connection is not renegotiated
     const flip = useCallback(async () => {
