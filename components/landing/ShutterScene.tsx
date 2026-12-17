@@ -9,7 +9,7 @@ import type { MotionValue } from 'framer-motion';
 import * as THREE from 'three';
 
 export const SHOTS = [0.3, 0.5, 0.7];
-const PHOTOS = [1, 2, 3].map((n) => `/landing/real/guest-shot-${n}.jpg`);
+const PHOTOS = [1, 2, 3].map((n) => `/landing/real/guest-shot-${n}.webp`);
 const IDEAS = ['Catch the kiss', 'Your table', 'Dance floor moves'];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));

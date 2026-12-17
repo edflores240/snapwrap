@@ -36,7 +36,7 @@ const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / 
 const mix = THREE.MathUtils.lerp;
 
 function usePhoto() {
-  const source = useLoader(THREE.TextureLoader, '/landing/real/strip.jpg');
+  const source = useLoader(THREE.TextureLoader, '/landing/real/strip.webp');
   const texture = useMemo(() => {
     const t = source.clone();
     t.colorSpace = THREE.SRGBColorSpace;
@@ -166,7 +166,7 @@ function Dot({ progress }: { progress: MotionValue<number> }) {
   );
 }
 
-const PRINTS = [1, 2, 3, 4, 5, 6].map(n => `/landing/real/print-${n}.jpg`);
+const PRINTS = [1, 2, 3, 4, 5, 6].map(n => `/landing/real/print-${n}.webp`);
 
 /** Finished prints drifting far behind, for depth */
 function Prints({ progress }: { progress: MotionValue<number> }) {

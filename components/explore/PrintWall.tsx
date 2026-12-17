@@ -5,7 +5,7 @@ const PRINTS: Record<number, [number, number]> = { 1: [520, 780], 2: [720, 480],
 
 function Print({ n, className }: { n: number; className: string }) {
     const [width, height] = PRINTS[n];
-    return <Image src={`/landing/real/print-${n}.jpg`} alt="" width={width} height={height} unoptimized draggable={false} className={`h-auto select-none rounded-lg ${className}`} />;
+    return <Image src={`/landing/real/print-${n}.webp`} alt="" width={width} height={height} unoptimized draggable={false} className={`h-auto select-none rounded-lg ${className}`} />;
 }
 
 /** Real prints drifting past: two columns beside the words on wide screens, one row under them on narrow ones */
