@@ -329,6 +329,8 @@ function Story({ onDrawn }: { onDrawn: () => void }) {
             <Link href="/signup" className={`inline-flex items-center gap-2 rounded-full bg-[#D4FF3A] px-7 py-4 text-[15px] font-semibold text-[#0B0B0C] ${press}`}>Create an account <ArrowUpRight size={18} /></Link>
             <Link href="/admin/login" className={`rounded-full border border-white/15 px-7 py-4 text-[15px] font-medium text-[#F4F2EC]/85 ${press}`}>Sign in</Link>
           </div>
+          {/* the header has no room for this on phones, and it is for hosts rather than booth owners */}
+          <Link href="/explore" className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-[#0B0B0C]/90 px-5 text-sm text-[#F4F2EC]/75 sm:hidden">Planning an event? <span className="font-semibold text-[#D4FF3A] underline underline-offset-4">Find a booth</span></Link>
         </Chapter>
 
         <Chapter progress={scrollYProgress} range={[0.22, 0.3, 0.42, 0.52]} still={!!still}>
@@ -371,8 +373,8 @@ function Header({ loggedIn }: { loggedIn: boolean }) {
             <Link href="/admin/dashboard" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Dashboard</Link>
           ) : (
             <>
-              <Link href="/admin/login" className={`rounded-full px-4 py-2 text-sm ${quiet}`}>Sign in</Link>
-              <Link href="/signup" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Get started</Link>
+              <Link href="/admin/login" className={`whitespace-nowrap rounded-full px-3 py-2 text-sm sm:px-4 ${quiet}`}>Sign in</Link>
+              <Link href="/signup" className={`whitespace-nowrap rounded-full bg-[#D4FF3A] px-3 py-2 text-sm font-semibold text-[#0B0B0C] sm:px-4 ${press}`}>Get started</Link>
             </>
           )}
         </div>
