@@ -233,7 +233,7 @@ function FtpReceiver({ settings, pin, onChange, onError }: { settings: DesktopSe
     return (
         <div className="rounded-lg border border-[#ECE8DF] bg-white p-3 space-y-3">
             <button type="button" role="switch" aria-checked={ftp.enabled} disabled={locked || busy} onClick={() => void apply({ ftpEnabled: !ftp.enabled })} className="flex w-full items-start gap-3 text-left disabled:opacity-50">
-                <span className="mt-0.5 h-4 w-4 shrink-0 rounded border-2" style={{ borderColor: ftp.enabled ? '#2A2724' : '#d4d4d4', background: ftp.enabled ? '#2A2724' : 'transparent' }} />
+                <span className="mt-0.5 h-4 w-4 shrink-0 rounded border-2" style={{ borderColor: ftp.enabled ? 'var(--sw-ink)' : 'var(--sw-line2)', background: ftp.enabled ? 'var(--sw-ink)' : 'transparent' }} />
                 <span>
                     <span className="block text-[12px] font-bold text-[#2A2724]">Receive photos from a Wi-Fi camera (FTP)</span>
                     <span className="block text-[11px] text-neutral-500 leading-snug">For cameras that can send photos to an FTP server. Each photo arrives in the folder above.</span>

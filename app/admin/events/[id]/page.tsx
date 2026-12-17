@@ -846,9 +846,9 @@ export default function EventDetailPage() {
                                                         onClick={() => setBoothSettings({ ...boothSettings, countdownSeconds: s })}
                                                         className="py-3 rounded text-[10px] font-black transition-all border"
                                                         style={{ 
-                                                            backgroundColor: boothSettings.countdownSeconds === s ? boothSettings.themeColor : '#fff',
-                                                            color: boothSettings.countdownSeconds === s ? '#fff' : '#a3a3a3',
-                                                            borderColor: boothSettings.countdownSeconds === s ? boothSettings.themeColor : '#f5f5f5'
+                                                            backgroundColor: boothSettings.countdownSeconds === s ? boothSettings.themeColor : 'var(--sw-surface)',
+                                                            color: boothSettings.countdownSeconds === s ? '#fff' : 'var(--sw-muted)',
+                                                            borderColor: boothSettings.countdownSeconds === s ? boothSettings.themeColor : 'var(--sw-line)'
                                                         }}
                                                     >
                                                         {s}S
@@ -880,9 +880,9 @@ export default function EventDetailPage() {
                                                         key={key}
                                                         onClick={() => setBoothSettings({ ...boothSettings, [key]: !on })}
                                                         className="p-4 rounded-xl border-2 text-left transition-all flex gap-3"
-                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                        style={{ borderColor: on ? boothSettings.themeColor : 'var(--sw-line)', background: on ? `${boothSettings.themeColor}0d` : 'var(--sw-surface)' }}
                                                     >
-                                                        <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : '#d4d4d4', background: on ? boothSettings.themeColor : 'transparent' }} />
+                                                        <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : 'var(--sw-line2)', background: on ? boothSettings.themeColor : 'transparent' }} />
                                                         <span>
                                                             <span className="block text-[11px] font-black text-[#2A2724]">{title}</span>
                                                             <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</span>
@@ -929,7 +929,7 @@ export default function EventDetailPage() {
                                                         key={mode}
                                                         onClick={() => setBoothSettings({ ...boothSettings, printMode: mode })}
                                                         className="p-4 rounded-xl border-2 text-left transition-all"
-                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                        style={{ borderColor: on ? boothSettings.themeColor : 'var(--sw-line)', background: on ? `${boothSettings.themeColor}0d` : 'var(--sw-surface)' }}
                                                     >
                                                         <p className="text-[11px] font-black text-[#2A2724]">{title}</p>
                                                         <p className="text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</p>
@@ -974,9 +974,9 @@ export default function EventDetailPage() {
                                                         type="button"
                                                         onClick={() => setBoothSettings({ ...boothSettings, cameraSource: key })}
                                                         className="p-4 rounded-xl border-2 text-left transition-all flex gap-3"
-                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', background: on ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                                        style={{ borderColor: on ? boothSettings.themeColor : 'var(--sw-line)', background: on ? `${boothSettings.themeColor}0d` : 'var(--sw-surface)' }}
                                                     >
-                                                        <span className="mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : '#d4d4d4', background: on ? boothSettings.themeColor : 'transparent' }} />
+                                                        <span className="mt-0.5 w-4 h-4 rounded-full border-2 flex-shrink-0" style={{ borderColor: on ? boothSettings.themeColor : 'var(--sw-line2)', background: on ? boothSettings.themeColor : 'transparent' }} />
                                                         <span>
                                                             <span className="block text-[11px] font-black text-[#2A2724]">{title}</span>
                                                             <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">{hint}</span>
@@ -996,9 +996,9 @@ export default function EventDetailPage() {
                                             aria-checked={!!boothSettings.requirePin}
                                             onClick={() => setBoothSettings({ ...boothSettings, requirePin: !boothSettings.requirePin })}
                                             className="w-full p-4 rounded-xl border-2 text-left transition-all flex gap-3"
-                                            style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : '#ECE8DF', background: boothSettings.requirePin ? `${boothSettings.themeColor}0d` : '#fff' }}
+                                            style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : 'var(--sw-line)', background: boothSettings.requirePin ? `${boothSettings.themeColor}0d` : 'var(--sw-surface)' }}
                                         >
-                                            <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : '#d4d4d4', background: boothSettings.requirePin ? boothSettings.themeColor : 'transparent' }} />
+                                            <span className="mt-0.5 w-4 h-4 rounded border-2 flex-shrink-0" style={{ borderColor: boothSettings.requirePin ? boothSettings.themeColor : 'var(--sw-line2)', background: boothSettings.requirePin ? boothSettings.themeColor : 'transparent' }} />
                                             <span>
                                                 <span className="block text-[11px] font-black text-[#2A2724]">Require the PIN to leave this booth</span>
                                                 <span className="block text-[10px] text-neutral-500 mt-1 leading-snug">In the desktop app&apos;s kiosk, guests stay on the booth. Going back to admin asks for the operator PIN.</span>

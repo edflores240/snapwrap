@@ -141,15 +141,6 @@ select:focus {
   .gal-drift  { animation: none !important; }
 }
 
-/* Landing page: scrolling feature ticker */
-@keyframes sw-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-.sw-marquee { animation: sw-marquee 38s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .sw-marquee { animation: none; }
-}
 
 /* ═══ Admin / auth theme (light + dark) ═════════════════════════════════════
    Pages keep their utility classes; this layer maps the old cream palette onto tokens so

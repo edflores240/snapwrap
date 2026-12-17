@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Geist, Instrument_Serif } from 'next/font/google';
-import { ArrowUpRight, Camera, LayoutTemplate, Printer, QrCode, Globe, Images } from 'lucide-react';
+import { ArrowUpRight, Camera, Check, Globe, Images, Lock, Plus, Printer, QrCode, WifiOff } from 'lucide-react';
+import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
 import Logo from '@/components/ui/Logo';
 
@@ -29,93 +30,55 @@ function Reveal({ children, delay = 0, className = '' }: { children: React.React
   );
 }
 
-/** A printed strip whose frames develop one after another; the last one fires with a flash */
-function PhotoStrip() {
-  const reduce = useReducedMotion();
-  const frames = [
-    { bg: 'linear-gradient(160deg,#3b2f5c,#c2577a)', head: '#f2c9b0', body: '#1d1a2b' },
-    { bg: 'linear-gradient(160deg,#16424a,#53b6a0)', head: '#e6b896', body: '#0f2a2e' },
-    { bg: 'linear-gradient(160deg,#5c3a14,#f0b545)', head: '#f0c7a4', body: '#2b1b08' },
-  ];
+/** A screen from the app in a plain window frame */
+function Shot({ src, alt, width, height, priority, className = '' }: { src: string; alt: string; width: number; height: number; priority?: boolean; className?: string }) {
   return (
-    <div className="relative" style={{ transform: 'rotate(-3deg)' }}>
-      <div className="w-[190px] sm:w-[220px] rounded-[10px] bg-[#F4F2EC] p-3 pb-14 shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)]">
-        <div className="space-y-3">
-          {frames.map((f, i) => (
-            <motion.div
-              key={i}
-              className="relative aspect-[4/3] overflow-hidden rounded-[4px]"
-              style={{ background: f.bg }}
-              initial={reduce ? false : { opacity: 0, y: 10, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              transition={{ duration: 0.7, ease: EASE, delay: 0.5 + i * 0.55 }}
-            >
-              <div className="absolute left-1/2 top-[30%] h-[26%] w-[20%] -translate-x-1/2 rounded-full" style={{ background: f.head }} />
-              <div className="absolute left-1/2 top-[58%] h-[60%] w-[56%] -translate-x-1/2 rounded-t-[999px]" style={{ background: f.body }} />
-              {i === frames.length - 1 && !reduce && (
-                <motion.div
-                  className="absolute inset-0 bg-white"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: [0, 0.95, 0] }}
-                  transition={{ duration: 0.5, delay: 0.5 + i * 0.55 }}
-                />
-              )}
-            </motion.div>
-          ))}
-        </div>
-        <div className="absolute bottom-4 left-0 right-0 text-center text-[10px] font-semibold uppercase tracking-[0.25em] text-[#0B0B0C]/55">
-          SnapWrap
-        </div>
-      </div>
+    <div className={`overflow-hidden rounded-2xl border border-white/10 bg-[#161618] p-1.5 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)] ${className}`}>
+      <Image src={src} alt={alt} width={width} height={height} priority={priority} sizes="(min-width: 1024px) 660px, 100vw" className="h-auto w-full rounded-[10px]" />
     </div>
   );
 }
 
-const TICKER = ['Fisheye lens', 'Modern filters', 'Burst mode', 'Offline uploads', 'QR delivery', '4×6 and 6×4', 'A4 and Letter', 'Live slideshow', 'Guest camera', 'Print templates', 'One-tap printing'];
-
-const FEATURES = [
+const STEPS = [
   {
-    icon: Camera,
-    title: 'The booth',
-    text: 'Tap, countdown, snap. Fisheye, filters and burst mode on a kiosk that keeps shooting if the wifi drops and uploads when it is back.',
-    span: 'lg:col-span-2',
+    n: '01', title: 'Design the print',
+    text: 'Start from a ready design or a blank sheet. The layout you make is the one guests see on the booth and the one that comes out of the printer.',
+    points: ['Photo slots, text, stickers and shapes', '4×6, 6×4, A4, Letter or your own size', 'See the margin and trim before you print'],
+    shot: { src: '/landing/design.jpg', alt: 'The template editor with a party design open', width: 2000, height: 1250 },
   },
   {
-    icon: QrCode,
-    title: 'Instant delivery',
-    text: 'Every photo gets a QR code. Guests scan, download, done.',
-    span: '',
+    n: '02', title: 'Run the booth',
+    text: 'Open the booth on a tablet or laptop. Guests see themselves, pick a look and watch their print fill up.',
+    points: ['Countdown, burst mode, filters and a fisheye lens', 'Your colors and welcome message for each event', 'Keeps shooting if the wifi drops, uploads when it is back'],
+    shot: { src: '/landing/booth.jpg', alt: 'The booth camera screen with filters, a shutter and the print design filling up', width: 2360, height: 1640 },
   },
   {
-    icon: LayoutTemplate,
-    title: 'Template editor',
-    text: 'Drag slots, stickers and text onto the canvas. Set backgrounds, fit and position. Print on 4×6, 6×4, A4 or your own size.',
-    span: '',
-  },
-  {
-    icon: Printer,
-    title: 'One-tap printing',
-    text: 'Print the second a session ends, or preview first. Two strips to a sheet, and a copy limit per guest to save paper.',
-    span: '',
-  },
-  {
-    icon: Globe,
-    title: 'Your business page',
-    text: 'One link for clients: services, portfolio, FAQ and a way to get in touch, in your colors.',
-    span: '',
-  },
-  {
-    icon: Images,
-    title: 'Guest camera and live gallery',
-    text: 'Guests shoot on their own phones into a shared album. You approve what goes on the live slideshow.',
-    span: 'sm:col-span-2 lg:col-span-3',
+    n: '03', title: 'Print it',
+    text: 'The sheet appears exactly as it will print. One button sends it, two strips to a page if you like.',
+    points: ['Preview first, or print the moment a session ends', 'A copy limit per guest to save paper', 'A sign on screen while the printer is working'],
+    shot: { src: '/landing/print.jpg', alt: 'The print screen showing two photo strips on one 4×6 sheet', width: 2360, height: 1640 },
   },
 ];
 
-const STEPS = [
-  { n: '01', title: 'Design the print', text: 'Build your template and pick the paper. It is the same layout on the booth screen and on the printout.' },
-  { n: '02', title: 'Run the night', text: 'Open the booth link on any tablet or laptop. Guests tap, pose and take their strip home.' },
-  { n: '03', title: 'Send them home with it', text: 'QR downloads, printed strips and a live gallery, all from the same session.' },
+const DESKTOP = [
+  { icon: Printer, title: 'Straight to the printer', text: 'No print dialog for guests. Pick a printer for each event and see whether it is online.' },
+  { icon: WifiOff, title: 'Opens without internet', text: 'Save an event to the computer beforehand, and the booth starts even when the venue wifi does not.' },
+  { icon: Lock, title: 'Locked to the booth', text: 'Kiosk mode and an operator PIN keep guests out of your admin pages.' },
+  { icon: Camera, title: 'Your camera', text: 'Use a webcam, or take in the photos a camera saves to a folder or sends over Wi-Fi by FTP.' },
+];
+
+const BUSINESS = [
+  { icon: QrCode, title: 'QR delivery', text: 'Guests scan a code and download their photos on their own phone.' },
+  { icon: Images, title: 'Guest camera and live slideshow', text: 'Guests add their own shots to a shared album. You approve what reaches the screen.' },
+  { icon: Globe, title: 'Your business page', text: 'One link for clients with your services, portfolio, FAQ and a way to book.' },
+];
+
+const FAQ = [
+  ['What do I need to run a booth?', 'A tablet or laptop with a camera and a web browser. Add a printer if you want to hand out prints.'],
+  ['Which printers work?', 'Printers your computer can already print to. In a browser you confirm in the print dialog; the desktop app sends the print straight through.'],
+  ['Do guests need to install anything?', 'No. They scan a QR code and their photos open in the phone browser.'],
+  ['What happens if the venue wifi drops?', 'An open booth keeps taking photos and uploads them when the connection returns.'],
+  ['What does the desktop app add?', 'It runs on the booth computer and adds direct printing, a printer per event, print statistics, kiosk locking and more camera options.'],
 ];
 
 export default function Home() {
@@ -169,7 +132,7 @@ export default function Home() {
       </header>
 
       {/* Hero */}
-      <section className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 sm:pt-24 lg:grid-cols-[1.25fr_1fr] lg:pb-28">
+      <section className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-20 pt-16 sm:pt-24 lg:grid-cols-[1fr_1.1fr] lg:pb-28">
         <div className="pointer-events-none absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-[#D4FF3A]/[0.07] blur-[120px]" />
         <div className="relative">
           <motion.p
@@ -184,7 +147,7 @@ export default function Home() {
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, ease: EASE, delay: 0.05 }}
-            className="text-[44px] font-semibold leading-[0.98] tracking-[-0.035em] sm:text-7xl lg:text-[88px]"
+            className="text-[44px] font-semibold leading-[0.98] tracking-[-0.035em] sm:text-7xl lg:text-[74px]"
           >
             Photo booths,
             <br />
@@ -214,81 +177,114 @@ export default function Home() {
           </motion.div>
         </div>
 
-        <div className="relative mx-auto flex items-center justify-center py-6 lg:justify-self-end">
-          <PhotoStrip />
-          <motion.div
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, ease: EASE, delay: 2.2 }}
-            className="absolute -left-2 bottom-24 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#161618]/95 px-3.5 py-2.5 shadow-xl backdrop-blur sm:-left-10"
-          >
-            <Printer size={16} className="text-[#D4FF3A]" />
-            <span className="text-xs leading-tight"><span className="block font-semibold">Printing</span><span className="text-[#F4F2EC]/55">2 strips · 6×4</span></span>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, ease: EASE, delay: 2.45 }}
-            className="absolute -right-1 top-6 flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#161618]/95 px-3.5 py-2.5 shadow-xl backdrop-blur sm:-right-8"
-          >
-            <QrCode size={16} className="text-[#D4FF3A]" />
-            <span className="text-xs leading-tight"><span className="block font-semibold">Scan to download</span><span className="text-[#F4F2EC]/55">Ready now</span></span>
-          </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, ease: EASE, delay: 0.2 }}
+          className="relative pb-14 pl-10 sm:pl-16"
+        >
+          <Shot src="/landing/booth.jpg" alt="The SnapWrap booth camera screen" width={2360} height={1640} priority />
+          <div className="absolute bottom-0 left-0 w-[21%] -rotate-6 overflow-hidden rounded-lg shadow-[0_30px_60px_-15px_rgba(0,0,0,0.85)]">
+            <Image src="/landing/strip.jpg" alt="A printed three-photo strip" width={600} height={1800} priority sizes="(min-width: 1024px) 160px, 26vw" className="h-auto w-full" />
+          </div>
+        </motion.div>
+      </section>
+
+      {/* ── How a booth night runs ── */}
+      <section className="border-t border-white/[0.07]">
+        <div className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+          <Reveal>
+            <h2 className="max-w-2xl text-4xl font-semibold leading-[1.02] tracking-[-0.03em] sm:text-6xl">
+              One booth night, <span className={`${serif.className} font-normal italic text-[#F4F2EC]/55`}>start to finish.</span>
+            </h2>
+          </Reveal>
+          <div className="mt-16 space-y-24 lg:space-y-32">
+            {STEPS.map((step, i) => (
+              <Reveal key={step.n} className={`grid items-center gap-10 lg:gap-16 ${i % 2 ? 'lg:grid-cols-[1.45fr_1fr]' : 'lg:grid-cols-[1fr_1.45fr]'}`}>
+                <div className={i % 2 ? 'lg:order-2' : ''}>
+                  <p className={`${serif.className} text-4xl italic text-[#D4FF3A]`}>{step.n}</p>
+                  <h3 className="mt-4 text-3xl font-semibold tracking-tight">{step.title}</h3>
+                  <p className="mt-4 text-base leading-relaxed text-[#F4F2EC]/65">{step.text}</p>
+                  <ul className="mt-6 space-y-3">
+                    {step.points.map(point => (
+                      <li key={point} className="flex gap-3 text-sm text-[#F4F2EC]/80">
+                        <Check size={16} className="mt-0.5 shrink-0 text-[#D4FF3A]" /> {point}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Shot {...step.shot} className={i % 2 ? 'lg:order-1' : ''} />
+              </Reveal>
+            ))}
+          </div>
+          <p className="mt-12 text-center text-xs text-[#F4F2EC]/40">Screens from SnapWrap, shown with drawn sample photos and sample figures.</p>
         </div>
       </section>
 
-      {/* Ticker */}
-      <div className="overflow-hidden border-y border-white/[0.07] py-5" aria-hidden="true">
-        <div className="sw-marquee flex w-max gap-10 whitespace-nowrap text-sm uppercase tracking-[0.2em] text-[#F4F2EC]/40">
-          {[...TICKER, ...TICKER].map((t, i) => (
-            <span key={i} className="flex items-center gap-10">{t}<span className="h-1 w-1 rounded-full bg-[#D4FF3A]/70" /></span>
-          ))}
+      {/* ── The booth computer (desktop app) ── */}
+      <section className="bg-[#F4F2EC] text-[#0B0B0C]">
+        <div className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
+          <Reveal>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0B0B0C]/50">Desktop app</p>
+            <h2 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.02] tracking-[-0.03em] sm:text-6xl">
+              A booth computer that <span className={`${serif.className} font-normal italic`}>behaves itself.</span>
+            </h2>
+          </Reveal>
+          <div className="mt-14 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {DESKTOP.map((f, i) => (
+              <Reveal key={f.title} delay={i * 0.05} className="border-t border-[#0B0B0C]/15 pt-6">
+                <f.icon size={22} />
+                <h3 className="mt-4 text-lg font-semibold tracking-tight">{f.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#0B0B0C]/65">{f.text}</p>
+              </Reveal>
+            ))}
+          </div>
+          <Reveal className="mt-16 grid items-center gap-10 lg:grid-cols-[1fr_1.45fr] lg:gap-16">
+            <div>
+              <h3 className="text-3xl font-semibold tracking-tight">Know your print pace.</h3>
+              <p className="mt-4 text-base leading-relaxed text-[#0B0B0C]/65">See how long a print takes, how many you made in the last hour and when the queue was busiest, for each event.</p>
+            </div>
+            <Shot src="/landing/stats.jpg" alt="Print statistics: prints, average time per print and prints by hour" width={1800} height={1000} />
+          </Reveal>
         </div>
-      </div>
+      </section>
 
-      {/* Features */}
+      {/* ── For the business ── */}
       <section className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
         <Reveal>
           <h2 className="max-w-2xl text-4xl font-semibold leading-[1.02] tracking-[-0.03em] sm:text-6xl">
-            Everything a booth night needs, <span className={`${serif.className} font-normal italic text-[#F4F2EC]/55`}>in one place.</span>
+            Past the print, <span className={`${serif.className} font-normal italic text-[#F4F2EC]/55`}>it keeps working.</span>
           </h2>
         </Reveal>
-        <div className="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f, i) => (
-            <Reveal key={f.title} delay={(i % 3) * 0.06} className={f.span}>
-              <div className={`group h-full rounded-3xl border border-white/[0.08] bg-[#121214] p-7 transition-colors duration-200 ${hoverOnly}:border-white/20`}>
-                <div className="mb-10 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#D4FF3A]/10 text-[#D4FF3A]">
-                  <f.icon size={20} strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-semibold tracking-tight">{f.title}</h3>
-                <p className="mt-2.5 max-w-md text-[15px] leading-relaxed text-[#F4F2EC]/60">{f.text}</p>
-              </div>
+        <div className="mt-14 grid gap-3 sm:grid-cols-3">
+          {BUSINESS.map((f, i) => (
+            <Reveal key={f.title} delay={i * 0.05} className="rounded-3xl border border-white/10 bg-white/[0.03] p-7">
+              <f.icon size={22} className="text-[#D4FF3A]" />
+              <h3 className="mt-8 text-xl font-semibold tracking-tight">{f.title}</h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#F4F2EC]/60">{f.text}</p>
             </Reveal>
           ))}
         </div>
       </section>
 
-      {/* How it runs */}
+      {/* ── Common questions ── */}
       <section className="border-t border-white/[0.07]">
-        <div className="mx-auto max-w-6xl px-5 py-24 lg:py-32">
-          <Reveal>
-            <p className="text-sm uppercase tracking-[0.2em] text-[#D4FF3A]">How a night runs</p>
-          </Reveal>
-          <div className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
-            {STEPS.map((s, i) => (
-              <Reveal key={s.n} delay={i * 0.08}>
-                <div className="border-t border-white/15 pt-6">
-                  <span className={`${serif.className} text-5xl italic text-[#D4FF3A]`}>{s.n}</span>
-                  <h3 className="mt-5 text-2xl font-semibold tracking-tight">{s.title}</h3>
-                  <p className="mt-3 text-[15px] leading-relaxed text-[#F4F2EC]/60">{s.text}</p>
-                </div>
-              </Reveal>
+        <div className="mx-auto max-w-3xl px-5 py-24">
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Common questions</h2>
+          <div className="mt-10 border-t border-white/10">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group border-b border-white/10">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-base font-medium [&::-webkit-details-marker]:hidden">
+                  {q}
+                  <Plus size={18} className="shrink-0 text-[#D4FF3A] transition-transform duration-200 group-open:rotate-45" />
+                </summary>
+                <p className="pb-6 text-sm leading-relaxed text-[#F4F2EC]/65">{a}</p>
+              </details>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Closing call */}
       <section className="px-5 pb-24">
         <Reveal>
           <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[#D4FF3A] px-7 py-16 text-[#0B0B0C] sm:px-14 sm:py-24">
