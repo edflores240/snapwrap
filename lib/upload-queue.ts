@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import { PERMANENT_GUEST_ERRORS } from './guest-camera';
+import { loadCopy } from './local/copy';
+import { uploadable } from './local/push';
 
 /**
  * Background upload queue for booth photos.
@@ -187,13 +189,25 @@ async function refreshPending(status?: QueueStatus) {
     setSnapshot({ pending, status: pending === 0 ? 'idle' : status ?? snapshot.status });
 }
 
+// Photos of an event made offline wait until the server has the event. Asked of the saved copy itself, not of the
+// desktop bridge: the app's hidden pages share this queue and have no bridge. In a browser there is no copy.
+async function ready(items: StoredPhoto[]): Promise<StoredPhoto[]> {
+    return uploadable(items, await loadCopy().catch(() => null));
+}
+
 async function processQueue() {
     if (running) return;
     running = true;
     try {
         for (;;) {
-            const items = await allItems();
-            if (items.length === 0) break;
+            const all = await allItems();
+            if (all.length === 0) break;
+            const items = await ready(all);
+            if (items.length === 0) {
+                setSnapshot({ pending: all.length, status: 'retrying' });
+                scheduleRetry(15_000);
+                break;
+            }
 
             const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
             if (offline) { setSnapshot({ pending: items.length, status: 'offline' }); break; }

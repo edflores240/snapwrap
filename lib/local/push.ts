@@ -67,8 +67,8 @@ export async function pushPending(copy: LocalCopy, remote: Remote): Promise<Push
             if (!theirs && change.kind === 'edit') { out.push({ ...result, problem: 'deleted' }); continue; }
             const values: Row = {};
             for (const column of theirs ? change.columns : Object.keys(mine)) {
-                if (column === 'config') {
-                    const merged = theirs ? mergeConfig(change.before?.config as Row, mine.config as Row, theirs.config as Row) : { value: mine.config, clashed: false };
+                if (column === 'config' && theirs) {
+                    const merged = mergeConfig(change.before?.config as Row, mine.config as Row, theirs.config as Row);
                     result.clashed ||= merged.clashed;
                     values.config = await remote.prepare(merged.value, String(mine.slug));
                 } else if (theirs && change.before) {
@@ -80,7 +80,12 @@ export async function pushPending(copy: LocalCopy, remote: Remote): Promise<Push
                 }
             }
             if (theirs) await remote.update(id, values);
-            else await remote.insert({ ...values, id, created_at: mine.created_at });
+            else {
+                await remote.insert({ ...values, id, created_at: mine.created_at });
+                // its pictures go to storage only now that the link is confirmed to be its own
+                const config = await remote.prepare(mine.config, String(mine.slug));
+                if (!same(config, mine.config)) await remote.update(id, { config });
+            }
         } catch (error) {
             const e = error as { code?: string; message?: string };
             result.problem = e.code === '23505' ? 'link' : /plan_event_limit/.test(e.message ?? '') ? 'plan' : 'error';
@@ -89,6 +94,17 @@ export async function pushPending(copy: LocalCopy, remote: Remote): Promise<Push
         out.push(result);
     }
     return out;
+}
+
+/** Which waiting photos can go now: not those of an event the server does not have yet, and under its link as it is now */
+export function uploadable<T extends { eventId: string; eventSlug: string }>(items: T[], copy: LocalCopy | null): T[] {
+    if (!copy) return items;
+    return items
+        .filter((item) => copy.pending?.[item.eventId]?.kind !== 'create')
+        .map((item) => {
+            const slug = copy.events.find((e) => e.id === item.eventId)?.slug;
+            return typeof slug === 'string' && slug !== item.eventSlug ? { ...item, eventSlug: slug } : item;
+        });
 }
 
 /** Deleting an event the server never got only has to forget it here. null: it is not one of those. */

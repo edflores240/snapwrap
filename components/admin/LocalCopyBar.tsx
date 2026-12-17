@@ -53,6 +53,7 @@ export default function LocalCopyBar({ userId }: { userId: string | undefined })
         window.addEventListener('sw-source', source);
         void run();
         window.addEventListener('sw-pending', changed);
+        window.addEventListener('sw-settled', count);
         // with changes waiting, look for the connection often: Wi-Fi can return without the computer saying so
         let since = 0;
         const again = setInterval(async () => {
@@ -62,7 +63,7 @@ export default function LocalCopyBar({ userId }: { userId: string | undefined })
         }, 30_000);
         window.addEventListener('online', run);
         window.addEventListener('offline', run);
-        return () => { stale = true; clearInterval(again); clearTimeout(soon); window.removeEventListener('sw-pending', changed); window.removeEventListener('sw-source', source); window.removeEventListener('online', run); window.removeEventListener('offline', run); };
+        return () => { stale = true; clearInterval(again); clearTimeout(soon); window.removeEventListener('sw-pending', changed); window.removeEventListener('sw-settled', count); window.removeEventListener('sw-source', source); window.removeEventListener('online', run); window.removeEventListener('offline', run); };
     }, [userId]);
 
     if (!offline && !note && !waiting.length) return null;

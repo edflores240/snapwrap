@@ -98,6 +98,7 @@ While it has a connection the app saves the account (profile, events with their 
 admin screens, and everything upcoming events need to run. Without one, the admin pages read that copy and say so.
 Older events are kept only when "Keep on this computer" is ticked on the event. Events can be created and changed offline (not deleted). They
 are sent when the connection is back: changes to different parts of an event are merged with changes made on the web,
-and where both changed the same part, this computer's version is kept and the app says so. The booth of an event
-created offline needs the connection once, until stage 3.
+and where both changed the same part, this computer's version is kept and the app says so. Booths work for events made offline too.
+Their photos wait on the computer until the event has reached the server. Fonts are saved for the ready designs and
+those already in use; another font may show as a plain one offline.
 

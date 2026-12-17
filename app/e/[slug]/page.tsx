@@ -139,7 +139,9 @@ export default function PublicBoothPage() {
     // Resume any photos left in the queue from a previous session, and warn before closing with unsynced photos
     useEffect(() => { initUploadQueue(); }, []);
     useEffect(() => {
-        if (uploadQueue.pending === 0) return;
+        // Not in the desktop app: it cannot show this question, so asking would just stop the operator leaving.
+        // Its waiting photos are saved on the computer and go up later.
+        if (uploadQueue.pending === 0 || getDesktop()) return;
         const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);

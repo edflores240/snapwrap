@@ -381,7 +381,7 @@ app.whenReady().then(() => {
         if (!fromOurPage(event) || !Array.isArray(raw) || raw.length > 200) throw new Error('invalid');
         let saved = 0;
         for (const path of raw) {
-            if (typeof path !== 'string' || !path.startsWith('/admin/') || classifyRequest(`${ourOrigin}${path}`, 'GET', ourOrigin, SUPABASE_ORIGIN) === 'bypass') continue;
+            if (typeof path !== 'string' || !(path.startsWith('/admin/') || path === '/e/sw-offline-shell') || classifyRequest(`${ourOrigin}${path}`, 'GET', ourOrigin, SUPABASE_ORIGIN) === 'bypass') continue;
             if ((await warmPage(path)).ok && diskCache.get(cacheKey(`${ourOrigin}${path}`))) saved++;
         }
         return { saved };

@@ -7,17 +7,18 @@ import { downloaded, keptEvents, loadCopy, saveCopy, setDownloaded } from './cop
 import { externalizeDataUrls } from '../config-assets';
 import { myPlan } from '../plans';
 import { pushPending, settle, type Remote } from './push';
+import { retryUploadsNow } from '../upload-queue';
+import { saveFonts } from './fonts';
 import type { LocalCopy } from './answer';
 
 type Row = Record<string, unknown> & { id: string; slug: string; date: string; is_active: boolean; config?: unknown };
 const PHOTO = 'id, event_id, user_id, image_url, thumb_url, created_at, is_published';
 // the all-zero event is the empty screen that events made offline are shown with
-const SCREENS = ['/admin/events/00000000-0000-0000-0000-000000000000', '/admin/dashboard', '/admin/events', '/admin/events/new', '/admin/templates/new', '/admin/settings'];
+// and the same for its booth
+const SCREENS = ['/e/sw-offline-shell', '/admin/events/00000000-0000-0000-0000-000000000000', '/admin/dashboard', '/admin/events', '/admin/events/new', '/admin/templates/new', '/admin/settings'];
 
 /** Switched on and not long past, or asked for by the operator */
 const wanted = (e: Row, kept: string[]) => kept.includes(e.id) || (e.is_active && (!e.date || daysUntil(e.date) >= -7));
-
-let running: Promise<string> | null = null;
 
 /** Events are read and written on the server itself here, past whatever is still waiting */
 const DIRECT = ['x-sw-direct', '1'] as const;
@@ -39,30 +40,65 @@ const server: Remote = {
     prepare: async (config, slug) => (await externalizeDataUrls(config, slug)).value,
 };
 
-/** Returns a short note for the operator. Safe to call often: a run already going is joined. */
-export function syncLocalCopy(): Promise<string> {
-    running ??= sync().finally(() => { running = null; });
-    return running;
+/** One run at a time; a call that arrives during a run gets another one after it */
+function oneAtATime(work: () => Promise<string>) {
+    let running: Promise<string> | null = null;
+    let again = false;
+    return () => {
+        if (running) { again = true; return running; }
+        running = (async () => {
+            let note = '';
+            do { again = false; note = (await work()) || note; } while (again);
+            return note;
+        })().finally(() => { running = null; });
+        return running;
+    };
 }
 
-async function sync(): Promise<string> {
-    const desktop = getDesktop();
-    if (!desktop || navigator.onLine === false) return '';
+/** Sending is quick and downloading can take minutes, so neither waits for the other */
+const sendWaiting = oneAtATime(send);
+const downloadFresh = oneAtATime(download);
+
+/** Returns a short note for the operator. Safe to call often. */
+export async function syncLocalCopy(): Promise<string> {
+    const sent = await sendWaiting();
+    const downloaded = await downloadFresh();
+    return [sent, downloaded].filter(Boolean).join(' ');
+}
+
+async function signedIn() {
+    if (!getDesktop() || navigator.onLine === false) return null;
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return '';
-    const userId = session.user.id;
-    const copyAnswersBefore = copyAnswers;
+    return session?.user.id ?? null;
+}
+
+async function send(): Promise<string> {
+    const userId = await signedIn();
+    if (!userId) return '';
     const notes: string[] = [];
     const waiting = await loadCopy().catch(() => null);
     if (waiting?.userId === userId && Object.keys(waiting.pending ?? {}).length) {
         const results = await pushPending(waiting, server);
         // read again: something may have changed while this was being sent
         await saveCopy(settle((await loadCopy()) ?? waiting, results));
+        // show a taken link or a sent event right away
+        window.dispatchEvent(new Event('sw-settled'));
         for (const r of results) {
             if (r.problem === 'deleted') notes.push(`“${r.name}” was deleted on the web, so the changes made here were dropped.`);
             else if (r.clashed) notes.push(`“${r.name}” was also changed on the web in the same place. This computer’s version was kept.`);
         }
     }
+    // photos taken offline that were waiting for a connection, or for their event, can go now
+    retryUploadsNow();
+    return notes.join(' ');
+}
+
+async function download(): Promise<string> {
+    const desktop = getDesktop();
+    const userId = await signedIn();
+    if (!desktop || !userId) return '';
+    const copyAnswersBefore = copyAnswers;
+    const notes: string[] = [];
 
     const need = <T,>(r: { data: T; error: unknown }) => { if (r.error) throw r.error; return r.data; };
 
@@ -82,11 +118,12 @@ async function sync(): Promise<string> {
     // The server dropped out part way: what was read came from the old copy, so leave that as it is
     if (copyAnswers !== copyAnswersBefore) return '';
     // What is still waiting stays as it is here
+    const plan = await myPlan();
+    // read last, so that nothing changed here gets overwritten
     const current = await loadCopy();
     const pending = current?.userId === userId ? current.pending ?? {} : {};
     const mine = (current?.events ?? []).filter((e) => pending[String(e.id)]) as unknown as Row[];
     events = [...mine.filter((m) => !events.some((e) => e.id === m.id)), ...events.map((e) => mine.find((m) => m.id === e.id) ?? e)];
-    const plan = await myPlan();
     await saveCopy({ ...copy, events, pending, eventsLeft: plan ? plan.events_left : current?.eventsLeft ?? null });
 
     const kept = await keptEvents();
@@ -109,6 +146,8 @@ async function sync(): Promise<string> {
             sessionStorage.setItem('sw-screens-saved', JSON.stringify([...saved, ...missing]));
         }
     }
+    void saveFonts(events).catch(() => undefined);
+
     if (failed) notes.push(`${failed} event${failed > 1 ? 's' : ''} could not be downloaded completely.`);
     return notes.join(' ');
 }

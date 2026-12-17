@@ -36,14 +36,19 @@ export function classifyRequest(url: string, method: string, ourOrigin: string, 
 
 const NO_EVENT = '00000000-0000-0000-0000-000000000000';
 
+const NO_BOOTH = 'sw-offline-shell';
+
 /**
- * An event made offline has no saved screen of its own. The screen saved for a made-up id is the same one:
- * it only needs the id swapped.
+ * An event made offline has no saved screen of its own, neither in the admin area nor for its booth. The screen
+ * saved for a made-up event is the same one: it only needs the id or link swapped.
  */
 export function shellFor(url: string, ourOrigin: string): { url: string; find: string; put: string } | null {
     const u = new URL(url);
-    const m = /^\/admin\/events\/([0-9a-f-]{36})$/.exec(u.pathname);
-    return u.origin === ourOrigin && m ? { url: `${ourOrigin}/admin/events/${NO_EVENT}`, find: NO_EVENT, put: m[1] } : null;
+    if (u.origin !== ourOrigin) return null;
+    const admin = /^\/admin\/events\/([0-9a-f-]{36})$/.exec(u.pathname);
+    if (admin) return { url: `${ourOrigin}/admin/events/${NO_EVENT}`, find: NO_EVENT, put: admin[1] };
+    const booth = /^\/e\/([a-z0-9-]+)$/.exec(u.pathname);
+    return booth && booth[1] !== NO_BOOTH ? { url: `${ourOrigin}/e/${NO_BOOTH}`, find: NO_BOOTH, put: booth[1] } : null;
 }
 
 /** Cache file name for a URL: query kept (Next's page data differs by query), fragment dropped */

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { offlineFetch } from '../../lib/local/answer.ts';
-import { dropUnsent, mergeConfig, pushPending, settle } from '../../lib/local/push.ts';
+import { dropUnsent, mergeConfig, pushPending, settle, uploadable } from '../../lib/local/push.ts';
 import { shellFor } from '../src/cache-policy.ts';
 
 const BASE = 'https://db.example.co/rest/v1/events';
@@ -140,4 +140,30 @@ test('deleting an event that was never sent forgets it; any other is left to the
     const after = dropUnsent(s.copy, 'new-id');
     assert.deepEqual([after.pending, after.events.map((e) => e.id)], [{}, ['e1']]);
     assert.equal(dropUnsent(s.copy, 'e1'), null);
+});
+
+test('the booth of an event made offline uses the empty booth screen', () => {
+    const o = 'https://www.snapwrap.online';
+    assert.deepEqual(shellFor(`${o}/e/new-gala`, o), { url: `${o}/e/sw-offline-shell`, find: 'sw-offline-shell', put: 'new-gala' });
+    for (const path of ['/e/new-gala/gallery', '/e/sw-offline-shell', '/e/a%22b', '/e/']) assert.equal(shellFor(o + path, o), null, path);
+});
+
+test('photos wait for their event to reach the server, and follow a renamed link', () => {
+    const copy = { ...base(), events: [...base().events, { id: 'new-id', slug: 'gala-2' }], pending: { 'new-id': { kind: 'create' }, e1: { kind: 'edit' } } };
+    const items = [{ id: 'p1', eventId: 'new-id', eventSlug: 'gala' }, { id: 'p2', eventId: 'e1', eventSlug: 'party' }, { id: 'p3', eventId: 'unknown', eventSlug: 'x' }];
+    assert.deepEqual(uploadable(items, copy).map((i) => i.id), ['p2', 'p3']);
+    assert.deepEqual(uploadable(items, { ...copy, pending: {} }).map((i) => [i.id, i.eventSlug]), [['p1', 'gala-2'], ['p2', 'party'], ['p3', 'x']]);
+    assert.equal(uploadable(items, null), items);
+});
+
+test('a new event reaches the server before its pictures go to storage, so a taken link receives nothing', async () => {
+    const s = rig();
+    await write(s, 'POST', '', { name: 'Gala', slug: 'gala', user_id: 'u1', config: { logo: 'data:x' } });
+    const uploads = [];
+    const prepare = async (config, slug) => { uploads.push(slug); return { logo: 'https://files/x' }; };
+    await pushPending(s.copy, { ...remote({}, { code: '23505' }), prepare });
+    assert.deepEqual(uploads, []);
+    const server = { ...remote({}), prepare };
+    await pushPending(s.copy, server);
+    assert.deepEqual([uploads, server.rows['new-id'].config], [['gala'], { logo: 'https://files/x' }]);
 });
