@@ -599,10 +599,11 @@ export default function Landing3D() {
             <Logo size={26} />
             <span className="text-[15px] font-semibold tracking-tight">SnapWrap</span>
           </Link>
-          <div className="flex items-center gap-6 text-sm text-[#F4F2EC]/55">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-[#F4F2EC]/55">
             <Link href="/admin/login" className={`transition-colors ${hoverOnly}:text-white`}>Sign in</Link>
             <Link href="/signup" className={`transition-colors ${hoverOnly}:text-white`}>Create an account</Link>
             <Link href="/download" className={`transition-colors ${hoverOnly}:text-white`}>Download</Link>
+            <Link href="/privacy" className={`transition-colors ${hoverOnly}:text-white`}>Privacy</Link>
           </div>
         </div>
       </footer>

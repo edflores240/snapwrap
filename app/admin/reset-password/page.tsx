@@ -35,7 +35,7 @@ export default function ResetPasswordPage() {
         if (password !== confirm) { setError('Passwords do not match.'); return; }
         setLoading(true);
         try {
-            const { error } = await supabase.auth.updateUser({ password });
+            const { error } = await supabase.auth.updateUser({ password, data: { has_password: true } });
             if (error) throw error;
             router.push('/admin/dashboard');
         } catch (err: any) {

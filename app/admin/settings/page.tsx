@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, Download, ExternalLink, Loader2, LogOut } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { hasPassword } from '@/lib/oauth';
 import { useAdmin } from '../layout';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import { BASE_EVENT_DEFAULTS, type EventDefaults } from '@/lib/event-defaults';
@@ -84,6 +85,8 @@ export default function SettingsPage() {
     const [confirmPw, setConfirmPw] = useState('');
     const [pwBusy, setPwBusy] = useState(false);
     const [pwMsg, setPwMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+    // Set once a password is saved here; the loaded user does not change until the next visit
+    const [pwSaved, setPwSaved] = useState(false);
 
     // Event defaults
     const [defaults, setDefaults] = useState<EventDefaults>(BASE_EVENT_DEFAULTS);
@@ -117,13 +120,17 @@ export default function SettingsPage() {
         if (newPw.length < 8) { setPwMsg({ kind: 'error', text: 'The new password must be at least 8 characters.' }); return; }
         if (newPw !== confirmPw) { setPwMsg({ kind: 'error', text: 'The new passwords do not match.' }); return; }
         if (!user?.email) return;
+        const needsCurrent = pwSaved || hasPassword(user);
         setPwBusy(true);
         // Prove it is really them before changing the password
-        const check = await supabase.auth.signInWithPassword({ email: user.email, password: currentPw });
-        if (check.error) { setPwBusy(false); setPwMsg({ kind: 'error', text: 'Your current password is not right.' }); return; }
-        const { error } = await supabase.auth.updateUser({ password: newPw });
+        if (needsCurrent) {
+            const check = await supabase.auth.signInWithPassword({ email: user.email, password: currentPw });
+            if (check.error) { setPwBusy(false); setPwMsg({ kind: 'error', text: 'Your current password is not right.' }); return; }
+        }
+        const { error } = await supabase.auth.updateUser({ password: newPw, data: { has_password: true } });
         setPwBusy(false);
         if (error) { setPwMsg({ kind: 'error', text: error.message }); return; }
+        setPwSaved(true);
         setPwMsg({ kind: 'ok', text: 'Password updated.' });
         setCurrentPw(''); setNewPw(''); setConfirmPw('');
     };
@@ -179,6 +186,7 @@ export default function SettingsPage() {
         }
     };
 
+    const needsCurrentPw = pwSaved || !user || hasPassword(user);
     const setDef = <K extends keyof EventDefaults>(k: K, v: EventDefaults[K]) => setDefaults(d => ({ ...d, [k]: v }));
     const memberSince = user?.created_at ? new Date(user.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : null;
 
@@ -228,13 +236,14 @@ export default function SettingsPage() {
                 </form>
 
                 <form onSubmit={changePassword} className="mt-8 border-t border-[var(--sw-line)] pt-6">
-                    <h3 className="text-sm font-semibold">Change password</h3>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                        <input type="password" required value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder="Current password" autoComplete="current-password" className={input} aria-label="Current password" />
+                    <h3 className="text-sm font-semibold">{needsCurrentPw ? 'Change password' : 'Set a password'}</h3>
+                    {!needsCurrentPw && <p className="mt-0.5 text-sm text-[var(--sw-muted)]">You sign in with Google or Facebook. A password also lets you sign in with your email, including in the desktop app.</p>}
+                    <div className={`mt-3 grid gap-3 ${needsCurrentPw ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                        {needsCurrentPw && <input type="password" required value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder="Current password" autoComplete="current-password" className={input} aria-label="Current password" />}
                         <input type="password" required value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="New password" autoComplete="new-password" className={input} aria-label="New password" />
                         <input type="password" required value={confirmPw} onChange={e => setConfirmPw(e.target.value)} placeholder="Confirm new password" autoComplete="new-password" className={input} aria-label="Confirm new password" />
                     </div>
-                    <button type="submit" disabled={pwBusy} className={`${btnPrimary} mt-3`}>{pwBusy ? <Loader2 size={16} className="animate-spin" /> : 'Update password'}</button>
+                    <button type="submit" disabled={pwBusy} className={`${btnPrimary} mt-3`}>{pwBusy ? <Loader2 size={16} className="animate-spin" /> : needsCurrentPw ? 'Update password' : 'Set password'}</button>
                     {pwMsg && <Message kind={pwMsg.kind}>{pwMsg.text}</Message>}
                 </form>
 

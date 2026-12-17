@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import AuthShell, { AuthButton, AuthError, AuthField } from '@/components/auth/AuthShell';
+import SocialButtons from '@/components/auth/SocialButtons';
+import { oauthError } from '@/lib/oauth';
 
 export default function AdminLoginPage() {
     const [email, setEmail] = useState('');
@@ -17,6 +19,10 @@ export default function AdminLoginPage() {
     const router = useRouter();
 
     useEffect(() => {
+        // Back from Google or Facebook without a sign-in
+        const failed = oauthError(window.location.search, window.location.hash);
+        if (failed) setError(failed);
+
         const checkUser = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (session) router.replace('/admin/dashboard');
@@ -103,6 +109,7 @@ export default function AdminLoginPage() {
                     {loading ? <><Loader2 size={16} className="animate-spin" /> Signing in…</> : 'Sign in'}
                 </AuthButton>
             </form>
+            <SocialButtons />
         </AuthShell>
     );
 }

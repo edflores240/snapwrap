@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { REFERRAL_CODE_KEY } from '@/lib/plans';
 import AuthShell, { AuthButton, AuthError, AuthField } from '@/components/auth/AuthShell';
+import SocialButtons from '@/components/auth/SocialButtons';
 
 export default function SignupPage() {
     const router = useRouter();
@@ -15,6 +16,7 @@ export default function SignupPage() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [checkEmail, setCheckEmail] = useState(false);
 
     useEffect(() => {
         const check = async () => {
@@ -46,15 +48,33 @@ export default function SignupPage() {
         try {
             const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/onboarding` } });
             if (error) throw error;
-            if (data.user) {
-                router.push('/onboarding');
-            }
+            // No session yet means the address has to be confirmed from the email first
+            if (data.session) router.push('/onboarding');
+            else setCheckEmail(true);
         } catch (err: any) {
             setError(err.message || 'Failed to create account.');
         } finally {
             setLoading(false);
         }
     };
+
+    if (checkEmail) {
+        return (
+            <AuthShell
+                title="Check your email"
+                subtitle="One more step before you choose your username."
+                footer={<Link href="/admin/login" className="font-medium text-[var(--sw-ink)] hover:underline">← Back to sign in</Link>}
+            >
+                {/* Same words whether or not the address already has an account */}
+                <div role="status" className="rounded-xl border border-[var(--sw-line)] bg-[var(--sw-surface)] p-5 text-[15px] leading-relaxed">
+                    If <span className="break-all font-semibold">{email}</span> is new to SnapWrap, a confirmation link is on its way. Open it to finish setting up. It can take a minute, so check your spam folder too.
+                </div>
+                <button type="button" onClick={() => setCheckEmail(false)} className="mt-4 text-[13px] text-[var(--sw-muted)] hover:text-[var(--sw-ink)]">
+                    Wrong address? Go back
+                </button>
+            </AuthShell>
+        );
+    }
 
     return (
         <AuthShell
@@ -76,6 +96,7 @@ export default function SignupPage() {
                     {loading ? <><Loader2 size={16} className="animate-spin" /> Creating account…</> : 'Create account'}
                 </AuthButton>
             </form>
+            <SocialButtons />
         </AuthShell>
     );
 }
