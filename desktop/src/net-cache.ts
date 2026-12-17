@@ -1,5 +1,5 @@
 import { net, type Session } from 'electron';
-import { cacheKey, classifyRequest } from './cache-policy.ts';
+import { cacheKey, classifyRequest, shellFor } from './cache-policy.ts';
 import type { createDiskCache } from './disk-cache.ts';
 
 type DiskCache = ReturnType<typeof createDiskCache>;
@@ -71,6 +71,11 @@ export function installNetCache(opts: NetCacheOptions): void {
             clearTimeout(timer);
             const hit = fromCache(key, request.url);
             if (hit) return hit;
+            const shell = request.headers.get('accept')?.includes('text/html') ? shellFor(request.url, ourOrigin) : null;
+            const saved = shell && cache.get(cacheKey(shell.url));
+            if (shell && saved) {
+                return new Response(saved.body.toString('utf8').replaceAll(shell.find, shell.put), { status: saved.status, headers: { 'content-type': saved.contentType } });
+            }
             // Nothing recorded: fail as the network would, so the app can show its "No connection" page
             throw error;
         }

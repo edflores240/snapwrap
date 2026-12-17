@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { offlineFetch } from './local/answer';
-import { loadCopy } from './local/copy';
+import { loadCopy, saveCopy } from './local/copy';
 import { noteSource } from './local/source';
 import { withOfflineSession } from './local/session';
 
@@ -13,7 +13,10 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 // Browser / client-side singleton (uses anon key, respects user session)
 // In the desktop app, reads that cannot reach the server are answered from the copy saved on the computer
-const desktopFetch = offlineFetch({ network: (input, init) => fetch(input, init), load: loadCopy, onSource: noteSource });
+const desktopFetch = offlineFetch({
+  network: (input, init) => fetch(input, init), load: loadCopy, onSource: noteSource,
+  save: async (copy) => { await saveCopy(copy); window.dispatchEvent(new Event('sw-pending')); },
+});
 const isDesktop = () => typeof window !== 'undefined' && !!(window as { snapwrapDesktop?: unknown }).snapwrapDesktop;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

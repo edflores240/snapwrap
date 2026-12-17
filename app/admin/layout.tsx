@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import LocalCopyBar from '@/components/admin/LocalCopyBar';
-import { clearCopy } from '@/lib/local/copy';
+import { clearCopy, pendingCount } from '@/lib/local/copy';
 import { claimReferral, myPlan, REFERRAL_CODE_KEY } from '@/lib/plans';
 import type { User } from '@supabase/supabase-js';
 import type { Profile } from '@/lib/auth';
@@ -205,6 +205,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     useEffect(() => { setMoreOpen(false); }, [pathname]);
 
     const handleLogout = async () => {
+        const unsent = await pendingCount();
+        if (unsent && !confirm(`${unsent} event${unsent > 1 ? 's have' : ' has'} changes that are not sent yet. Signing out throws them away. Sign out?`)) return;
         await clearCopy();
         await supabase.auth.signOut();
         router.push('/admin/login');

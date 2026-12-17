@@ -34,6 +34,18 @@ export function classifyRequest(url: string, method: string, ourOrigin: string, 
     return 'bypass';
 }
 
+const NO_EVENT = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * An event made offline has no saved screen of its own. The screen saved for a made-up id is the same one:
+ * it only needs the id swapped.
+ */
+export function shellFor(url: string, ourOrigin: string): { url: string; find: string; put: string } | null {
+    const u = new URL(url);
+    const m = /^\/admin\/events\/([0-9a-f-]{36})$/.exec(u.pathname);
+    return u.origin === ourOrigin && m ? { url: `${ourOrigin}/admin/events/${NO_EVENT}`, find: NO_EVENT, put: m[1] } : null;
+}
+
 /** Cache file name for a URL: query kept (Next's page data differs by query), fragment dropped */
 export function cacheKey(url: string): string {
     const u = new URL(url);

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Eye, Lock, MoreHorizontal, Plus, QrCode, Search, Settings2, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { deleteUnsent } from '@/lib/local/copy';
 import { deleteEventCompletely } from '@/lib/event-cleanup';
 import Sheet, { sheetRow } from '@/components/admin/Sheet';
 import ShareSheet from '@/components/admin/ShareSheet';
@@ -55,7 +56,7 @@ export default function EventsPage() {
 
         setDeletingId(event.id);
         try {
-            await deleteEventCompletely(event);
+            if (!(await deleteUnsent(event.id))) await deleteEventCompletely(event);
             setEvents(prev => prev.filter(e => e.id !== event.id));
         } catch (error) {
             console.error('Error deleting event:', error);

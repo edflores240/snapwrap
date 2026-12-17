@@ -39,6 +39,11 @@ export async function loadBoothEvent(
     deps: { fetchEvent?: (slug: string) => Promise<BoothEvent>; timeoutMs?: number } = {},
 ): Promise<{ event: BoothEvent; source: 'network' | 'pack' }> {
     const fetchEvent = deps.fetchEvent ?? fetchEventFromNetwork;
+    // Changed on this computer and not sent yet: that version is the one to show
+    if (getDesktop()) {
+        const local = await import('./local/copy').then((m) => m.pendingEvent(slug)).catch(() => null);
+        if (local && local.is_active) return { event: local as unknown as BoothEvent, source: 'pack' };
+    }
     try {
         return { event: await withTimeout(fetchEvent(slug), deps.timeoutMs ?? 6000), source: 'network' };
     } catch (error) {

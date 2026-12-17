@@ -96,6 +96,8 @@ It is not notarised, so another Mac asks to allow it under System Settings → P
 
 While it has a connection the app saves the account (profile, events with their designs, the newest photos), the
 admin screens, and everything upcoming events need to run. Without one, the admin pages read that copy and say so.
-Older events are kept only when "Keep on this computer" is ticked on the event. Creating and editing offline is not
-built yet.
+Older events are kept only when "Keep on this computer" is ticked on the event. Events can be created and changed offline (not deleted). They
+are sent when the connection is back: changes to different parts of an event are merged with changes made on the web,
+and where both changed the same part, this computer's version is kept and the app says so. The booth of an event
+created offline needs the connection once, until stage 3.
 
