@@ -25,7 +25,7 @@ const hoverOnly = '[@media(hover:hover)]:hover';
 
 // Everything the page shows. The page stays covered until these have arrived.
 const ASSETS = [
-  ...['strip', 'design', 'booth-final', 'print', 'stats', 'phone-booth'].map(n => `/landing/real/${n}.jpg`),
+  ...['strip', 'design', 'booth-final', 'print', 'stats', 'phone-booth', 'guest-camera', 'guest-album', 'guest-live'].map(n => `/landing/real/${n}.jpg`),
   ...[1, 2, 3, 4, 5, 6].map(n => `/landing/real/print-${n}.jpg`),
 ];
 const loadImage = (src: string) => new Promise<void>((resolve, reject) => {
@@ -92,6 +92,15 @@ const STEPS = [
   },
 ];
 
+const GUEST_CAMERA = [
+  { icon: QrCode, title: 'Scan and shoot', text: 'Guests scan a code on their table and their phone opens the camera. No app, no account.' },
+  { icon: Camera, title: 'Film camera feel', text: 'Disposable, Polaroid and other film looks, a set number of shots each, and photo ideas to chase.' },
+  { icon: Lock, title: 'You decide what shows', text: 'Approve photos before they reach the album, and reveal it when you are ready.' },
+  { icon: Images, title: 'Live on the big screen', text: 'Put approved shots on a projector as they arrive. Printable table cards carry the code.' },
+];
+
+const PHONE_FRAME = 'rounded-[2rem] border border-white/15 bg-[#161618] p-1.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9)] sm:rounded-[2.4rem] sm:p-2';
+
 const START_SMALL = [
   { icon: Smartphone, title: 'Run it on a phone', text: 'Open your event link and the phone is the booth. No app to install.' },
   { icon: QrCode, title: 'Add a phone as the camera', text: 'Booth on a laptop or tablet? Scan a code and your phone becomes its camera, no cable.' },
@@ -108,7 +117,7 @@ const DESKTOP = [
 
 const BUSINESS = [
   { icon: QrCode, title: 'QR delivery', text: 'Guests scan a code and download their photos on their own phone.' },
-  { icon: Images, title: 'Guest camera and live slideshow', text: 'Guests add their own shots to a shared album. You approve what reaches the screen.' },
+  { icon: Images, title: 'Event gallery', text: 'The photos from each event on one page you can share, ready to download.' },
   { icon: Globe, title: 'Your business page', text: 'One link for clients with your services, portfolio, FAQ and a way to book.' },
 ];
 
@@ -116,6 +125,7 @@ const FAQ = [
   ['What do I need to run a booth?', 'A phone, tablet or laptop with a camera and a web browser. Add a printer if you want to hand out prints.'],
   ['Can I use my phone as the camera for a bigger screen?', 'Yes. On the booth, tap the phone button and scan the code. It needs an internet connection, and works best with both on the same wifi.'],
   ['Which printers work?', 'Printers your computer can already print to. In a browser you confirm in the print dialog; the desktop app sends the print straight through.'],
+  ['What is the guest camera?', 'Guests take photos on their own phones during your event, into one shared album. It comes with an event pass or Pro.'],
   ['Do guests need to install anything?', 'No. They scan a QR code and their photos open in the phone browser.'],
   ['What happens if the venue wifi drops?', 'An open booth keeps taking photos and uploads them when the connection returns.'],
   ['What does the desktop app add?', 'It runs on the booth computer and adds direct printing, a printer per event, print statistics, kiosk locking and more camera options.'],
@@ -321,6 +331,46 @@ export default function Landing3D() {
           ))}
         </div>
         <p className="mt-14 text-center text-xs text-[#F4F2EC]/40">Screens from SnapWrap, shown with photos from our own booth events. Print figures are samples.</p>
+      </section>
+
+      {/* ── Guest camera ── */}
+      <section className="relative overflow-hidden border-t border-white/[0.07]">
+        <div className="pointer-events-none absolute right-[-30%] top-[10%] h-[100vh] w-[100vh]" style={{ background: glow(0.07) }} />
+        <div className="relative mx-auto max-w-6xl px-5 py-28 lg:py-40">
+          <Reveal>
+            <p className="text-xs uppercase tracking-[0.35em] text-[#F4F2EC]/55">Guest camera</p>
+            <h2 className={`${serif.className} mt-4 max-w-4xl text-5xl leading-[0.98] sm:text-8xl`}>Every guest is a <span className="italic text-[#D4FF3A]">photographer.</span></h2>
+            <p className="mt-7 max-w-xl text-base leading-relaxed text-[#F4F2EC]/65 sm:text-lg">The booth catches the posed shots. The guest camera catches the rest of the night, from every table, on the phones people already brought.</p>
+          </Reveal>
+
+          {/* the two phones flank the projector screen; on narrow screens they sit under it */}
+          <div className="mt-16 grid grid-cols-2 items-center gap-4 lg:grid-cols-[1fr_2.9fr_1fr] lg:gap-6">
+            <Reveal className="col-span-2 lg:order-2 lg:col-span-1">
+              <Tilt><Shot src="/landing/real/guest-live.jpg" alt="The live slideshow showing a choir on stage, with a code to add your own" width={1920} height={1080} /></Tilt>
+            </Reveal>
+            <Reveal delay={0.08} className="lg:order-1">
+              <div className={PHONE_FRAME}>
+                <Image src="/landing/real/guest-camera.jpg" alt="The guest camera on a phone, with shots left, a photo idea and film looks" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
+              </div>
+            </Reveal>
+            <Reveal delay={0.16} className="lg:order-3">
+              <div className={PHONE_FRAME}>
+                <Image src="/landing/real/guest-album.jpg" alt="The shared album on a phone, showing the most loved photos from guests" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
+              </div>
+            </Reveal>
+          </div>
+
+          <div className="mt-16 grid gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
+            {GUEST_CAMERA.map(({ icon: Icon, title, text }, i) => (
+              <Reveal key={title} delay={i * 0.06} className="border-t border-white/10 pt-6">
+                <Icon size={20} className="text-[#D4FF3A]" />
+                <h3 className="mt-4 text-base font-semibold">{title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#F4F2EC]/55">{text}</p>
+              </Reveal>
+            ))}
+          </div>
+          <p className="mt-12 text-center text-xs text-[#F4F2EC]/40">Included with an event pass or Pro. Screens from SnapWrap with a sample event. Camera and slideshow show our own event photos; the wedding album uses photos from Unsplash.</p>
+        </div>
       </section>
 
       {/* ── Starting small ── */}
