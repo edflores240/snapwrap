@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 
 export interface StoredSettings { printer: string | null; kiosk: boolean; exitPinHash: string | null; cameraFolder: string | null; ftpEnabled: boolean; ftpPort: number; ftpPassword: string | null }
 
-const DEFAULTS: StoredSettings = { printer: null, kiosk: true, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null };
+const DEFAULTS: StoredSettings = { printer: null, kiosk: false, exitPinHash: null, cameraFolder: null, ftpEnabled: false, ftpPort: 2121, ftpPassword: null };
 
 /** 21 is what cameras expect when they cannot set a port; otherwise any ordinary port */
 export function isFtpPort(v: unknown): v is number { return typeof v === 'number' && Number.isInteger(v) && (v === 21 || (v >= 1024 && v <= 65535)); }
@@ -25,7 +25,12 @@ function clean(raw: unknown): StoredSettings {
 /** Per-machine settings in one small JSON file, written atomically (temp file, then rename). */
 export function createSettingsStore(filePath: string) {
     const read = (): StoredSettings => {
-        try { return clean(JSON.parse(readFileSync(filePath, 'utf8'))); } catch { return { ...DEFAULTS }; }
+        try {
+            // Kiosk is saved as "kioskOn". Up to 0.2.0 it was "kiosk", on by default and written along with any
+            // other setting, so that old key says nothing about what the operator wanted
+            const { kioskOn, ...raw } = JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+            return clean({ ...raw, kiosk: kioskOn });
+        } catch { return { ...DEFAULTS }; }
     };
     return {
         get: read,
@@ -33,7 +38,8 @@ export function createSettingsStore(filePath: string) {
             const next = clean({ ...read(), ...patch });
             mkdirSync(dirname(filePath), { recursive: true });
             const tmp = filePath + '.tmp';
-            writeFileSync(tmp, JSON.stringify(next, null, 2));
+            const { kiosk, ...rest } = next;
+            writeFileSync(tmp, JSON.stringify({ ...rest, kioskOn: kiosk }, null, 2));
             renameSync(tmp, filePath);
         },
     };

@@ -1,6 +1,6 @@
 // Kiosk behaviour and the PIN-protected exit.
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,10 +16,15 @@ await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
 let failures = 0;
 async function check(name, fn) { try { await fn(); console.log('PASS', name); } catch (e) { failures++; console.log('FAIL', name, '-', e.message); } }
 
-const launch = (userData = mkdtempSync(join(tmpdir(), 'snapwrap-kiosk-'))) => electron.launch({
-    args: [root, `--user-data-dir=${userData}`],
-    env: { ...process.env, SNAPWRAP_URL: `http://localhost:${PORT}`, SNAPWRAP_KIOSK: '1', SNAPWRAP_TEST_PIN_LOCK_MS: '4000' },
-});
+const launch = (userData = mkdtempSync(join(tmpdir(), 'snapwrap-kiosk-'))) => {
+    // Kiosk is off until the operator turns it on
+    const settings = join(userData, 'settings.json');
+    if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ kioskOn: true }));
+    return electron.launch({
+        args: [root, `--user-data-dir=${userData}`],
+        env: { ...process.env, SNAPWRAP_URL: `http://localhost:${PORT}`, SNAPWRAP_KIOSK: '1', SNAPWRAP_TEST_PIN_LOCK_MS: '4000' },
+    });
+};
 // Real key events through Electron's own input path (Playwright's keyboard skips it)
 const press = (app, keyCode, modifiers = []) => app.evaluate(({ BrowserWindow }, [k, m]) => {
     const wc = BrowserWindow.getAllWindows()[0].webContents;
@@ -28,6 +33,21 @@ const press = (app, keyCode, modifiers = []) => app.evaluate(({ BrowserWindow },
 }, [keyCode, modifiers]);
 const exited = (app) => new Promise((resolve) => app.process().once('exit', () => resolve(true)));
 const stillRunning = async (app, ms = 1500) => !(await Promise.race([exited(app), new Promise((r) => setTimeout(() => r(false), ms))]));
+
+// 0. A fresh install, and one updated from a version that saved kiosk by default, open a normal window
+for (const [what, saved] of [['a fresh install', null], ['an updated install', { printer: 'Canon', kiosk: true }]]) {
+    const userData = mkdtempSync(join(tmpdir(), 'snapwrap-normal-'));
+    writeFileSync(join(userData, 'settings.json'), JSON.stringify(saved ?? {}));
+    const app = await launch(userData);
+    await (await app.firstWindow()).waitForSelector('#ready');
+    await check(`${what} opens a normal window that can be closed`, async () => {
+        const full = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return w.isKiosk() || w.isFullScreen(); });
+        assert.equal(full, false);
+        const gone = exited(app);
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => { });
+        await Promise.race([gone, new Promise((_, rej) => setTimeout(() => rej(new Error('still running')), 5000))]);
+    });
+}
 
 // 1. Window behaviour
 {

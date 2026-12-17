@@ -117,7 +117,7 @@ export default function BoothComputerSection() {
             </div>
 
             <label className="flex items-center gap-3 text-sm font-medium">
-                <input type="checkbox" className="h-5 w-5" checked={settings?.kiosk ?? true} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />
+                <input type="checkbox" className="h-5 w-5" checked={settings?.kiosk ?? false} disabled={locked} onChange={e => void apply({ kiosk: e.target.checked })} />
                 <span>Run as a fullscreen kiosk<span className="block text-xs font-normal text-[var(--sw-muted)]">Applies the next time the app starts.</span></span>
             </label>
 

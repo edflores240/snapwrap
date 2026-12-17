@@ -1,6 +1,6 @@
 // Links that ask for a new tab: pages with no way back open in their own window, which can simply be closed.
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,8 @@ try {
 }
 
 // The installed app starts in kiosk mode: the operator in the admin area still must not get stuck
+mkdirSync(join(tmp, 'kiosk'), { recursive: true });
+writeFileSync(join(tmp, 'kiosk', 'settings.json'), JSON.stringify({ kioskOn: true }));
 const kiosk = await electron.launch({ args: [root, `--user-data-dir=${join(tmp, 'kiosk')}`], env: { ...process.env, SNAPWRAP_URL: `${BASE}/admin/dashboard`, SNAPWRAP_KIOSK: '1' } });
 try {
     const k = await kiosk.firstWindow();

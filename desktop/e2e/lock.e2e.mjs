@@ -1,6 +1,6 @@
 // Kiosk lock: once the booth is showing, guests cannot be taken to the admin area without the operator PIN.
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,8 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
 
+mkdirSync(join(tmp, 'profile'), { recursive: true });
+writeFileSync(join(tmp, 'profile', 'settings.json'), JSON.stringify({ kioskOn: true }));
 const app = await electron.launch({ args: [root, `--user-data-dir=${join(tmp, 'profile')}`], env: { ...process.env, SNAPWRAP_URL: `${BASE}/e/test`, SNAPWRAP_KIOSK: '1' } });
 const page = await app.firstWindow();
 let failures = 0;

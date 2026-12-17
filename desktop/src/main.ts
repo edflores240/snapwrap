@@ -542,10 +542,8 @@ app.whenReady().then(() => {
 
     // The default menu has Reload, Toggle Developer Tools and links to the web: never in the installed app
     if (app.isPackaged) Menu.setApplicationMenu(null);
-    if (kiosk) {
-        // The screen must never go to sleep in the middle of an event
-        powerSaveBlocker.start('prevent-display-sleep');
-    }
+    // The screen must never go to sleep in the middle of an event, kiosk or not
+    if (app.isPackaged || kiosk) powerSaveBlocker.start('prevent-display-sleep');
     const lastBoothFile = join(app.getPath('userData'), 'last-booth.json');
     const offlineHooks: OfflineHooks = {
         offlineStartUrl: () => {
