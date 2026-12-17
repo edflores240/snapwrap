@@ -76,7 +76,7 @@ const STEPS = [
     n: '01', title: 'Design the print',
     text: 'Start from a ready design or a blank sheet. The layout you make is the one guests see on the booth and the one that comes out of the printer.',
     points: ['Photo slots, text, stickers and shapes', '4×6, 6×4, A4, Letter or your own size', 'See the margin and trim before you print'],
-    shot: { src: '/landing/real/design.jpg', alt: 'The template editor with a party design open', width: 2000, height: 1250 },
+    shot: { src: '/landing/real/design.jpg', alt: 'The template editor with a Thanksgiving double photo strip design open', width: 1866, height: 963 },
   },
   {
     n: '02', title: 'Run the booth',
