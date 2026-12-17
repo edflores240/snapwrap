@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState, useSyncE
 import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { motion, transform, useInView, useReducedMotion, useScroll, useTransform, type MotionValue } from 'framer-motion';
+import { motion, transform, useInView, useReducedMotion, useScroll, useTransform, type MotionValue, useMotionValueEvent } from 'framer-motion';
 import Lenis from 'lenis';
 import { Geist, Instrument_Serif } from 'next/font/google';
 import { ArrowUpRight, Camera, Check, Globe, Images, Lock, Plus, Printer, QrCode, Smartphone, WifiOff } from 'lucide-react';
@@ -16,6 +16,7 @@ import { Fan, Float, GhostNumber, PrinterSlot, PrintReel, Spotlight } from './Fl
 
 // The 3D code is large: fetched after the words are on screen
 const Scene = dynamic(() => import('./Scene'), { ssr: false });
+const ShutterScene = dynamic(() => import('./ShutterScene'), { ssr: false });
 
 const sans = Geist({ subsets: ['latin'], display: 'swap' });
 const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], display: 'swap' });
@@ -25,7 +26,7 @@ const hoverOnly = '[@media(hover:hover)]:hover';
 
 // Everything the page shows. The page stays covered until these have arrived.
 const ASSETS = [
-  ...['strip', 'design', 'booth-final', 'print', 'stats', 'phone-booth', 'guest-camera', 'guest-album', 'guest-live'].map(n => `/landing/real/${n}.jpg`),
+  ...['strip', 'design', 'booth-final', 'print', 'stats', 'phone-booth', 'guest-camera', 'guest-album', 'guest-live', 'guest-shot-1', 'guest-shot-2', 'guest-shot-3'].map(n => `/landing/real/${n}.jpg`),
   ...[1, 2, 3, 4, 5, 6].map(n => `/landing/real/print-${n}.jpg`),
 ];
 const loadImage = (src: string) => new Promise<void>((resolve, reject) => {
@@ -92,14 +93,7 @@ const STEPS = [
   },
 ];
 
-const GUEST_CAMERA = [
-  { icon: QrCode, title: 'Scan and shoot', text: 'Guests scan a code on their table and their phone opens the camera. No app, no account.' },
-  { icon: Camera, title: 'Film camera feel', text: 'Disposable, Polaroid and other film looks, a set number of shots each, and photo ideas to chase.' },
-  { icon: Lock, title: 'You decide what shows', text: 'Approve photos before they reach the album, and reveal it when you are ready.' },
-  { icon: Images, title: 'Live on the big screen', text: 'Put approved shots on a projector as they arrive. Printable table cards carry the code.' },
-];
-
-const PHONE_FRAME = 'rounded-[2rem] border border-white/15 bg-[#161618] p-1.5 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9)] sm:rounded-[2.4rem] sm:p-2';
+const PHONE_FRAME = 'rounded-[2rem] border border-black/10 bg-[#161618] p-1.5 shadow-[0_40px_70px_-35px_rgba(40,32,16,0.6)] sm:rounded-[2.4rem] sm:p-2';
 
 const START_SMALL = [
   { icon: Smartphone, title: 'Run it on a phone', text: 'Open your event link and the phone is the booth. No app to install.' },
@@ -185,6 +179,118 @@ const canUse3D = () => {
 const noChange = () => () => { };
 const reducedQuery = () => window.matchMedia('(prefers-reduced-motion: reduce)');
 const onMotionChange = (cb: () => void) => { const q = reducedQuery(); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb); };
+
+const SHUTTER_STEPS = ['Point', 'Snap', 'It is in the album'];
+
+/** The guest camera heading, over a phone that takes its pictures as the page scrolls */
+function GuestShutter() {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useStill();
+  const webgl = useSyncExternalStore<boolean | null>(noChange, canUse3D, () => null);
+  const still = reduce || webgl === false;
+  // the second 3D scene is only set up once it is nearly on screen
+  const near = useInView(ref, { once: true, margin: '100% 0px' });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
+  const [step, setStep] = useState(0);
+  useMotionValueEvent(scrollYProgress, 'change', (p) => setStep(p < 0.22 ? 0 : p < 0.8 ? 1 : 2));
+
+  return (
+    <div ref={ref} className={still ? 'relative' : 'relative h-[360vh]'}>
+      <div className={still ? 'relative pb-16 pt-28 lg:pt-40' : 'sticky top-0 h-[100svh] overflow-hidden'}>
+        {!still && webgl && near && <div className="absolute inset-0"><ShutterScene progress={scrollYProgress} /></div>}
+        <div className={`pointer-events-none relative mx-auto max-w-6xl px-5 ${still ? '' : 'pt-24 lg:flex lg:h-full lg:flex-col lg:justify-center lg:pt-0'}`}>
+          <p className="text-xs uppercase tracking-[0.35em] text-[#0B0B0C]/55">Guest camera</p>
+          <h2 className={`${serif.className} mt-3 max-w-xl text-5xl leading-[0.98] sm:text-7xl lg:text-8xl`}>Every guest is a <span className="italic text-[#567300]">photographer.</span></h2>
+          <p className={`mt-6 max-w-sm text-base leading-relaxed text-[#0B0B0C]/70 sm:text-lg ${still ? '' : 'hidden lg:block'}`}>The booth catches the posed shots. The guest camera catches the rest of the night, from every table, on the phones people already brought.</p>
+          {!still && (
+            <ol aria-hidden className="mt-5 flex gap-5 text-xs uppercase tracking-[0.2em] lg:mt-9">
+              {SHUTTER_STEPS.map((label, i) => (
+                <li key={label} className={`border-t pt-2 transition-colors duration-300 ${i === step ? 'border-[#567300] text-[#0B0B0C]' : 'border-black/10 text-[#0B0B0C]/40'}`}>{label}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const CARD = 'flex h-full flex-col overflow-hidden rounded-[2rem]';
+
+function CardText({ title, children, dark }: { title: string; children: React.ReactNode; dark?: boolean }) {
+  return (
+    <div className="p-7 sm:p-8">
+      <h3 className={`${serif.className} text-3xl leading-none sm:text-4xl`}>{title}</h3>
+      <p className={`mt-3 max-w-md text-sm leading-relaxed ${dark ? 'text-[#F4F2EC]/65' : 'text-[#0B0B0C]/65'}`}>{children}</p>
+    </div>
+  );
+}
+
+/** What the guest camera does, one card each, with the thing itself in the card */
+function GuestCards() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:gap-5">
+      <Reveal className="sm:col-span-2 lg:col-span-4">
+        <div className={`${CARD} bg-white`}>
+          <CardText title="Live on the big screen">Put approved shots on a projector as they arrive. The code in the corner lets the next guest join.</CardText>
+          <div className="mt-auto px-7 sm:px-8">
+            <Image src="/landing/real/guest-live.jpg" alt="The live slideshow showing a choir on stage, with a code to add your own" width={1920} height={1080} unoptimized className="h-auto w-full rounded-t-2xl" />
+          </div>
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.08} className="lg:col-span-2">
+        <div className={`${CARD} bg-[#D4FF3A]`}>
+          <CardText title="Scan and shoot">Guests scan a code on their table and their phone opens the camera. No app, no account.</CardText>
+          <div className="mt-auto flex justify-center px-7 pb-10">
+            <div className="w-48 -rotate-3 rounded-2xl bg-white p-5 text-center shadow-[0_30px_50px_-25px_rgba(40,32,16,0.55)]">
+              <Image src="/landing/real/table-qr.svg" alt="A table card with a code to scan" width={150} height={150} unoptimized className="h-auto w-full" />
+              <p className={`${serif.className} mt-3 text-xl leading-none`}>Scan to add your photos</p>
+            </div>
+          </div>
+        </div>
+      </Reveal>
+
+      <Reveal className="lg:col-span-2">
+        <div className={`${CARD} bg-[#161618] text-[#F4F2EC]`}>
+          <CardText dark title="Film camera feel">Disposable, Polaroid and other film looks, a set number of shots each, and photo ideas to chase.</CardText>
+          <div className="relative mt-auto h-[330px] overflow-hidden">
+            <Image src="/landing/real/guest-camera.jpg" alt="The guest camera on a phone, with film looks and the shutter button" width={1170} height={2340} unoptimized className="absolute bottom-0 left-1/2 h-auto w-[240px] max-w-none -translate-x-1/2" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#161618] to-transparent" />
+          </div>
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.08} className="lg:col-span-2">
+        <div className={`${CARD} bg-white`}>
+          <CardText title="You decide what shows">Approve photos before they reach the album, and reveal it when you are ready.</CardText>
+          <div aria-hidden className="mt-auto space-y-3 px-7 pb-8 sm:px-8">
+            {[1, 2, 3].map(n => (
+              <div key={n} className="flex items-center gap-4 rounded-2xl bg-[#F4F2EC] p-2.5 pr-4">
+                <Image src={`/landing/real/guest-shot-${n}.jpg`} alt="" width={720} height={960} unoptimized className="h-[72px] w-14 rounded-lg object-cover" />
+                <span className="text-sm font-medium">{n < 3 ? 'In the album' : 'Waiting for you'}</span>
+                {n < 3
+                  ? <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#D4FF3A]"><Check size={16} /></span>
+                  : <span className="ml-auto rounded-full bg-[#0B0B0C] px-4 py-2 text-xs font-semibold text-white">Approve</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </Reveal>
+
+      <Reveal delay={0.16} className="lg:col-span-2">
+        <div className={`${CARD} bg-[#E7E0D1]`}>
+          <CardText title="One shared album">Everyone&rsquo;s photos in one place, with the most loved ones on top.</CardText>
+          <div className="relative mt-auto h-[330px]">
+            <div className={`${PHONE_FRAME} absolute left-1/2 top-0 w-[240px] -translate-x-1/2`}>
+              <Image src="/landing/real/guest-album.jpg" alt="The shared album on a phone, showing the most loved photos from guests" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
+            </div>
+          </div>
+        </div>
+      </Reveal>
+    </div>
+  );
+}
 
 /** The scroll story: snap, print, wrap */
 function Story({ onDrawn }: { onDrawn: () => void }) {
@@ -334,42 +440,12 @@ export default function Landing3D() {
       </section>
 
       {/* ── Guest camera ── */}
-      <section className="relative overflow-hidden border-t border-white/[0.07]">
-        <div className="pointer-events-none absolute right-[-30%] top-[10%] h-[100vh] w-[100vh]" style={{ background: glow(0.07) }} />
-        <div className="relative mx-auto max-w-6xl px-5 py-28 lg:py-40">
-          <Reveal>
-            <p className="text-xs uppercase tracking-[0.35em] text-[#F4F2EC]/55">Guest camera</p>
-            <h2 className={`${serif.className} mt-4 max-w-4xl text-5xl leading-[0.98] sm:text-8xl`}>Every guest is a <span className="italic text-[#D4FF3A]">photographer.</span></h2>
-            <p className="mt-7 max-w-xl text-base leading-relaxed text-[#F4F2EC]/65 sm:text-lg">The booth catches the posed shots. The guest camera catches the rest of the night, from every table, on the phones people already brought.</p>
-          </Reveal>
-
-          {/* the two phones flank the projector screen; on narrow screens they sit under it */}
-          <div className="mt-16 grid grid-cols-2 items-center gap-4 lg:grid-cols-[1fr_2.9fr_1fr] lg:gap-6">
-            <Reveal className="col-span-2 lg:order-2 lg:col-span-1">
-              <Tilt><Shot src="/landing/real/guest-live.jpg" alt="The live slideshow showing a choir on stage, with a code to add your own" width={1920} height={1080} /></Tilt>
-            </Reveal>
-            <Reveal delay={0.08} className="lg:order-1">
-              <div className={PHONE_FRAME}>
-                <Image src="/landing/real/guest-camera.jpg" alt="The guest camera on a phone, with shots left, a photo idea and film looks" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
-              </div>
-            </Reveal>
-            <Reveal delay={0.16} className="lg:order-3">
-              <div className={PHONE_FRAME}>
-                <Image src="/landing/real/guest-album.jpg" alt="The shared album on a phone, showing the most loved photos from guests" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
-              </div>
-            </Reveal>
-          </div>
-
-          <div className="mt-16 grid gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
-            {GUEST_CAMERA.map(({ icon: Icon, title, text }, i) => (
-              <Reveal key={title} delay={i * 0.06} className="border-t border-white/10 pt-6">
-                <Icon size={20} className="text-[#D4FF3A]" />
-                <h3 className="mt-4 text-base font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[#F4F2EC]/55">{text}</p>
-              </Reveal>
-            ))}
-          </div>
-          <p className="mt-12 text-center text-xs text-[#F4F2EC]/40">Included with an event pass or Pro. Screens from SnapWrap with a sample event. Camera and slideshow show our own event photos; the wedding album uses photos from Unsplash.</p>
+      {/* clip, not hidden: hidden would stop the scene inside from sticking */}
+      <section className="relative overflow-clip bg-[#F4F2EC] text-[#0B0B0C]">
+        <GuestShutter />
+        <div className="relative mx-auto max-w-6xl px-5 pb-28 lg:pb-40">
+          <GuestCards />
+          <p className="mt-12 text-center text-xs text-[#0B0B0C]/55">Included with an event pass or Pro. Phone and slideshow screens are from SnapWrap with a sample event. The slideshow shows our own event photo; the camera and album use photos from Unsplash.</p>
         </div>
       </section>
 
