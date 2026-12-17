@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraOff, Check, Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import { activeLens, lensesFor, type Lens, type ZoomRange } from '@/lib/phone-lenses';
 import { isPairSecret, joinPairing, type BoothUi, type PairState, type PhoneCmd } from '@/lib/phone-pair';
 
 type Joined = ReturnType<typeof joinPairing>;
@@ -36,6 +37,19 @@ export default function PairPhonePage() {
     const getCamera = (facing: 'environment' | 'user') =>
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
 
+    const [lenses, setLenses] = useState<Lens[]>([]);
+    const [lens, setLens] = useState<string>();
+    // Camera names are only readable once the camera is allowed, so this runs after it starts
+    const findLenses = useCallback(async () => {
+        const track = streamRef.current?.getVideoTracks()[0];
+        if (!track || facingRef.current !== 'environment') { setLenses([]); return; }
+        const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+        const zoom = (track.getCapabilities?.() as { zoom?: ZoomRange } | undefined)?.zoom;
+        const found = lensesFor(devices, zoom);
+        setLenses(found);
+        setLens(activeLens(found, track.getSettings() as { deviceId?: string; zoom?: number }));
+    }, []);
+
     // The booth asks for the photo itself: the full camera picture, not the lighter live view
     const grabStill = useCallback(() => new Promise<Blob | null>((resolve) => {
         const v = videoRef.current;
@@ -57,6 +71,7 @@ export default function PairPhonePage() {
                 if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
                 streamRef.current = stream;
                 if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
+                void findLenses();
                 handleRef.current = joinPairing(secret, () => streamRef.current!, (s) => !cancelled && setState(s), (u) => !cancelled && setUi(u), grabStill);
                 try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
             } catch {
@@ -71,24 +86,43 @@ export default function PairPhonePage() {
             streamRef.current = null;
             wake?.release().catch(() => { });
         };
-    }, [secret, grabStill]);
+    }, [secret, grabStill, findLenses]);
 
-    // Flip camera by swapping the track, so the connection is not renegotiated
+    /** Swaps the track, so the connection is not renegotiated */
+    const show = useCallback(async (stream: MediaStream) => {
+        const old = streamRef.current;
+        await handleRef.current?.replaceVideoTrack(stream.getVideoTracks()[0]);
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
+        old?.getTracks().forEach((t) => t.stop());
+    }, []);
+
     const flip = useCallback(async () => {
         if (flipping) return;
         setFlipping(true);
         try {
             const next = facingRef.current === 'environment' ? 'user' : 'environment';
             const stream = await getCamera(next);
-            const old = streamRef.current;
-            await handleRef.current?.replaceVideoTrack(stream.getVideoTracks()[0]);
-            streamRef.current = stream;
             facingRef.current = next;
-            if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play().catch(() => { }); }
-            old?.getTracks().forEach((t) => t.stop());
+            await show(stream);
+            await findLenses();
         } catch { /* keep the current camera */ }
         setFlipping(false);
-    }, [flipping]);
+    }, [flipping, show, findLenses]);
+
+    const pickLens = useCallback(async (l: Lens) => {
+        if (flipping) return;
+        setFlipping(true);
+        try {
+            if (l.deviceId) {
+                await show(await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: l.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }));
+            } else {
+                await streamRef.current?.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: l.zoom } as MediaTrackConstraintSet] });
+            }
+            setLens(l.key);
+        } catch { /* keep the current lens */ }
+        setFlipping(false);
+    }, [flipping, show]);
 
     const cmd = (c: PhoneCmd) => { navigator.vibrate?.(c === 'shutter' ? 40 : 15); handleRef.current?.sendCmd(c); };
 
@@ -144,6 +178,16 @@ export default function PairPhonePage() {
 
             {/* Controls, in the thumb zone */}
             <div className="shrink-0 px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                {lenses.length > 0 && phase !== 'preview' && phase !== 'done' && (
+                    <div className="mb-3 flex justify-center gap-2" role="group" aria-label="Camera lens">
+                        {lenses.map((l) => (
+                            <button key={l.key} onClick={() => pickLens(l)} disabled={flipping || phase === 'countdown'} aria-pressed={lens === l.key}
+                                className={`h-11 min-w-11 rounded-full px-3 text-sm font-semibold tabular-nums active:scale-95 disabled:opacity-50 ${lens === l.key ? 'bg-[#D4FF3A] text-black' : 'bg-white/10 text-white'}`}>
+                                {l.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="flex min-h-[88px] items-center justify-center">
                     {phase === 'ready' && (
                         <button onClick={() => cmd('start')} className="h-14 min-w-48 rounded-full bg-white px-8 text-base font-semibold text-black active:scale-95">Start</button>
@@ -160,7 +204,7 @@ export default function PairPhonePage() {
                             <button onClick={() => cmd('keep')} className="h-14 flex-1 rounded-full bg-white text-base font-semibold text-black active:scale-95">Use photo</button>
                         </div>
                     )}
-                    {warming && live && <p className="absolute -mt-24 text-xs text-white/60">Sharpening the picture…</p>}
+                    {warming && live && <p className="absolute -mt-24 text-xs text-white/60">Starting the picture…</p>}
                     {phase === 'pick-template' && <p className="text-sm text-white/50">Waiting for the booth…</p>}
                 </div>
                 {phase === 'preview' && <p className="mt-1 text-center text-xs text-white/50">Check the photo on the booth screen.</p>}
