@@ -29,12 +29,15 @@ const ASSETS = [
   ...['strip', 'design', 'booth-final', 'print', 'stats', 'phone-booth', 'guest-camera', 'guest-album', 'guest-live', 'guest-shot-1', 'guest-shot-2', 'guest-shot-3'].map(n => `/landing/real/${n}.jpg`),
   ...[1, 2, 3, 4, 5, 6].map(n => `/landing/real/print-${n}.jpg`),
 ];
-const loadImage = (src: string) => new Promise<void>((resolve, reject) => {
+const loadImage = (src: string, retries = 1) => new Promise<void>((resolve, reject) => {
   const img = new window.Image();
   img.onload = () => { img.decode().then(resolve, () => resolve()); };
-  img.onerror = () => reject(new Error(src));
+  // a phone connection can drop one request: ask once more before giving up on the picture
+  img.onerror = () => { if (retries) loadImage(src, retries - 1).then(resolve, reject); else reject(new Error(src)); };
   img.src = src;
 });
+// The longest the loading screen stays. It only matters when something never arrives: a missing file fails at once.
+const MAX_WAIT_MS = 60_000;
 
 const glow = (a: number) => `radial-gradient(closest-side, rgba(212,255,58,${a}), rgba(212,255,58,${a / 2}) 45%, transparent)`;
 // Safari (and every browser on iPhone) is left to scroll by itself: smoothing it in script stutters there
@@ -67,7 +70,7 @@ function Reveal({ children, delay = 0, className = '' }: { children: React.React
 function Shot({ src, alt, width, height, priority, className = '' }: { src: string; alt: string; width: number; height: number; priority?: boolean; className?: string }) {
   return (
     <div className={`overflow-hidden rounded-2xl border border-white/10 bg-[#161618] p-1.5 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)] ${className}`}>
-      <Image src={src} alt={alt} width={width} height={height} priority={priority} unoptimized className="h-auto w-full rounded-[10px]" />
+      <Image loading="eager" src={src} alt={alt} width={width} height={height} priority={priority} unoptimized className="h-auto w-full rounded-[10px]" />
     </div>
   );
 }
@@ -234,7 +237,7 @@ function GuestCards() {
         <div className={`${CARD} bg-white`}>
           <CardText title="Live on the big screen">Put approved shots on a projector as they arrive. The code in the corner lets the next guest join.</CardText>
           <div className="mt-auto px-7 sm:px-8">
-            <Image src="/landing/real/guest-live.jpg" alt="The live slideshow showing a choir on stage, with a code to add your own" width={1920} height={1080} unoptimized className="h-auto w-full rounded-t-2xl" />
+            <Image loading="eager" src="/landing/real/guest-live.jpg" alt="The live slideshow showing a choir on stage, with a code to add your own" width={1920} height={1080} unoptimized className="h-auto w-full rounded-t-2xl" />
           </div>
         </div>
       </Reveal>
@@ -244,7 +247,7 @@ function GuestCards() {
           <CardText title="Scan and shoot">Guests scan a code on their table and their phone opens the camera. No app, no account.</CardText>
           <div className="mt-auto flex justify-center px-7 pb-10">
             <div className="w-48 -rotate-3 rounded-2xl bg-white p-5 text-center shadow-[0_30px_50px_-25px_rgba(40,32,16,0.55)]">
-              <Image src="/landing/real/table-qr.svg" alt="A table card with a code to scan" width={150} height={150} unoptimized className="h-auto w-full" />
+              <Image loading="eager" src="/landing/real/table-qr.svg" alt="A table card with a code to scan" width={150} height={150} unoptimized className="h-auto w-full" />
               <p className={`${serif.className} mt-3 text-xl leading-none`}>Scan to add your photos</p>
             </div>
           </div>
@@ -255,7 +258,7 @@ function GuestCards() {
         <div className={`${CARD} bg-[#161618] text-[#F4F2EC]`}>
           <CardText dark title="Film camera feel">Disposable, Polaroid and other film looks, a set number of shots each, and photo ideas to chase.</CardText>
           <div className="relative mt-auto h-[330px] overflow-hidden">
-            <Image src="/landing/real/guest-camera.jpg" alt="The guest camera on a phone, with film looks and the shutter button" width={1170} height={2340} unoptimized className="absolute bottom-0 left-1/2 h-auto w-[240px] max-w-none -translate-x-1/2" />
+            <Image loading="eager" src="/landing/real/guest-camera.jpg" alt="The guest camera on a phone, with film looks and the shutter button" width={1170} height={2340} unoptimized className="absolute bottom-0 left-1/2 h-auto w-[240px] max-w-none -translate-x-1/2" />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#161618] to-transparent" />
           </div>
         </div>
@@ -267,7 +270,7 @@ function GuestCards() {
           <div aria-hidden className="mt-auto space-y-3 px-7 pb-8 sm:px-8">
             {[1, 2, 3].map(n => (
               <div key={n} className="flex items-center gap-4 rounded-2xl bg-[#F4F2EC] p-2.5 pr-4">
-                <Image src={`/landing/real/guest-shot-${n}.jpg`} alt="" width={720} height={960} unoptimized className="h-[72px] w-14 rounded-lg object-cover" />
+                <Image loading="eager" src={`/landing/real/guest-shot-${n}.jpg`} alt="" width={720} height={960} unoptimized className="h-[72px] w-14 rounded-lg object-cover" />
                 <span className="text-sm font-medium">{n < 3 ? 'In the album' : 'Waiting for you'}</span>
                 {n < 3
                   ? <span className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-[#D4FF3A]"><Check size={16} /></span>
@@ -283,7 +286,7 @@ function GuestCards() {
           <CardText title="One shared album">Everyone&rsquo;s photos in one place, with the most loved ones on top.</CardText>
           <div className="relative mt-auto h-[330px]">
             <div className={`${PHONE_FRAME} absolute left-1/2 top-0 w-[240px] -translate-x-1/2`}>
-              <Image src="/landing/real/guest-album.jpg" alt="The shared album on a phone, showing the most loved photos from guests" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
+              <Image loading="eager" src="/landing/real/guest-album.jpg" alt="The shared album on a phone, showing the most loved photos from guests" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[1.6rem] sm:rounded-[1.9rem]" />
             </div>
           </div>
         </div>
@@ -314,7 +317,7 @@ function Story({ onDrawn }: { onDrawn: () => void }) {
         )}
 
         {/* Without motion (or 3D): the print itself, standing still */}
-        {still && <Image src="/landing/real/strip.jpg" alt="A printed three-photo strip" width={600} height={1800} className="absolute right-[10%] top-32 hidden w-[240px] rotate-3 rounded-lg lg:block" />}
+        {still && <Image loading="eager" src="/landing/real/strip.jpg" alt="A printed three-photo strip" width={600} height={1800} className="absolute right-[10%] top-32 hidden w-[240px] rotate-3 rounded-lg lg:block" />}
 
         <Chapter progress={scrollYProgress} range={[0, 0.14, 0.24]} still={!!still}>
           <p className="mb-6 text-xs uppercase tracking-[0.35em] text-[#F4F2EC]/55">Photo booth software</p>
@@ -400,8 +403,10 @@ export default function Landing3D() {
     let alive = true;
     const loaders = [...ASSETS.map(src => () => loadImage(src)), () => document.fonts.ready,
       // No 3D for people who ask for less motion, or without WebGL: nothing to wait for
-      () => (reducedQuery().matches || !canUse3D() ? Promise.resolve() : drawn.promise)];
-    void preload(loaders, p => { if (alive) setProgress(p); }, 12000).then(() => { if (alive) setReady(true); });
+      () => (reducedQuery().matches || !canUse3D() ? Promise.resolve() : drawn.promise),
+      // the second scene is set up further down the page, but its code is fetched now
+      () => (reducedQuery().matches || !canUse3D() ? Promise.resolve() : import('./ShutterScene'))];
+    void preload(loaders, p => { if (alive) setProgress(p); }, MAX_WAIT_MS).then(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, [drawn]);
 
@@ -498,7 +503,7 @@ export default function Landing3D() {
             <Float still={still} delay={2.6} className="bottom-[8%] -left-3 sm:-left-16"><Images size={15} className="text-[#D4FF3A]" /> Save as GIF</Float>
           <Tilt side={-1}>
             <div className="mx-auto w-full max-w-[300px] rounded-[2.75rem] border border-white/15 bg-[#161618] p-2.5 shadow-[0_50px_100px_-30px_rgba(0,0,0,0.9)]">
-              <Image src="/landing/real/phone-booth.jpg" alt="The booth running on a phone, with filters, a shutter and the print design filling up" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[2.2rem]" />
+              <Image loading="eager" src="/landing/real/phone-booth.jpg" alt="The booth running on a phone, with filters, a shutter and the print design filling up" width={1170} height={2340} unoptimized className="h-auto w-full rounded-[2.2rem]" />
             </div>
           </Tilt>
           </div>

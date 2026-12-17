@@ -25,7 +25,7 @@ function Reel({ x, still, tilt }: { x: MotionValue<number>; still: boolean; tilt
   return (
     <motion.div key={String(still)} style={still ? undefined : { x }} className="flex w-max items-center gap-4 will-change-transform">
       {PRINTS.map((n, i) => (
-        <Image key={i} src={`/landing/real/print-${n}.jpg`} alt="" width={600} height={900} unoptimized
+        <Image loading="eager" key={i} src={`/landing/real/print-${n}.jpg`} alt="" width={600} height={900} unoptimized
           className="h-40 w-auto rounded-md shadow-md sm:h-56" style={{ rotate: `${(i % 2 ? -1 : 1) * tilt}deg` }} />
       ))}
     </motion.div>
@@ -76,7 +76,7 @@ export function PrinterSlot({ still }: { still: boolean }) {
       <div className="relative z-10 h-7 rounded-full bg-[#0B0B0C] shadow-xl"><span className="absolute inset-x-5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-black shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]" /><span className="absolute right-3 top-2 h-1.5 w-1.5 rounded-full bg-[#D4FF3A]" /></div>
       <div className="-mt-3.5 h-[360px] overflow-hidden px-4">
         <motion.div key={String(still)} style={still ? undefined : { y }}>
-          <Image src="/landing/real/strip.jpg" alt="" width={600} height={1800} unoptimized className="w-full shadow-xl" style={{ height: 'auto' }} />
+          <Image loading="eager" src="/landing/real/strip.jpg" alt="" width={600} height={1800} unoptimized className="w-full shadow-xl" style={{ height: 'auto' }} />
         </motion.div>
       </div>
     </div>
@@ -113,7 +113,7 @@ export function Fan({ still }: { still: boolean }) {
     <div ref={ref} aria-hidden className="pointer-events-none absolute bottom-[-70px] right-[120px] hidden h-[380px] w-[230px] lg:block">
       {[{ n: 2, rotate: spreadA, x: xa, rest: -16, dx: -70 }, { n: 4, rotate: spreadB, x: xb, rest: 14, dx: 70 }, { n: 1, rotate: undefined, x: undefined, rest: -2, dx: 0 }].map((p) => (
         <motion.div key={`${p.n}${still}`} className="absolute inset-0 flex items-end justify-center" style={still || !p.rotate ? { rotate: p.rest, x: p.dx, transformOrigin: '50% 100%' } : { rotate: p.rotate, x: p.x, transformOrigin: '50% 100%' }}>
-          <Image src={`/landing/real/print-${p.n}.jpg`} alt="" width={600} height={900} unoptimized className="max-h-full w-auto rounded-md shadow-lg" />
+          <Image loading="eager" src={`/landing/real/print-${p.n}.jpg`} alt="" width={600} height={900} unoptimized className="max-h-full w-auto rounded-md shadow-lg" />
         </motion.div>
       ))}
     </div>
