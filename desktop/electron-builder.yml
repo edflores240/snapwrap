@@ -11,16 +11,17 @@ win:
     - target: nsis
       arch: [x64]
   icon: build/icon-win.png
+  artifactName: SnapWrapBooth-Setup-${version}.${ext}
   # No signing certificate yet: the installer is unsigned (see README)
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
-# macOS is only for checking the app on a developer machine, not for shipping
+# macOS is built unpacked for Apple Silicon and Intel; the workflow signs each and makes the disk images
 mac:
   target:
     - target: dir
-      arch: [arm64]
+      arch: [arm64, x64]
   identity: null
   icon: build/icon-mac.png
 # No publish block: automatic updates are phase 4

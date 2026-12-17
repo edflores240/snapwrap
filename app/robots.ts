@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
             userAgent: '*',
             allow: ['/', '/explore', '/u/'],
             // Private or per-visitor pages: admin, guest sessions, client booking links, pairing, the booth itself
-            disallow: ['/admin', '/g/', '/e/', '/book/', '/pair/', '/booth', '/gallery', '/onboarding', '/signup', '/download'],
+            disallow: ['/admin', '/g/', '/e/', '/book/', '/pair/', '/booth', '/gallery', '/onboarding', '/signup', '/download/'],
         }],
         sitemap: `${SITE_URL}/sitemap.xml`,
     };
