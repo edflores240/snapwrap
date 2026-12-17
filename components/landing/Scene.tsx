@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import type { MotionValue } from 'framer-motion';
 import * as THREE from 'three';
@@ -58,7 +58,7 @@ function useLayout() {
     : { x: -viewport.width * 0.03, y: -viewport.height * 0.19, scale: Math.min(0.58, viewport.width / 7.6), sScale: Math.min(0.56, viewport.width / 7.8) };
 }
 
-function Ribbon({ progress }: { progress: MotionValue<number> }) {
+function Ribbon({ progress, play }: { progress: MotionValue<number>; play: boolean }) {
   const photo = usePhoto();
   const curve = useMemo(sCurve, []);
   const layout = useLayout();
@@ -91,9 +91,10 @@ function Ribbon({ progress }: { progress: MotionValue<number> }) {
 
   useFrame(({ clock, pointer }) => {
     const p = progress.get();
-    born.current ??= clock.elapsedTime;
+    // The clock for the entrance starts when the page is uncovered, so it is seen
+    if (play) born.current ??= clock.elapsedTime;
     // The strip feeds out of the top once, like a booth printer
-    const out = 1 - Math.pow(1 - clamp((clock.elapsedTime - born.current - 0.35) / 1.5), 3);
+    const out = born.current === null ? 0 : 1 - Math.pow(1 - clamp((clock.elapsedTime - born.current - 0.35) / 1.5), 3);
     const wrap = smooth(0.42, 0.86, p);
     const position = geometry.attributes.position as THREE.BufferAttribute;
 
@@ -214,13 +215,24 @@ function Prints({ progress }: { progress: MotionValue<number> }) {
   );
 }
 
-export default function Scene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
+/** Sits after everything that loads, and reports once it has really been drawn */
+function FirstDraw({ onDrawn }: { onDrawn: () => void }) {
+  const frames = useRef(0);
+  // The first frame compiles the shaders and sends the pictures to the graphics card; by the second it is on screen
+  useFrame(() => { if (++frames.current === 2) onDrawn(); });
+  return null;
+}
+
+export default function Scene({ progress, active, play, onDrawn }: { progress: MotionValue<number>; active: boolean; play: boolean; onDrawn: () => void }) {
+  const [drawn, setDrawn] = useState(false);
   return (
     <Canvas
       flat
-      dpr={[1, 1.75]}
+      // It fills the screen, so every extra step of sharpness costs a lot; Safari gets a little less
+      dpr={[1, typeof navigator !== 'undefined' && navigator.vendor === 'Apple Computer, Inc.' ? 1.25 : 1.5]}
       camera={{ position: [0, 0, 10], fov: 38 }}
-      frameloop={active ? 'always' : 'never'}
+      // Drawn once even when off screen (a reload further down the page), or the loading screen would wait for nothing
+      frameloop={active || !drawn ? 'always' : 'never'}
       // Follow the pointer over the whole window, although the words sit on top of the canvas
       eventSource={typeof document === 'undefined' ? undefined : document.body}
       eventPrefix="client"
@@ -231,8 +243,9 @@ export default function Scene({ progress, active }: { progress: MotionValue<numb
       <ambientLight intensity={2.3} />
       <directionalLight position={[4, 5, 8]} intensity={1.1} />
       <React.Suspense fallback={null}>
-        <Ribbon progress={progress} />
+        <Ribbon progress={progress} play={play} />
         <Prints progress={progress} />
+        <FirstDraw onDrawn={() => { setDrawn(true); onDrawn(); }} />
       </React.Suspense>
     </Canvas>
   );

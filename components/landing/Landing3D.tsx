@@ -35,6 +35,10 @@ const loadImage = (src: string) => new Promise<void>((resolve, reject) => {
   img.src = src;
 });
 
+const glow = (a: number) => `radial-gradient(closest-side, rgba(212,255,58,${a}), rgba(212,255,58,${a / 2}) 45%, transparent)`;
+// Safari (and every browser on iPhone) is left to scroll by itself: smoothing it in script stutters there
+const isWebKit = () => navigator.vendor === 'Apple Computer, Inc.';
+
 /** True once the loading screen is gone, so the opening animations are seen */
 const Ready = createContext(false);
 
@@ -126,7 +130,7 @@ function Tilt({ children, side = 1 }: { children: React.ReactNode; side?: number
   const scale = useTransform(scrollYProgress, [0, 1], [0.84, 1]);
   return (
     <div ref={ref} style={{ perspective: 1200 }}>
-      <motion.div key={String(reduce)} style={reduce ? undefined : { rotateX, rotateY, scale, transformOrigin: '50% 100%' }}>{children}</motion.div>
+      <motion.div key={String(reduce)} className="will-change-transform" style={reduce ? undefined : { rotateX, rotateY, scale, transformOrigin: '50% 100%' }}>{children}</motion.div>
     </div>
   );
 }
@@ -169,7 +173,7 @@ const reducedQuery = () => window.matchMedia('(prefers-reduced-motion: reduce)')
 const onMotionChange = (cb: () => void) => { const q = reducedQuery(); q.addEventListener('change', cb); return () => q.removeEventListener('change', cb); };
 
 /** The scroll story: snap, print, wrap */
-function Story() {
+function Story({ onDrawn }: { onDrawn: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useStill();
   // Unknown while rendering on the server
@@ -183,8 +187,8 @@ function Story() {
   return (
     <section ref={ref} className={still ? 'relative' : 'relative h-[420vh]'}>
       <div className={still ? 'relative overflow-hidden pt-24' : 'sticky top-0 h-[100svh] overflow-hidden'}>
-        <div className="pointer-events-none absolute right-[-10%] top-[10%] h-[70vh] w-[70vh] rounded-full bg-[#D4FF3A]/[0.08] blur-[140px]" />
-        {!still && webgl && <div className="absolute inset-0"><Scene progress={scrollYProgress} active={active} /></div>}
+        <div className="pointer-events-none absolute right-[-30%] top-[-10%] h-[110vh] w-[110vh]" style={{ background: glow(0.08) }} />
+        {!still && webgl && <div className="absolute inset-0"><Scene progress={scrollYProgress} active={active} play={ready} onDrawn={onDrawn} /></div>}
         {!still && ready && (
           <motion.div aria-hidden className="pointer-events-none absolute inset-0 z-20 bg-white" initial={{ opacity: 0 }} animate={{ opacity: [0, 0.85, 0] }} transition={{ duration: 0.55, times: [0, 0.12, 1], delay: 0.15 }} />
         )}
@@ -227,13 +231,21 @@ export default function Landing3D() {
   const still = useStill();
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
+  // Resolves when the 3D scene has drawn itself
+  const [drawn] = useState(() => {
+    let done = () => { };
+    const promise = new Promise<void>(resolve => { done = resolve; });
+    return { promise, done: () => done() };
+  });
 
   useEffect(() => {
     let alive = true;
-    const loaders = [...ASSETS.map(src => () => loadImage(src)), () => import('./Scene'), () => document.fonts.ready];
+    const loaders = [...ASSETS.map(src => () => loadImage(src)), () => document.fonts.ready,
+      // No 3D for people who ask for less motion, or without WebGL: nothing to wait for
+      () => (reducedQuery().matches || !canUse3D() ? Promise.resolve() : drawn.promise)];
     void preload(loaders, p => { if (alive) setProgress(p); }, 12000).then(() => { if (alive) setReady(true); });
     return () => { alive = false; };
-  }, []);
+  }, [drawn]);
 
   // The page does not scroll underneath the loading screen
   useEffect(() => {
@@ -251,7 +263,7 @@ export default function Landing3D() {
 
   // Smooth wheel scrolling; people who ask for less motion keep the browser's own
   useEffect(() => {
-    if (reduce) return;
+    if (reduce || isWebKit()) return;
     const lenis = new Lenis({ autoRaf: true, lerp: 0.085 });
     return () => lenis.destroy();
   }, [reduce]);
@@ -263,7 +275,7 @@ export default function Landing3D() {
       <header className="fixed inset-x-0 top-0 z-30 bg-gradient-to-b from-[#0B0B0C] via-[#0B0B0C]/80 to-transparent">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
           <Link href="/" className="flex items-center gap-2.5" aria-label="SnapWrap home"><Logo size={32} priority /><span className="text-[17px] font-semibold tracking-tight">SnapWrap</span></Link>
-          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-[#0B0B0C]/60 p-1 backdrop-blur-xl">
+          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-[#141416]/95 p-1">
             <Link href="/explore" className="hidden rounded-full px-4 py-2 text-sm text-[#F4F2EC]/70 sm:block">Find a booth</Link>
             {loggedIn ? (
               <Link href="/admin/dashboard" className={`rounded-full bg-[#D4FF3A] px-4 py-2 text-sm font-semibold text-[#0B0B0C] ${press}`}>Dashboard</Link>
@@ -277,7 +289,7 @@ export default function Landing3D() {
         </nav>
       </header>
 
-      <Story />
+      <Story onDrawn={drawn.done} />
 
       <PrintReel still={still} />
 
@@ -309,7 +321,7 @@ export default function Landing3D() {
 
       {/* ── Starting small ── */}
       <section className="relative overflow-hidden border-t border-white/[0.07]">
-        <div className="pointer-events-none absolute left-[-10%] top-[20%] h-[60vh] w-[60vh] rounded-full bg-[#D4FF3A]/[0.07] blur-[140px]" />
+        <div className="pointer-events-none absolute left-[-30%] top-0 h-[100vh] w-[100vh]" style={{ background: glow(0.07) }} />
         <div className="relative mx-auto grid max-w-6xl items-center gap-16 px-5 py-28 lg:grid-cols-[1.4fr_1fr] lg:py-40">
           <div>
             <Reveal>
