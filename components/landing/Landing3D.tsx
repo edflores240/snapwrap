@@ -39,6 +39,10 @@ const glow = (a: number) => `radial-gradient(closest-side, rgba(212,255,58,${a})
 // Safari (and every browser on iPhone) is left to scroll by itself: smoothing it in script stutters there
 const isWebKit = () => navigator.vendor === 'Apple Computer, Inc.';
 
+// Pictures cannot be right-clicked, long-pressed or dragged off the page: clicks pass straight through them.
+// This stops casual saving only; anything a browser shows can still be captured.
+const PHOTOS_LOCKED = '[&_img]:pointer-events-none [&_img]:select-none [&_img]:[-webkit-touch-callout:none] [&_canvas]:pointer-events-none';
+
 /** True once the loading screen is gone, so the opening animations are seen */
 const Ready = createContext(false);
 
@@ -270,7 +274,7 @@ export default function Landing3D() {
 
   return (
     <Ready.Provider value={ready}>
-    <div className={`${sans.className} min-h-screen bg-[#0B0B0C] text-[#F4F2EC] antialiased selection:bg-[#D4FF3A] selection:text-[#0B0B0C]`}>
+    <div className={`${sans.className} min-h-screen bg-[#0B0B0C] text-[#F4F2EC] antialiased selection:bg-[#D4FF3A] selection:text-[#0B0B0C] ${PHOTOS_LOCKED}`}>
       <Loader progress={progress} done={ready} />
       <header className="fixed inset-x-0 top-0 z-30 bg-gradient-to-b from-[#0B0B0C] via-[#0B0B0C]/80 to-transparent">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
