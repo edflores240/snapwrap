@@ -8,6 +8,12 @@
 .on .glow { animation: breathe 6s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { transform: translate(-50%, -50%) scale(.9); opacity: .4; } 50% { transform: translate(-50%, -50%) scale(1.1); opacity: .7; } }
 
+/* ── Event colours: the event's background colour with a soft glow of its accent ── */
+.brandBg { position: absolute; inset: 0; background: var(--wb, #111114); }
+.brandBg::before { content: ''; position: absolute; left: 50%; top: 40%; width: 80%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--wc) 14%, transparent), transparent 65%); }
+.on .brandBg::before { animation: breathe 6s ease-in-out infinite; }
+
 /* ── Neon: a glowing grid that rolls toward you ── */
 .grid { position: absolute; left: -60%; right: -60%; top: 55%; height: 95%; transform: perspective(420px) rotateX(64deg); transform-origin: 50% 0;
     background-image: linear-gradient(var(--wc) 2px, transparent 2px), linear-gradient(90deg, var(--wc) 2px, transparent 2px);

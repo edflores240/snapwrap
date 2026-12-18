@@ -1,6 +1,6 @@
 /** The booth's welcome screen look. Saved inside an event's booth settings, so there is nothing to migrate: events without these keys get the classic look. */
 
-export const WELCOME_STYLES = ['classic', 'neon', 'confetti', 'elegant', 'film'] as const;
+export const WELCOME_STYLES = ['classic', 'neon', 'confetti', 'elegant', 'film', 'brand'] as const;
 export type WelcomeStyle = typeof WELCOME_STYLES[number];
 
 export const WELCOME_STYLE_INFO: Record<WelcomeStyle, { name: string; hint: string }> = {
@@ -9,6 +9,7 @@ export const WELCOME_STYLE_INFO: Record<WelcomeStyle, { name: string; hint: stri
     confetti: { name: 'Confetti', hint: 'Party colours falling' },
     elegant: { name: 'Elegant', hint: 'Serif type, drifting light' },
     film: { name: 'Film strip', hint: 'Moving film reels' },
+    brand: { name: 'Event colours', hint: 'Your colour scheme, front to back' },
 };
 
 export const DEFAULT_WELCOME_BUTTON = 'Take photos';

@@ -23,7 +23,7 @@ const BOKEH = Array.from({ length: 12 }, (_, i) => ({
 
 /** The class that gives the welcome title its look for a preset */
 export function welcomeTitleClass(style: WelcomeStyle): string {
-    return { classic: '', neon: s.titleNeon, confetti: s.titleConfetti, elegant: s.titleElegant, film: s.titleFilm }[style];
+    return { classic: '', neon: s.titleNeon, confetti: s.titleConfetti, elegant: s.titleElegant, film: s.titleFilm, brand: '' }[style];
 }
 /** Pulse ring for the main button */
 export const welcomePulseClass = s.pulse;
@@ -31,11 +31,12 @@ export const welcomePulseClass = s.pulse;
 export const welcomeRiseClass = s.rise;
 
 /** The moving picture behind the welcome screen. It fills the box it is put in, or the whole screen when `fill` is set */
-export default function WelcomeBackdrop({ style, color, animate, fill = false }: { style: WelcomeStyle; color: string; animate: boolean; fill?: boolean }) {
-    const vars = { '--wc': color } as CSSProperties;
+export default function WelcomeBackdrop({ style, color, animate, fill = false, background }: { style: WelcomeStyle; color: string; animate: boolean; fill?: boolean; background?: string }) {
+    const vars = { '--wc': color, ...(background ? { '--wb': background } : {}) } as CSSProperties;
     return (
         <div className={`${s.backdrop} ${fill ? s.screen : ''} ${animate ? s.on : ''}`} style={vars} aria-hidden="true">
             {style === 'classic' && <div className={s.glow} />}
+            {style === 'brand' && <div className={s.brandBg} />}
             {style === 'neon' && (<><div className={s.sun} /><div className={s.grid} /></>)}
             {style === 'confetti' && CONFETTI.map((p, i) => (
                 <span

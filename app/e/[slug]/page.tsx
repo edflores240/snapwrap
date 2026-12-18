@@ -19,7 +19,9 @@ import { drawTextElement, loadTextFonts } from '@/lib/template-text';
 import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
 import CameraScreen from '@/components/booth/CameraScreen';
 import BoothBackButton from '@/components/booth/BoothBackButton';
-import WelcomeBackdrop, { welcomeTitleClass, welcomePulseClass, welcomeRiseClass } from '@/components/booth/WelcomeBackdrop';
+import WelcomeScreen from '@/components/booth/WelcomeScreen';
+import { hexToHSL, themeButton } from '@/lib/theme-button';
+import { resolveEventTheme } from '@/lib/event-theme';
 import { welcomeLook } from '@/lib/welcome';
 import { getDesktop } from '@/lib/desktop';
 import { useTemplateFonts } from '@/lib/fonts';
@@ -29,7 +31,7 @@ import PhoneCameraPanel from '@/components/booth/PhoneCameraPanel';
 import { usePhonePairing, type PhoneCmd, type BoothPhase } from '@/lib/phone-pair';
 import { applyFisheyeToCanvas } from '@/lib/fisheye';
 import {
-    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Download, Share2, Camera, QrCode
+    RotateCcw, RotateCw, Plus, X, ArrowUp, ArrowDown, Trash2, Printer, Download, Share2, QrCode
 } from 'lucide-react';
 
 interface Event {
@@ -82,26 +84,6 @@ const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
     autoSnap: true,
     themeColor: '#6366f1',
 };
-
-// Helper to derive lighter/darker shades from a hex color
-function hexToHSL(hex: string): { h: number; s: number; l: number } {
-    const r = parseInt(hex.slice(1, 3), 16) / 255;
-    const g = parseInt(hex.slice(3, 5), 16) / 255;
-    const b = parseInt(hex.slice(5, 7), 16) / 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    let h = 0, s = 0;
-    const l = (max + min) / 2;
-    if (max !== min) {
-        const d = max - min;
-        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-        switch (max) {
-            case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
-            case g: h = ((b - r) / d + 2) / 6; break;
-            case b: h = ((r - g) / d + 4) / 6; break;
-        }
-    }
-    return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
-}
 
 /** Width / height of a template slot as it appears on the finished photo */
 function slotAspect(tpl: any, index: number): number {
@@ -168,11 +150,9 @@ export default function PublicBoothPage() {
     const tc = boothSettings.themeColor || '#6366f1';
     // Welcome screen: preset, title, button label, and the staggered entrance (off when animation is off)
     const welcomeView = welcomeLook(boothSettings);
-    const rise = (_i: number) => (welcomeView.animate ? welcomeRiseClass : '');
-    const riseStyle = (i: number) => (welcomeView.animate ? ({ '--i': `${i * 0.12}s` } as React.CSSProperties) : undefined);
+    const eventTheme = resolveEventTheme(event?.config);
     const hsl = hexToHSL(tc);
-    const themeGradient = `linear-gradient(135deg, ${tc}, hsl(${(hsl.h + 30) % 360}, ${hsl.s}%, ${hsl.l}%))`;
-    const themeShadow = `0 10px 40px ${tc}40`;
+    const { background: themeGradient, boxShadow: themeShadow } = themeButton(tc);
     const themeBgSubtle = `linear-gradient(135deg, hsl(${hsl.h}, ${hsl.s}%, 8%) 0%, #030712 50%, hsl(${(hsl.h + 30) % 360}, ${Math.max(hsl.s - 20, 10)}%, 10%) 100%)`;
 
     // Camera Selection State
@@ -1353,46 +1333,20 @@ const handleFallbackDownload = (dataUrl: string) => {
             <div className="relative z-10 h-full flex flex-col overflow-y-auto">
                 {/* ── STEP: Welcome ─────────────────────────────────────── */}
                 {step === 'welcome' && (
-                    <div className="relative flex-1 flex flex-col items-center px-6">
-                        <WelcomeBackdrop style={welcomeView.style} color={tc} animate={welcomeView.animate} fill />
-                        <div className="relative flex-1 flex flex-col items-center justify-center text-center max-w-2xl py-8 short:py-2">
-                            <p className={`text-xs font-semibold text-white/50 uppercase tracking-[0.25em] mb-4 short:mb-1 ${rise(0)}`} style={riseStyle(0)}>
-                                {new Date(event.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-                            </p>
-                            <h1 className={`text-4xl sm:text-6xl short:text-3xl font-bold leading-tight text-balance mb-4 short:mb-1 ${welcomeTitleClass(welcomeView.style)} ${rise(1)}`} style={riseStyle(1)}>{welcomeView.title || event.name}</h1>
-                            {boothSettings.welcomeMessage && <p className={`text-lg sm:text-2xl text-white/80 mb-2 ${rise(2)}`} style={riseStyle(2)}>{boothSettings.welcomeMessage}</p>}
-                            {event.description && <p className="text-white/50 max-w-md short:hidden">{event.description}</p>}
-                            {templates.length > 0 && (
-                                <div className={`mt-8 flex flex-col items-center gap-3 short:hidden ${rise(3)}`} style={riseStyle(3)} aria-hidden="true">
-                                    <div className="flex items-end justify-center -space-x-4">
-                                        {templates.slice(0, 4).map((tpl, i, all) => (
-                                            <span
-                                                key={tpl.id}
-                                                className="rounded-md shadow-2xl ring-1 ring-white/10"
-                                                style={{ transform: `rotate(${(i - (all.length - 1) / 2) * 6}deg) translateY(${Math.abs(i - (all.length - 1) / 2) * 6}px)` }}
-                                            >
-                                                <TemplatePreview template={tpl} width={Math.round(Math.min(130, 190 * tpl.width / tpl.height))} showLabels={false} />
-                                            </span>
-                                        ))}
-                                    </div>
-                                    <p className="text-sm text-white/50">
-                                        {templates.length === 1 ? '1 photo style' : `${templates.length} photo styles to choose from`}
-                                    </p>
-                                </div>
-                            )}
-                        </div>
-                        <div className={`relative w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1 ${rise(4)}`} style={riseStyle(4)}>
-                            <button
-                                onClick={startBooth}
-                                disabled={photosLeft === 0}
-                                className={`w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform flex items-center justify-center gap-3 ${welcomeView.animate ? welcomePulseClass : ''}`}
-                                style={{ background: themeGradient, boxShadow: themeShadow }}
-                            >
-                                <Camera size={24} /> {welcomeView.button}
-                            </button>
-                            {handheld && <a href={`/e/${event.slug}/gallery`} className="text-sm text-white/60 underline underline-offset-4 py-2">See the event gallery</a>}
-                        </div>
-                    </div>
+                    <WelcomeScreen
+                        look={welcomeView}
+                        accent={tc}
+                        scheme={eventTheme}
+                        eventName={event.name}
+                        eventDate={event.date}
+                        description={event.description}
+                        message={boothSettings.welcomeMessage}
+                        templates={templates}
+                        photosLeft={photosLeft}
+                        handheld={handheld}
+                        slug={event.slug}
+                        onStart={startBooth}
+                    />
                 )}
 
                 {/* ── STEP: Select Template ─────────────────────────────── */}
