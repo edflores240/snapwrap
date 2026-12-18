@@ -53,7 +53,7 @@ export interface Promo { code: string; kind: 'pro_days' | 'event_pass' | 'discou
 export interface Referral { referrer: string; referred: string; at: string; rewarded: boolean }
 
 export const billing = (id: string) => call<Billing>('admin_billing', { p_user: id });
-export const recordPayment = (id: string, kind: 'pro' | 'pass', quantity: number) => call<number>('admin_record_payment', { p_user: id, p_kind: kind, p_quantity: quantity });
+export const recordPayment = (id: string, kind: 'pro' | 'pro_year' | 'pass' | 'lifetime', quantity: number) => call<number>('admin_record_payment', { p_user: id, p_kind: kind, p_quantity: quantity });
 export const promos = () => call<Promo[]>('admin_promos');
 export const createPromo = (p: { code: string; kind: Promo['kind']; amount: number; maxUses: number | null; expires: string | null }) =>
     call<void>('admin_promo_create', { p_code: p.code, p_kind: p.kind, p_amount: p.amount, p_max_uses: p.maxUses, p_expires: p.expires });

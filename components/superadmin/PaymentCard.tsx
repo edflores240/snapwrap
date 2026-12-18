@@ -4,14 +4,15 @@ import React, { useEffect, useState } from 'react';
 import Select from '@/components/ui/Select';
 import Sheet from '@/components/admin/Sheet';
 import { billing as load, message, notSetUp, recordPayment } from '@/lib/superadmin';
-import { peso, PRICE, type Billing } from '@/lib/plans';
+import { type Billing } from '@/lib/plans';
+import { peso, PRICE, type PaidKind } from '@/lib/pricing';
 import { btn, btnGhost, card, day, input } from './ui';
 
 /** Money received by GCash: recording it here is what gives the customer their pass or Pro */
 /** `planNow` changes when the plan is edited by hand, so this card reads the account again */
 export default function PaymentCard({ id, who, onPaid, planNow }: { id: string; who: string; onPaid: () => void; planNow: string }) {
     const [data, setData] = useState<Billing | null>(null);
-    const [kind, setKind] = useState<'pass' | 'pro'>('pro');
+    const [kind, setKind] = useState<PaidKind>('pro');
     const [quantity, setQuantity] = useState('1');
     const [asking, setAsking] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -26,10 +27,11 @@ export default function PaymentCard({ id, who, onPaid, planNow }: { id: string; 
         return () => { stale = true; };
     }, [id, version, planNow]);
 
-    const count = Math.max(1, Math.min(24, Math.floor(Number(quantity)) || 1));
+    const count = kind === 'lifetime' ? 1 : Math.max(1, Math.min(24, Math.floor(Number(quantity)) || 1));
     const off = data?.discount ?? 0;
-    const total = Math.round(PRICE[kind] * count * (100 - off) / 100);
-    const what = kind === 'pro' ? `${count} month${count > 1 ? 's' : ''} of Pro` : `${count} event pass`;
+    const unit = { pro: PRICE.pro, pro_year: PRICE.proYear, pass: PRICE.pass, lifetime: PRICE.lifetime }[kind];
+    const total = Math.round(unit * count * (100 - off) / 100);
+    const what = kind === 'pro' ? `${count} month${count > 1 ? 's' : ''} of Pro` : kind === 'pro_year' ? `${count} year${count > 1 ? 's' : ''} of Pro` : kind === 'lifetime' ? 'Founders Lifetime' : `${count} event pass`;
 
     const pay = async () => {
         if (busy) return;
@@ -45,7 +47,7 @@ export default function PaymentCard({ id, who, onPaid, planNow }: { id: string; 
         setAsking(false);
     };
 
-    if (missing) return <section className={card}>Payments need the plans migration (20261219000000).</section>;
+    if (missing) return <section className={card}>Payments need the plans migration (20261219000000), and Pro by the year and Founders Lifetime need 20261220000000.</section>;
     return (
         <section className={card}>
             <h3 className="font-semibold">Record a payment</h3>
@@ -56,12 +58,12 @@ export default function PaymentCard({ id, who, onPaid, planNow }: { id: string; 
             )}
             <div className="mt-4 flex flex-wrap items-end gap-3">
                 <label className="flex flex-col gap-1 text-xs font-medium text-[var(--sw-muted)]">What they paid for
-                    <Select value={kind} onChange={(e) => setKind(e.target.value as 'pass' | 'pro')} className={`${input} w-48`}>
-                        <option value="pro">Pro, by the month</option><option value="pass">Event pass</option>
+                    <Select value={kind} onChange={(e) => setKind(e.target.value as PaidKind)} className={`${input} w-48`}>
+                        <option value="pro">Pro, by the month</option><option value="pro_year">Pro, by the year</option><option value="pass">Event pass</option><option value="lifetime">Founders Lifetime</option>
                     </Select>
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-medium text-[var(--sw-muted)]">How many
-                    <input type="number" min={1} max={24} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={`${input} w-24`} />
+                    <input type="number" min={1} max={24} value={kind === 'lifetime' ? '1' : quantity} disabled={kind === 'lifetime'} onChange={(e) => setQuantity(e.target.value)} className={`${input} w-24`} />
                 </label>
                 <button className={btn} onClick={() => { setNote(''); setAsking(true); }} disabled={!data}>Record {peso(total)}</button>
             </div>

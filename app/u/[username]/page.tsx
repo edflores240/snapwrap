@@ -73,12 +73,15 @@ export async function generateMetadata({ params }: Props) {
     const { username } = await params;
     const data = await getData(username);
     if (!data) return { title: 'Not Found' };
+    // A page on the free plan is not offered to search engines; Pro and Founders pages are. Before the migration the call fails and the page is indexed as before.
+    const { data: paid } = await supabase.rpc('profile_is_paid', { p_username: username });
     const name = data.profile.business_name || data.profile.username;
     const description = data.profile.bio || `Photo booth services by ${name}`;
     const image = /^https:\/\//.test(data.profile.logo_url ?? '') ? data.profile.logo_url! : data.portfolioItems.find((i) => i.thumbnail)?.thumbnail ?? undefined;
     return {
         title: `${name} — SnapWrap`,
         description,
+        ...(paid === false ? { robots: { index: false, follow: true } } : {}),
         alternates: { canonical: `${SITE_URL}/u/${data.profile.username}` },
         openGraph: { title: name, description, url: `${SITE_URL}/u/${data.profile.username}`, type: 'website', ...(image ? { images: [{ url: image }] } : {}) },
         twitter: { card: image ? 'summary_large_image' : 'summary', title: name, description },
@@ -90,9 +93,10 @@ export default async function PublicProfilePage({ params }: Props) {
     const data = await getData(username);
     if (!data) notFound();
 
-    // Part of Pro. Before the plans migration is applied the call fails, and the page shows as before.
+    // Every account has a page except suspended ones. Before the migration is applied the call fails, and the page shows as before.
     const { data: isPublic } = await supabase.rpc('profile_is_public', { p_username: username });
     if (isPublic === false) return <NotPublic />;
+    const { data: paid } = await supabase.rpc('profile_is_paid', { p_username: username });
 
     const { profile, portfolioItems } = data;
     const social = profile.social_links ?? {};
@@ -123,6 +127,11 @@ export default async function PublicProfilePage({ params }: Props) {
                 custom_colors: profile.custom_colors,
             }}
         />
+        {paid === false && (
+            <a href="/signup" className="fixed bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-neutral-800 shadow-lg ring-1 ring-black/10">
+                Made with SnapWrap
+            </a>
+        )}
         </>
     );
 }
