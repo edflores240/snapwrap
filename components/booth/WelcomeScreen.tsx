@@ -6,6 +6,7 @@ import type { ColorScheme } from '@/lib/event-theme';
 import { themeButton } from '@/lib/theme-button';
 import type { WelcomeLook } from '@/lib/welcome';
 import { brandColors, inkOn } from '@/lib/welcome-brand';
+import WelcomeDesignLayer from './WelcomeDesignLayer';
 import WelcomeBackdrop, { welcomePulseClass, welcomeRiseClass, welcomeTitleClass } from './WelcomeBackdrop';
 
 interface Props {
@@ -25,12 +26,14 @@ interface Props {
     onStart: () => void;
     /** Drawn inside a studio: stays inside its box and cannot be started */
     preview?: boolean;
+    /** The host's own welcome design. It replaces the animated backdrop, the title, the message and the template fan. */
+    design?: TemplateConfig | null;
 }
 
 const WHITE_TEXT: Record<number, string> = { 50: 'text-white/50', 60: 'text-white/60', 80: 'text-white/80' };
 
 /** The booth's welcome screen. The booth and the studio's preview both draw it, so what you design is what guests see. */
-export default function WelcomeScreen({ look, accent, scheme, eventName, eventDate, description, message, templates, photosLeft, handheld, slug, onStart, preview = false }: Props) {
+export default function WelcomeScreen({ look, accent, scheme, eventName, eventDate, description, message, templates, photosLeft, handheld, slug, onStart, preview = false, design = null }: Props) {
     const brand = look.style === 'brand' ? brandColors(scheme) : null;
     const color = brand ? brand.accent : accent;
     const rise = () => (look.animate ? welcomeRiseClass : '');
@@ -43,8 +46,9 @@ export default function WelcomeScreen({ look, accent, scheme, eventName, eventDa
 
     return (
         <div className="relative flex-1 flex flex-col items-center px-6" style={brand ? { color: brand.ink } : undefined}>
-            <WelcomeBackdrop style={look.style} color={color} animate={look.animate} fill={!preview} background={brand?.background} />
+            {design ? <WelcomeDesignLayer design={design} /> : <WelcomeBackdrop style={look.style} color={color} animate={look.animate} fill={!preview} background={brand?.background} />}
             <div className="relative flex-1 flex flex-col items-center justify-center text-center max-w-2xl py-8 short:py-2">
+                {!design && (<>
                 <p className={`text-xs font-semibold uppercase tracking-[0.25em] mb-4 short:mb-1 ${tone(50).className} ${rise()}`} style={{ ...tone(50).style, ...riseStyle(0) }}>
                     {new Date(eventDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                 </p>
@@ -69,6 +73,7 @@ export default function WelcomeScreen({ look, accent, scheme, eventName, eventDa
                         </p>
                     </div>
                 )}
+                </>)}
             </div>
             <div className={`relative w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1 ${rise()}`} style={riseStyle(4)}>
                 <button

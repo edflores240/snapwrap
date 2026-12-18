@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { LayoutGrid, Palette, Play, Type } from 'lucide-react';
+import { LayoutGrid, Palette, PenTool, Play, Trash2, Type } from 'lucide-react';
 import WelcomeBackdrop from '@/components/booth/WelcomeBackdrop';
 import WelcomeScreen from '@/components/booth/WelcomeScreen';
 import ColorSchemeBar from '@/components/admin/ColorSchemeBar';
-import type { TemplateConfig } from '@/components/templates/TemplateDesigner';
+import TemplateDesigner, { type TemplateConfig } from '@/components/templates/TemplateDesigner';
+import TemplatePreview from '@/components/templates/TemplatePreview';
+import { externalizeDataUrls } from '@/lib/config-assets';
+import { readWelcomeDesign, WELCOME_DESIGN_PRESETS } from '@/lib/welcome-design';
 import { PRESET_TEMPLATES } from '@/lib/template-presets';
 import { applyColorScheme, resolveEventTheme, type ColorScheme } from '@/lib/event-theme';
 import { DEFAULT_WELCOME_BUTTON, MAX_WELCOME_BUTTON, MAX_WELCOME_TITLE, WELCOME_STYLES, WELCOME_STYLE_INFO, welcomeLook, type WelcomeStyle } from '@/lib/welcome';
@@ -30,11 +33,13 @@ export default function WelcomeStudio({ eventId }: { eventId: string }) {
     const [draft, setDraft] = useState<Draft | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [editing, setEditing] = useState<TemplateConfig | null>(null);
 
     useEffect(() => { if (event && !draft) setDraft(fromConfig(event.config)); }, [event, draft]);
 
     const saved = useMemo(() => (event ? fromConfig(event.config) : null), [event]);
     const theme = useMemo(() => resolveEventTheme(event?.config ?? null), [event]);
+    const design = useMemo(() => readWelcomeDesign(event?.config?.boothSettings?.welcomeDesign), [event]);
     const templates = useMemo<TemplateConfig[]>(() => {
         const own = event?.config?.templates;
         return Array.isArray(own) && own.length ? own : PRESET_TEMPLATES.map((p) => ({ ...p, id: `preset_${p.name.replace(/\s+/g, '_').toLowerCase()}` }) as TemplateConfig);
@@ -64,6 +69,21 @@ export default function WelcomeStudio({ eventId }: { eventId: string }) {
     const applyScheme = async (scheme: ColorScheme) => {
         const next = applyColorScheme(event.config, scheme);
         await save({ colorScheme: next.colorScheme, publicPage: { primaryColor: scheme.primary, secondaryColor: scheme.secondary }, boothSettings: { themeColor: scheme.primary } });
+    };
+
+    // The editor saves on its own (like the colours); it stays open if saving fails, so nothing is lost
+    const saveDesign = async (raw: TemplateConfig) => {
+        try {
+            const { value } = await externalizeDataUrls(raw, event.slug);
+            await save({ boothSettings: { welcomeDesign: value } });
+            setEditing(null);
+        } catch (e) {
+            window.alert(e instanceof Error ? e.message : 'Saving the design failed. It is still open here; try again.');
+        }
+    };
+    const removeDesign = async () => {
+        if (!window.confirm('Remove your design? The screen goes back to its look and words.')) return;
+        try { await save({ boothSettings: { welcomeDesign: null } }); } catch (e) { setError(e instanceof Error ? e.message : 'Could not remove the design. Try again.'); }
     };
 
     const accent = event.config?.boothSettings?.themeColor || theme.primary || '#6366f1';
@@ -99,10 +119,39 @@ export default function WelcomeStudio({ eventId }: { eventId: string }) {
             ),
         },
         {
+            id: 'design', label: 'Design', icon: <PenTool size={18} />,
+            content: (
+                <div className="space-y-4">
+                    <h2 className="text-lg font-semibold">Design</h2>
+                    <p className="text-sm text-[var(--sw-muted)]">Make the screen your own with a background picture, stickers and text, like a print design. Keep the dashed Start button area clear.</p>
+                    {design && (
+                        <div className="rounded-xl border border-[var(--sw-line)] p-3">
+                            <TemplatePreview template={design} width={260} showLabels={false} className="mx-auto rounded-md ring-1 ring-black/10" />
+                            <div className="mt-3 flex gap-2">
+                                <button type="button" onClick={() => setEditing(design)} className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-[var(--sw-primary)] text-sm font-semibold text-[var(--sw-primary-ink)]">Edit design</button>
+                                <button type="button" onClick={removeDesign} aria-label="Remove design" className="grid h-11 w-11 place-items-center rounded-xl border border-[var(--sw-line2)]"><Trash2 size={16} /></button>
+                            </div>
+                        </div>
+                    )}
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--sw-muted)]">{design ? 'Or start again from' : 'Start from'}</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                        {WELCOME_DESIGN_PRESETS.map((preset) => (
+                            <button key={preset.id} type="button" onClick={() => setEditing({ ...preset.make(theme), id: design?.id ?? `welcome_${Date.now().toString(36)}` })}
+                                className="overflow-hidden rounded-xl border border-[var(--sw-line)] p-2 text-left hover:border-[var(--sw-ink)]">
+                                <TemplatePreview template={preset.make(theme)} width={130} showLabels={false} className="mx-auto rounded-md ring-1 ring-black/10" />
+                                <span className="mt-2 block text-sm font-semibold">{preset.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            ),
+        },
+        {
             id: 'text', label: 'Words', icon: <Type size={18} />,
             content: (
                 <div className="space-y-5">
                     <h2 className="text-lg font-semibold">Words</h2>
+                    {design && <p className="rounded-lg bg-[var(--sw-surface2)] px-3 py-2 text-xs text-[var(--sw-muted)]">Your design supplies the title and message. Only the button label shows here.</p>}
                     <div>
                         <label htmlFor="ws-title" className={label}>Title</label>
                         <input id="ws-title" className={field} maxLength={MAX_WELCOME_TITLE} value={draft.title} placeholder={event.name} onChange={(e) => set({ title: e.target.value })} />
@@ -149,6 +198,7 @@ export default function WelcomeStudio({ eventId }: { eventId: string }) {
     ];
 
     return (
+        <>
         <StudioShell title="Welcome screen" backHref={`/admin/events/${eventId}`} dirty={dirty} saving={saving} error={error} onSave={onSave} tools={tools}>
             <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#07070b] text-white" style={{ pointerEvents: 'none' }} aria-hidden="true">
                 <WelcomeScreen
@@ -165,8 +215,15 @@ export default function WelcomeStudio({ eventId }: { eventId: string }) {
                     slug={event.slug}
                     onStart={() => {}}
                     preview
+                    design={design}
                 />
             </div>
         </StudioShell>
+            {editing && (
+                <div className="sw-keep contents">
+                    <TemplateDesigner mode="screen" scheme={theme} initialTemplate={editing} onClose={() => setEditing(null)} onSave={saveDesign} />
+                </div>
+            )}
+        </>
     );
 }

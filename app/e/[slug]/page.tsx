@@ -21,6 +21,7 @@ import CameraScreen from '@/components/booth/CameraScreen';
 import BoothBackButton from '@/components/booth/BoothBackButton';
 import WelcomeScreen from '@/components/booth/WelcomeScreen';
 import { hexToHSL, themeButton } from '@/lib/theme-button';
+import { readWelcomeDesign } from '@/lib/welcome-design';
 import { resolveEventTheme } from '@/lib/event-theme';
 import { welcomeLook } from '@/lib/welcome';
 import { getDesktop } from '@/lib/desktop';
@@ -50,6 +51,8 @@ const ZOOM_STEPS = [1, 1.5, 2, 2.5, 3];
 
 interface BoothSettings {
     welcomeMessage: string;
+    /** The host's own welcome design (a template-shaped object); read with readWelcomeDesign */
+    welcomeDesign?: unknown;
     countdownSeconds: number;
     autoSnap: boolean;
     themeColor: string;
@@ -1346,6 +1349,7 @@ const handleFallbackDownload = (dataUrl: string) => {
                         handheld={handheld}
                         slug={event.slug}
                         onStart={startBooth}
+                        design={readWelcomeDesign(boothSettings.welcomeDesign)}
                     />
                 )}
 

@@ -31,6 +31,8 @@ import { printFrame } from '@/lib/print-frame';
 import NumberField from '@/components/ui/NumberField';
 import { removeBackground, type BackgroundRemovalProgress } from '@/lib/background-removal';
 import Select from '@/components/ui/Select';
+import { START_ZONE, WELCOME_DESIGN_PRESETS, type WelcomeDesignPreset } from '@/lib/welcome-design';
+import type { ColorScheme } from '@/lib/event-theme';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -211,6 +213,10 @@ interface TemplateDesignerProps {
     initialTemplate?: TemplateConfig | null;
     onSave: (config: TemplateConfig) => void | Promise<void>;
     onClose: () => void;
+    /** 'strip' (default) designs a print layout. 'screen' designs the booth's welcome screen: no photo slots, no print settings, fixed canvas. */
+    mode?: 'strip' | 'screen';
+    /** Screen mode: the event's colours, which the starting designs are made from */
+    scheme?: ColorScheme;
 }
 
 type ElementKind = 'slot' | 'text' | 'sticker' | 'shape';
@@ -271,10 +277,15 @@ function trackPointer(e: React.PointerEvent, onMove: (ev: PointerEvent) => void,
     window.addEventListener('blur', end);
 }
 
-export default function TemplateDesigner({ initialTemplate, onSave, onClose }: TemplateDesignerProps) {
+const DEFAULT_SCHEME: ColorScheme = { preset: 'modern', primary: '#6366f1', secondary: '#ffffff' };
+
+export default function TemplateDesigner({ initialTemplate, onSave, onClose, mode = 'strip', scheme = DEFAULT_SCHEME }: TemplateDesignerProps) {
+    const screen = mode === 'screen';
+    // What a new design starts as: a blank screen, or the first print layout
+    const freshTemplate = (): TemplateConfig => (screen ? { ...WELCOME_DESIGN_PRESETS[0].make(scheme), id: generateId() } : normalizeTemplate({ id: generateId(), ...PRESET_TEMPLATES[0] }) as TemplateConfig);
     const [template, setTemplate] = useState<TemplateConfig>(() => {
         if (initialTemplate) return normalizeTemplate({ ...initialTemplate }) as TemplateConfig;
-        return normalizeTemplate({ id: generateId(), ...PRESET_TEMPLATES[0] }) as TemplateConfig;
+        return freshTemplate();
     });
     const [activeTab, setActiveTab] = useState<DesignTab>('presets');
     // One selection list for every element kind. The per-kind ids below are only set for a
@@ -333,7 +344,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     // read stale state because they always go through the ref directly.
     const historyRef = useRef<{ list: TemplateConfig[]; index: number }>({
         list: [JSON.parse(JSON.stringify(
-            normalizeTemplate(initialTemplate ?? { id: generateId(), ...PRESET_TEMPLATES[0] })
+            normalizeTemplate(initialTemplate ?? freshTemplate())
         ))],
         index: 0,
     });
@@ -594,6 +605,15 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
         setSelectedSlotId(null);
         setSelectedShapeId(null);
     }, [pushToHistory]);
+
+    // Screen mode: swap in a starting design, keeping this design's id and the name the user gave it
+    const applyWelcomePreset = (preset: WelcomeDesignPreset) => {
+        const cur = templateRef.current;
+        const next = { ...preset.make(scheme), id: cur.id, name: cur.name && !WELCOME_DESIGN_PRESETS.some(x => x.name === cur.name) ? cur.name : preset.name } as TemplateConfig;
+        setTemplate(next);
+        pushToHistory(next);
+        setSelectedIds([]);
+    };
 
     const setLayout = useCallback((rows: number, cols: number) => {
         const blank = createBlankTemplate(rows, cols);
@@ -1680,7 +1700,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
             const finalTemplate = { ...template };
 
             // Generate snapshots if visualizer is ready (the template still saves without them)
-            if (visualizerRef.current) {
+            if (!screen && visualizerRef.current) {
                 try {
                     const snapshots = await visualizerRef.current.getSnapshot();
                     finalTemplate.backgroundSnapshot = snapshots.background;
@@ -1743,7 +1763,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
     // ── Tabs ─────────────────────────────────────────────────────────────
     const tabs: { key: DesignTab; label: string; icon: React.ElementType; also?: DesignTab }[] = [
         { key: 'presets', label: 'Start', icon: Sparkles },
-        { key: 'layout', label: 'Layout', icon: Layout },
+        ...(screen ? [] : [{ key: 'layout' as DesignTab, label: 'Layout', icon: Layout }]),
         { key: 'style', label: 'Background', icon: Palette },
         { key: 'text', label: 'Text', icon: Type },
         { key: 'stickers', label: 'Decorate', icon: Star, also: 'shapes' },
@@ -1796,7 +1816,27 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                         </button>
                     )}
                             {/* ── Presets ── */}
-                            {activeTab === 'presets' && (
+                            {activeTab === 'presets' && screen && (
+                                <section className="space-y-4">
+                                    <div>
+                                        <h3 className="text-lg font-bold text-neutral-900">Start from a design</h3>
+                                        <p className="text-xs text-neutral-500">Made from your event colours. Tap one, then make it yours.</p>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {WELCOME_DESIGN_PRESETS.map((preset) => (
+                                            <button key={preset.id} type="button" onClick={() => applyWelcomePreset(preset)}
+                                                className="flex flex-col items-center gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 p-2 transition hover:border-neutral-400">
+                                                <span className="flex w-full items-center justify-center">
+                                                    <TemplatePreview template={preset.make(scheme)} width={140} showLabels={false} className="rounded-md ring-1 ring-black/10" />
+                                                </span>
+                                                <span className="text-xs font-semibold text-neutral-800">{preset.name}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <p className="text-xs text-neutral-500">The dashed box on the canvas is where the Start button goes. Keep words out of it.</p>
+                                </section>
+                            )}
+                            {activeTab === 'presets' && !screen && (
                                 <section className="space-y-4">
                                     <div>
                                         <h3 className="text-lg font-bold text-neutral-900">Start from a design</h3>
@@ -2398,7 +2438,8 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                         </div>
                                     </div>
 
-                                    <div className="space-y-6 pt-6 border-t border-neutral-200">
+                                    {!screen && (
+<div className="space-y-6 pt-6 border-t border-neutral-200">
                                         <div className="space-y-3">
                                             <div className="flex items-center justify-between">
                                                 <label className="text-xs font-semibold text-neutral-500">Padding</label>
@@ -2452,6 +2493,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                             </div>
                                         </div>
                                     </div>
+                                    )}
                                 </section>
                             )}
 
@@ -3092,7 +3134,7 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
 
             <main ref={mainRef} className={ui.stage} onPointerDown={beginPan} style={{ cursor: panning ? 'grabbing' : 'default' }}>
                         {/* What the printer will do with the canvas: white margin around it, and any trimmed edges */}
-                        {(() => {
+                        {!screen && (() => {
                             const setup = readPrintSetup(template.print);
                             const frame = printFrame(template.width, template.height, planSheet(template.width, template.height, setup), setup.fit);
                             const place = { position: 'absolute' as const, transform: `translate(${workspacePan.x}px, ${workspacePan.y}px) scale(${workspaceZoom})`, transformOrigin: 'center center', pointerEvents: 'none' as const };
@@ -3145,6 +3187,14 @@ export default function TemplateDesigner({ initialTemplate, onSave, onClose }: T
                                     opacity: template.backgroundOverlayOpacity ?? 0.3,
                                     zIndex: 0,
                                 }} />
+                            )}
+
+                            {/* Screen mode: where the booth draws the Start button */}
+                            {screen && (
+                                <div aria-hidden className="absolute pointer-events-none flex items-center justify-center rounded-full border-2 border-dashed text-sm font-bold"
+                                    style={{ left: `${START_ZONE.x}%`, top: `${START_ZONE.y}%`, width: `${START_ZONE.width}%`, height: `${START_ZONE.height}%`, zIndex: 130, borderColor: 'rgba(255,255,255,0.9)', background: 'rgba(0,0,0,0.35)', color: '#fff' }}>
+                                    Start button
+                                </div>
                             )}
 
                             {/* Unified layer render — sorted by zIndex so DOM order matches stacking order */}
