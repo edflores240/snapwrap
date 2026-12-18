@@ -2,6 +2,10 @@ appId: online.snapwrap.desktop
 productName: SnapWrap Booth
 directories:
   output: release
+# Lets the browser hand a sign-in back to the app (snapwrap://auth?...)
+protocols:
+  - name: SnapWrap sign-in
+    schemes: [snapwrap]
 files:
   - dist/**
   - assets/**

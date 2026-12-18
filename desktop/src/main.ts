@@ -21,6 +21,7 @@ import { prepareEvent } from './prepare.ts';
 import { backupPhoto } from './photo-backup.ts';
 import { createFolderWatcher, type FolderWatcher } from './folder-watch.ts';
 import { cacheKey, classifyRequest } from './cache-policy.ts';
+import { AUTH_SCHEME, findAuthLink, isSignInUrl, parseAuthLink, type AuthLink } from './auth-link.ts';
 
 const SITE_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
 const START_URL = appStartUrl(SITE_URL);
@@ -28,6 +29,31 @@ const START_URL = appStartUrl(SITE_URL);
 const SUPABASE_ORIGIN = new URL(process.env.SNAPWRAP_SUPABASE_URL || 'https://bflapladkadonukddknj.supabase.co').origin;
 const ALLOWED_ORIGINS = [new URL(START_URL).origin];
 if (process.env.SNAPWRAP_SUPABASE_URL) ALLOWED_ORIGINS.push(new URL(process.env.SNAPWRAP_SUPABASE_URL).origin);
+
+/** A sign-in code that came back from the browser, until a sign-in page picks it up (or 10 minutes pass) */
+let pendingAuth: { link: AuthLink; at: number } | null = null;
+const AUTH_LINK_LIFETIME_MS = 10 * 60_000;
+
+/** The window the person is using: not a popup of ours, and not one of the hidden helper windows (offline pages, printing) */
+function mainWindow(): BrowserWindow | undefined {
+    return BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.isModal() && w.isVisible());
+}
+
+/** A snapwrap:// link opened this app: keep what it carries and nudge the main window to collect it */
+function deliverAuthLink(raw: string) {
+    const link = parseAuthLink(raw);
+    if (!link) return;
+    pendingAuth = { link, at: Date.now() };
+    const win = mainWindow();
+    if (!win) return; // the window is not up yet: the sign-in page asks for it when it opens
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (isAllowedUrl(win.webContents.getURL(), ALLOWED_ORIGINS)) win.webContents.send('signin:link');
+}
+// macOS hands the link over here, even before the window exists
+app.on('open-url', (event, url) => { event.preventDefault(); deliverAuthLink(url); });
+if (app.isPackaged) app.setAsDefaultProtocolClient(AUTH_SCHEME);
 
 /** Links to other sites open in the system browser (tests record them in a file instead). */
 function openExternally(url: string) {
@@ -188,8 +214,10 @@ function createWindow(kiosk: boolean, onExitShortcut: () => void, offline: Offli
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
-    app.on('second-instance', () => {
-        const win = BrowserWindow.getAllWindows().find((w) => !w.isModal());
+    app.on('second-instance', (_event, argv) => {
+        const link = findAuthLink(argv);
+        if (link) deliverAuthLink(link);
+        const win = mainWindow();
         if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
     });
 }
@@ -279,6 +307,19 @@ app.whenReady().then(() => {
     const publicSettings = () => { const s = settings.get(); return { printer: s.printer, kiosk: s.kiosk, cameraFolder: s.cameraFolder, kioskActive, hasExitPin: s.exitPinHash !== null, ftp: { enabled: s.ftpEnabled, port: s.ftpPort, user: FTP_USER, password: s.ftpPassword, addresses: lanAddresses(), ...ftpState } }; };
 
     ipcMain.on('app:version', (event) => { event.returnValue = app.getVersion(); });
+    // Sign in with Google or Facebook: the page asks for Supabase's sign-in address to be opened in the browser, then collects the code that comes back
+    ipcMain.handle('signin:open', (event, url: unknown) => {
+        if (!fromOurPage(event) || kioskActive || typeof url !== 'string' || !isSignInUrl(url, SUPABASE_ORIGIN)) return { ok: false };
+        const log = process.env.SNAPWRAP_TEST_EXTERNAL_LOG;
+        if (log) appendFileSync(log, url + '\n'); else void shell.openExternal(url);
+        return { ok: true };
+    });
+    ipcMain.handle('signin:take', (event) => {
+        if (!fromOurPage(event)) return null;
+        const taken = pendingAuth;
+        pendingAuth = null;
+        return taken && Date.now() - taken.at < AUTH_LINK_LIFETIME_MS ? taken.link : null;
+    });
     // Windows does not give a printer's state to the page: ask PowerShell (an answer that never comes just means no indicator)
     const windowsStates = () => new Promise<ReturnType<typeof parseWindowsPrinters>>((resolve) => {
         if (process.platform !== 'win32') { resolve(new Map()); return; }
@@ -569,6 +610,9 @@ app.whenReady().then(() => {
         },
     };
     createWindow(kiosk, askToExit, offlineHooks);
+    // Windows and Linux: a sign-in link that started the app
+    const startLink = findAuthLink(process.argv);
+    if (startLink) deliverAuthLink(startLink);
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(kiosk, askToExit, offlineHooks); });
 });
 

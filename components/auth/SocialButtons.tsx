@@ -5,6 +5,8 @@ import { Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { enabledProviders, PROVIDER_NAMES, type OAuthProvider } from '@/lib/oauth';
 import { AuthError } from '@/components/auth/AuthShell';
+import { getDesktop } from '@/lib/desktop';
+import { finishBrowserSignIn, startBrowserSignIn } from '@/lib/desktop-signin';
 
 const ICONS: Record<OAuthProvider, React.ReactNode> = {
     google: (
@@ -24,13 +26,15 @@ const ICONS: Record<OAuthProvider, React.ReactNode> = {
 
 /**
  * "Continue with Google / Facebook". Only the providers switched on in Supabase are shown.
- * Google refuses sign-in inside app windows, so the desktop app gets a way to add a password instead.
+ * Google refuses sign-in inside app windows, so the desktop app opens the person's browser for it and is handed back
+ * a one-time code. Older desktop builds can't do that: they are pointed at "Forgot your password?" instead.
  */
 export default function SocialButtons() {
     const [providers, setProviders] = useState<OAuthProvider[]>([]);
     const [desktop, setDesktop] = useState(false);
     const [busy, setBusy] = useState<OAuthProvider | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [waiting, setWaiting] = useState(false);
 
     useEffect(() => {
         let alive = true;
@@ -48,9 +52,30 @@ export default function SocialButtons() {
         return () => { alive = false; window.removeEventListener('pageshow', reset); };
     }, []);
 
+    // Desktop: the browser hands a code back through a link; collect it when it arrives (or was waiting when this page opened)
+    useEffect(() => {
+        const signIn = getDesktop()?.signIn;
+        if (!signIn) return;
+        let alive = true;
+        const collect = async () => {
+            const link = await signIn.take();
+            if (!alive || !link) return;
+            if (link.kind === 'error') { setWaiting(false); setBusy(null); setError('Sign-in was cancelled or did not finish. You can try again.'); return; }
+            setWaiting(true);
+            const failed = await finishBrowserSignIn(link.code);
+            if (!alive) return;
+            if (failed) { setWaiting(false); setBusy(null); setError(failed); return; }
+            // The session is saved: the sign-in page takes it from here (dashboard, or onboarding for a new account)
+            window.location.assign('/admin/login');
+        };
+        void collect();
+        const stop = signIn.onLink(() => void collect());
+        return () => { alive = false; stop(); };
+    }, []);
+
     if (!providers.length) return null;
 
-    if (desktop) {
+    if (desktop && !getDesktop()?.signIn) {
         return (
             <p className="mt-5 text-[13px] leading-relaxed text-[var(--sw-muted)]">
                 Signed up with {providers.map((p) => PROVIDER_NAMES[p]).join(' or ')}? Use &ldquo;Forgot your password?&rdquo; on the sign-in screen to set a password for this app.
@@ -61,10 +86,26 @@ export default function SocialButtons() {
     const go = async (provider: OAuthProvider) => {
         setBusy(provider);
         setError(null);
+        if (desktop) {
+            const failed = await startBrowserSignIn(provider);
+            if (failed) { setError(failed); setBusy(null); } else setWaiting(true);
+            return;
+        }
         // The sign-in page sends a signed-in person on, and new accounts continue to onboarding from there
         const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: `${window.location.origin}/admin/login` } });
         if (error) { setError(error.message); setBusy(null); }
     };
+
+    if (waiting) {
+        return (
+            <div className="mt-6 rounded-xl border border-[var(--sw-line2)] bg-[var(--sw-surface)] p-4 text-center" role="status">
+                <Loader2 size={20} className="mx-auto animate-spin text-[var(--sw-muted)]" />
+                <p className="mt-3 text-[15px] font-medium text-[var(--sw-ink)]">Finish signing in in your browser</p>
+                <p className="mt-1 text-[13px] text-[var(--sw-muted)]">When you are done, this window signs you in by itself.</p>
+                <button type="button" onClick={() => { setWaiting(false); setBusy(null); }} className="mt-3 text-[13px] underline text-[var(--sw-muted)]">Cancel</button>
+            </div>
+        );
+    }
 
     return (
         <div className="mt-6">

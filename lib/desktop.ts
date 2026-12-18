@@ -54,6 +54,15 @@ export interface SnapwrapDesktop {
         record(record: { at: number; copies: number; printer: string | null; event: string | null; sendMs: number | null; printMs: number | null; ok: boolean }): Promise<{ ok: boolean }>;
         list(): Promise<{ at: number; copies: number; printer: string | null; event: string | null; sendMs: number | null; printMs: number | null; ok: boolean }[]>;
     };
+    /** Sign in with Google or Facebook in the person's own browser. Older builds do not have this. */
+    signIn?: {
+        /** Opens Supabase's sign-in address in the browser; refuses anything else */
+        open(url: string): Promise<{ ok: boolean }>;
+        /** The code (or failure) the browser handed back, once; null when there is none */
+        take(): Promise<{ kind: 'code'; code: string } | { kind: 'error' } | null>;
+        /** Called when a link from the browser arrives; returns a function that stops listening */
+        onLink(cb: () => void): () => void;
+    };
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }
 

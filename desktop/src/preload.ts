@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld('snapwrapDesktop', {
         record: (record: unknown) => ipcRenderer.invoke('stats:record', record),
         list: () => ipcRenderer.invoke('stats:list'),
     },
+    signIn: {
+        open: (url: unknown) => ipcRenderer.invoke('signin:open', url),
+        take: () => ipcRenderer.invoke('signin:take'),
+        onLink: (cb: () => void) => {
+            const handler = () => cb();
+            ipcRenderer.on('signin:link', handler);
+            return () => { ipcRenderer.removeListener('signin:link', handler); };
+        },
+    },
     settings: {
         get: () => ipcRenderer.invoke('settings:get'),
         set: (patch: unknown) => ipcRenderer.invoke('settings:set', patch),
