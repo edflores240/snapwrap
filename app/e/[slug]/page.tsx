@@ -19,6 +19,8 @@ import { drawTextElement, loadTextFonts } from '@/lib/template-text';
 import TemplateArt, { slotStyle } from '@/components/booth/TemplateArt';
 import CameraScreen from '@/components/booth/CameraScreen';
 import BoothBackButton from '@/components/booth/BoothBackButton';
+import WelcomeBackdrop, { welcomeTitleClass, welcomePulseClass, welcomeRiseClass } from '@/components/booth/WelcomeBackdrop';
+import { welcomeLook } from '@/lib/welcome';
 import { getDesktop } from '@/lib/desktop';
 import { useTemplateFonts } from '@/lib/fonts';
 import { drawSticker, drawTemplateBackground } from '@/lib/template-render';
@@ -67,6 +69,11 @@ interface BoothSettings {
     cameraSource?: 'webcam' | 'folder';
     /** Desktop app: this event prints on this printer instead of the computer's own choice */
     printer?: string | null;
+    /** Welcome screen look (see lib/welcome.ts) */
+    welcomeStyle?: string;
+    welcomeTitle?: string;
+    welcomeButton?: string;
+    welcomeAnimate?: boolean;
 }
 
 const DEFAULT_BOOTH_SETTINGS: BoothSettings = {
@@ -159,6 +166,10 @@ export default function PublicBoothPage() {
 
     // Derived theme values
     const tc = boothSettings.themeColor || '#6366f1';
+    // Welcome screen: preset, title, button label, and the staggered entrance (off when animation is off)
+    const welcomeView = welcomeLook(boothSettings);
+    const rise = (_i: number) => (welcomeView.animate ? welcomeRiseClass : '');
+    const riseStyle = (i: number) => (welcomeView.animate ? ({ '--i': `${i * 0.12}s` } as React.CSSProperties) : undefined);
     const hsl = hexToHSL(tc);
     const themeGradient = `linear-gradient(135deg, ${tc}, hsl(${(hsl.h + 30) % 360}, ${hsl.s}%, ${hsl.l}%))`;
     const themeShadow = `0 10px 40px ${tc}40`;
@@ -1342,16 +1353,17 @@ const handleFallbackDownload = (dataUrl: string) => {
             <div className="relative z-10 h-full flex flex-col overflow-y-auto">
                 {/* ── STEP: Welcome ─────────────────────────────────────── */}
                 {step === 'welcome' && (
-                    <div className="flex-1 flex flex-col items-center px-6 animate-slideUp">
-                        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl py-8 short:py-2">
-                            <p className="text-xs font-semibold text-white/50 uppercase tracking-[0.25em] mb-4 short:mb-1">
+                    <div className="relative flex-1 flex flex-col items-center px-6">
+                        <WelcomeBackdrop style={welcomeView.style} color={tc} animate={welcomeView.animate} fill />
+                        <div className="relative flex-1 flex flex-col items-center justify-center text-center max-w-2xl py-8 short:py-2">
+                            <p className={`text-xs font-semibold text-white/50 uppercase tracking-[0.25em] mb-4 short:mb-1 ${rise(0)}`} style={riseStyle(0)}>
                                 {new Date(event.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                             </p>
-                            <h1 className="text-4xl sm:text-6xl short:text-3xl font-bold leading-tight text-balance mb-4 short:mb-1">{event.name}</h1>
-                            {boothSettings.welcomeMessage && <p className="text-lg sm:text-2xl text-white/80 mb-2">{boothSettings.welcomeMessage}</p>}
+                            <h1 className={`text-4xl sm:text-6xl short:text-3xl font-bold leading-tight text-balance mb-4 short:mb-1 ${welcomeTitleClass(welcomeView.style)} ${rise(1)}`} style={riseStyle(1)}>{welcomeView.title || event.name}</h1>
+                            {boothSettings.welcomeMessage && <p className={`text-lg sm:text-2xl text-white/80 mb-2 ${rise(2)}`} style={riseStyle(2)}>{boothSettings.welcomeMessage}</p>}
                             {event.description && <p className="text-white/50 max-w-md short:hidden">{event.description}</p>}
                             {templates.length > 0 && (
-                                <div className="mt-8 flex flex-col items-center gap-3 short:hidden" aria-hidden="true">
+                                <div className={`mt-8 flex flex-col items-center gap-3 short:hidden ${rise(3)}`} style={riseStyle(3)} aria-hidden="true">
                                     <div className="flex items-end justify-center -space-x-4">
                                         {templates.slice(0, 4).map((tpl, i, all) => (
                                             <span
@@ -1369,14 +1381,14 @@ const handleFallbackDownload = (dataUrl: string) => {
                                 </div>
                             )}
                         </div>
-                        <div className="w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1">
+                        <div className={`relative w-full max-w-sm flex flex-col items-center gap-4 pb-4 short:pb-1 ${rise(4)}`} style={riseStyle(4)}>
                             <button
                                 onClick={startBooth}
                                 disabled={photosLeft === 0}
-                                className="w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform flex items-center justify-center gap-3"
+                                className={`w-full py-5 short:py-3 text-xl font-bold rounded-full text-white active:scale-95 transition-transform flex items-center justify-center gap-3 ${welcomeView.animate ? welcomePulseClass : ''}`}
                                 style={{ background: themeGradient, boxShadow: themeShadow }}
                             >
-                                <Camera size={24} /> Take photos
+                                <Camera size={24} /> {welcomeView.button}
                             </button>
                             {handheld && <a href={`/e/${event.slug}/gallery`} className="text-sm text-white/60 underline underline-offset-4 py-2">See the event gallery</a>}
                         </div>

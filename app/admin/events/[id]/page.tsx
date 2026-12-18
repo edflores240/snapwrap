@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { backgroundImageCss } from '@/lib/template-render';
+import WelcomeBackdrop, { welcomeTitleClass } from '@/components/booth/WelcomeBackdrop';
+import { WELCOME_STYLES, WELCOME_STYLE_INFO, DEFAULT_WELCOME_BUTTON, MAX_WELCOME_TITLE, MAX_WELCOME_BUTTON, welcomeLook } from '@/lib/welcome';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -205,6 +207,11 @@ export default function EventDetailPage() {
         cameraSource: 'webcam' as 'webcam' | 'folder',
         /** Desktop app: this event prints on this printer instead of the computer's own choice (null = the computer's) */
         printer: null as string | null,
+        /** Welcome screen look (see lib/welcome.ts) */
+        welcomeStyle: 'classic' as string,
+        welcomeTitle: '',
+        welcomeButton: '',
+        welcomeAnimate: true,
     });
     // Test prints and the print designer on this page use the event's printer too
     useEffect(() => { setEventPrinter(boothSettings.printer, event?.slug); return () => setEventPrinter(null); }, [boothSettings.printer, event?.slug]);
@@ -842,7 +849,82 @@ export default function EventDetailPage() {
                                             className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-6 py-5 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
                                             placeholder="Welcome to the booth"
                                         />
-                                    </div>                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-10">
+                                    </div>
+
+                                    <div className="space-y-4">
+                                        <div className="flex items-center justify-between gap-4">
+                                            <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Welcome screen look</label>
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                aria-checked={boothSettings.welcomeAnimate}
+                                                onClick={() => setBoothSettings({ ...boothSettings, welcomeAnimate: !boothSettings.welcomeAnimate })}
+                                                className="flex items-center gap-2 text-[11px] font-semibold text-neutral-500"
+                                            >
+                                                Animation
+                                                <span className="w-9 h-5 rounded-full p-0.5 transition-colors" style={{ background: boothSettings.welcomeAnimate ? boothSettings.themeColor : '#D9D4C8' }}>
+                                                    <span className="block w-4 h-4 rounded-full bg-white transition-transform" style={{ transform: boothSettings.welcomeAnimate ? 'translateX(16px)' : 'none' }} />
+                                                </span>
+                                            </button>
+                                        </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Welcome screen look">
+                                            {WELCOME_STYLES.map((style) => {
+                                                const on = welcomeLook(boothSettings).style === style;
+                                                return (
+                                                    <button
+                                                        key={style}
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={on}
+                                                        onClick={() => setBoothSettings({ ...boothSettings, welcomeStyle: style })}
+                                                        className="text-left rounded-lg border overflow-hidden transition-all"
+                                                        style={{ borderColor: on ? boothSettings.themeColor : '#ECE8DF', boxShadow: on ? `0 0 0 2px ${boothSettings.themeColor}` : 'none' }}
+                                                    >
+                                                        <span className="relative block h-24 overflow-hidden" style={{ background: '#0b0d12' }}>
+                                                            <WelcomeBackdrop style={style} color={boothSettings.themeColor} animate={boothSettings.welcomeAnimate} />
+                                                            <span className={`relative flex h-full items-center justify-center text-white text-sm font-bold px-2 text-center ${welcomeTitleClass(style)}`}>
+                                                                {welcomeLook(boothSettings).title || event?.name || 'Your event'}
+                                                            </span>
+                                                        </span>
+                                                        <span className="block px-3 py-2 bg-white">
+                                                            <span className="block text-xs font-bold text-[#2A2724]">{WELCOME_STYLE_INFO[style].name}</span>
+                                                            <span className="block text-[10px] text-neutral-500">{WELCOME_STYLE_INFO[style].hint}</span>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="space-y-2">
+                                                <label htmlFor="welcome-title" className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Title</label>
+                                                <input
+                                                    id="welcome-title"
+                                                    type="text"
+                                                    maxLength={MAX_WELCOME_TITLE}
+                                                    value={boothSettings.welcomeTitle}
+                                                    onChange={(e) => setBoothSettings({ ...boothSettings, welcomeTitle: e.target.value })}
+                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
+                                                    placeholder={event?.name || 'Event name'}
+                                                />
+                                                <p className="text-[11px] text-neutral-500">Leave blank to show the event name.</p>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label htmlFor="welcome-button" className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Button label</label>
+                                                <input
+                                                    id="welcome-button"
+                                                    type="text"
+                                                    maxLength={MAX_WELCOME_BUTTON}
+                                                    value={boothSettings.welcomeButton}
+                                                    onChange={(e) => setBoothSettings({ ...boothSettings, welcomeButton: e.target.value })}
+                                                    className="w-full bg-[#FAF8F5] border border-[#ECE8DF] rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#2A2724] transition-all font-medium text-[#2A2724]"
+                                                    placeholder={DEFAULT_WELCOME_BUTTON}
+                                                />
+                                                <p className="text-[11px] text-neutral-500">For example &ldquo;Tap to start&rdquo; or &ldquo;Smile!&rdquo;.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-10">
                                         <div className="space-y-3">
                                             <label className="text-[10px] font-black text-[#2A2724] uppercase tracking-[0.2em]">Countdown Delay</label>
                                             <div className="grid grid-cols-3 gap-2">

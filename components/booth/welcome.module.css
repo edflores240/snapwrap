@@ -1,0 +1,64 @@
+/* Welcome screen looks. Every animation is transform/opacity only, and runs only inside .on (animation switched on). */
+.backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.screen { position: fixed; }
+
+/* ── Classic: a slow breathing glow ── */
+.glow { position: absolute; left: 50%; top: 42%; width: 70%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--wc) 35%, transparent), transparent 65%); opacity: .55; }
+.on .glow { animation: breathe 6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: translate(-50%, -50%) scale(.9); opacity: .4; } 50% { transform: translate(-50%, -50%) scale(1.1); opacity: .7; } }
+
+/* ── Neon: a glowing grid that rolls toward you ── */
+.grid { position: absolute; left: -60%; right: -60%; top: 55%; height: 95%; transform: perspective(420px) rotateX(64deg); transform-origin: 50% 0;
+    background-image: linear-gradient(var(--wc) 2px, transparent 2px), linear-gradient(90deg, var(--wc) 2px, transparent 2px);
+    background-size: 64px 64px; opacity: .55; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%); mask-image: linear-gradient(to bottom, transparent, #000 45%); }
+.on .grid { animation: roll 2.4s linear infinite; }
+@keyframes roll { to { background-position: 0 64px, 64px 0; } }
+.sun { position: absolute; left: 50%; top: 18%; width: 46%; max-width: 360px; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--wc) 55%, transparent), transparent 68%); filter: blur(6px); opacity: .5; }
+.on .sun { animation: neonPulse 3.2s ease-in-out infinite; }
+@keyframes neonPulse { 0%, 100% { opacity: .35; } 50% { opacity: .65; } }
+
+/* ── Confetti: pieces drift down ── */
+.piece { position: absolute; top: -8%; width: 10px; height: 16px; border-radius: 2px; opacity: .9; }
+.on .piece { animation: fall var(--d, 7s) linear var(--delay, 0s) infinite; }
+@keyframes fall { 0% { transform: translate3d(0, 0, 0) rotate(0deg); } 100% { transform: translate3d(var(--sway, 30px), 118vh, 0) rotate(var(--spin, 540deg)); } }
+
+/* ── Elegant: soft bokeh drifts upward, thin frame ── */
+.frame { position: absolute; inset: 14px; border: 1px solid color-mix(in srgb, var(--wc) 45%, white 15%); border-radius: 6px; opacity: .55; }
+.frame::after { content: ''; position: absolute; inset: 6px; border: 1px solid color-mix(in srgb, var(--wc) 30%, transparent); border-radius: 3px; }
+.bokeh { position: absolute; bottom: -12%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 70%); opacity: .5; }
+.on .bokeh { animation: rise var(--d, 14s) ease-in-out var(--delay, 0s) infinite; }
+@keyframes rise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 15% { opacity: .55; } 100% { transform: translate3d(var(--sway, 20px), -115vh, 0); opacity: 0; } }
+
+/* ── Film strip: sprocket reels scroll down both sides ── */
+.reel { position: absolute; top: 0; bottom: 0; width: 44px; background: rgba(0, 0, 0, .55); overflow: hidden; }
+.reelL { left: 0; } .reelR { right: 0; }
+.holes { position: absolute; left: 10px; right: 10px; top: -30px; bottom: 0; border-radius: 3px; opacity: .8;
+    background-image: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .85) 0 14px, transparent 14px 30px); }
+.on .holes { animation: scrollReel 1.6s linear infinite; }
+.on .reelR .holes { animation-direction: reverse; }
+@keyframes scrollReel { to { transform: translateY(30px); } }
+.flicker { position: absolute; inset: 0; background: rgba(255, 255, 255, .03); }
+.on .flicker { animation: flick 0.18s steps(2) infinite; }
+@keyframes flick { 0% { opacity: 1; } 50% { opacity: .2; } 100% { opacity: .8; } }
+
+/* ── Title looks ── */
+.titleNeon { text-shadow: 0 0 8px color-mix(in srgb, var(--wc) 90%, white), 0 0 28px var(--wc), 0 0 60px var(--wc); letter-spacing: .02em; }
+.on .titleNeon { animation: neonFlicker 5s linear infinite; }
+@keyframes neonFlicker { 0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; } 20%, 63% { opacity: .75; } }
+.titleElegant { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: .01em; font-style: italic; }
+.titleFilm { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; text-transform: uppercase; letter-spacing: .08em; }
+.titleConfetti { font-weight: 800; }
+
+/* ── Button: a ring that pulses to say "tap me" ── */
+.on .pulse { animation: ring 2.2s ease-out infinite; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--wc) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 22px transparent; } }
+
+/* ── Entrance: the content rises in one piece at a time ── */
+.on .rise { animation: riseIn .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--i, 0s); }
+@keyframes riseIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .on .glow, .on .grid, .on .sun, .on .piece, .on .bokeh, .on .holes, .on .flicker, .on .titleNeon, .on .pulse, .on .rise { animation: none !important; }
+}
