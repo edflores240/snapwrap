@@ -17,6 +17,13 @@ export type DesktopSettingsPatch = { printer?: string | null; kiosk?: boolean; e
 /** The Wi-Fi camera receiver: what to type into the camera, and whether it is listening */
 export interface DesktopFtp { enabled: boolean; port: number; user: string; password: string | null; addresses: string[]; running: boolean; error: string | null }
 
+export type DesktopUpdateState =
+    | { kind: 'idle' }
+    | { kind: 'available'; version: string; auto: boolean }
+    | { kind: 'downloading'; version: string; percent: number }
+    | { kind: 'ready'; version: string }
+    | { kind: 'error' };
+
 export interface DesktopOfflineStatus { prepared: boolean; ready: boolean; preparedAt: number | null; bytes: number; failed: string[] }
 export interface DesktopPrepareResult { ready: boolean; bytes: number; failed: string[] }
 
@@ -62,6 +69,17 @@ export interface SnapwrapDesktop {
         take(): Promise<{ kind: 'code'; code: string } | { kind: 'error' } | null>;
         /** Called when a link from the browser arrives; returns a function that stops listening */
         onLink(cb: () => void): () => void;
+    };
+    /** Updating the app from inside it. Older builds do not have this. */
+    updates?: {
+        state(): Promise<DesktopUpdateState>;
+        /** Looks for a newer version now */
+        check(): Promise<DesktopUpdateState>;
+        /** Windows: downloads it here. Elsewhere: opens the installer download in the browser. */
+        download(): Promise<DesktopUpdateState>;
+        /** Windows only, once the download is ready: closes the app and installs */
+        restart(): Promise<void>;
+        onState(cb: (state: DesktopUpdateState) => void): () => void;
     };
     settings: { get(): Promise<DesktopSettings>; set(patch: DesktopSettingsPatch): Promise<DesktopSettings> };
 }

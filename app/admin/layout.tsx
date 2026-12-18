@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import LocalCopyBar from '@/components/admin/LocalCopyBar';
+import UpdateBar from '@/components/admin/UpdateBar';
 import { clearCopy, pendingCount } from '@/lib/local/copy';
 import { claimReferral, myPlan, REFERRAL_CODE_KEY } from '@/lib/plans';
 import type { User } from '@supabase/supabase-js';
@@ -322,6 +323,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
                     <main className="flex-1">
                         <LocalCopyBar userId={profile?.id} />
+                        <UpdateBar />
                         {unreachable && (
                             <div role="alert" className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
                                 Your account could not be loaded. Connect to the internet and open the app again.

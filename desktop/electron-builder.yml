@@ -28,5 +28,10 @@ mac:
       arch: [arm64, x64]
   identity: null
   icon: build/icon-mac.png
-# No publish block: automatic updates are phase 4
-publish: null
+# Windows installers update themselves from the newest GitHub release (the build writes latest.yml beside the installer;
+# nothing is published from here: the workflow's release job does that)
+publish:
+  - provider: github
+    owner: edflores240
+    repo: snapwrap
+    releaseType: release

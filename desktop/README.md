@@ -102,3 +102,12 @@ and where both changed the same part, this computer's version is kept and the ap
 Their photos wait on the computer until the event has reached the server. Fonts are saved for the ready designs and
 those already in use; another font may show as a plain one offline.
 
+
+## Updates
+
+The website part of the app (everything on screen) is always the live site, so it updates by itself. A new version of the app itself is announced on the admin screens ("SnapWrap Booth x.y.z is available"):
+
+- **Windows** downloads and installs it from that notice (Update now, then Restart to update). This reads `latest.yml` from the newest GitHub release, which the build writes next to the installer and the release job uploads with it.
+- **macOS** opens the installer download for that Mac (Apple Silicon or Intel) in the browser, and the person replaces the app. Silent updates on a Mac need the app signed with an Apple Developer ID; until then it stays this way.
+
+Nothing is installed without a click, and the notice never shows on a booth. A release is made by pushing a tag like `desktop-v0.6.0`; the version is taken from the tag.

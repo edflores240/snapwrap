@@ -21,8 +21,11 @@ import { prepareEvent } from './prepare.ts';
 import { backupPhoto } from './photo-backup.ts';
 import { createFolderWatcher, type FolderWatcher } from './folder-watch.ts';
 import { cacheKey, classifyRequest } from './cache-policy.ts';
+import { createUpdater, pickInstaller, releaseVersion, type AutoAdapter, type ManualSource, type ReleaseAsset } from './updater.ts';
 import { AUTH_SCHEME, findAuthLink, isSignInUrl, parseAuthLink, type AuthLink } from './auth-link.ts';
 
+/** Where new versions are published (the website's download page reads the same releases) */
+const RELEASES_REPO = 'edflores240/snapwrap';
 const SITE_URL = process.env.SNAPWRAP_URL || 'https://www.snapwrap.online';
 const START_URL = appStartUrl(SITE_URL);
 // The public project address (the same one the website uses); only its public storage is ever recorded
@@ -609,6 +612,63 @@ app.whenReady().then(() => {
             try { mkdirSync(dirname(lastBoothFile), { recursive: true }); writeFileSync(lastBoothFile, JSON.stringify({ slug })); } catch { /* not critical */ }
         },
     };
+    // ── Updates from inside the app ──
+    // Windows installs a new version by itself; elsewhere the new installer is opened in the browser (macOS only allows silent updates for signed apps)
+    const releasesUrl = process.env.SNAPWRAP_RELEASES_URL || `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
+    const updatesOn = app.isPackaged || !!process.env.SNAPWRAP_RELEASES_URL;
+    const manualSource: ManualSource = {
+        async latest() {
+            const res = await fetch(releasesUrl, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000) });
+            if (!res.ok) throw new Error(`releases ${res.status}`);
+            const body = await res.json() as { tag_name?: unknown; assets?: unknown };
+            const version = typeof body.tag_name === 'string' ? releaseVersion(body.tag_name) : null;
+            if (!version) return null;
+            const assets = Array.isArray(body.assets)
+                ? body.assets.filter((a: unknown): a is ReleaseAsset => typeof (a as ReleaseAsset)?.name === 'string' && typeof (a as ReleaseAsset)?.browser_download_url === 'string')
+                : [];
+            return { version, url: pickInstaller(assets, process.platform, process.arch) };
+        },
+    };
+    let autoAdapter: AutoAdapter | null = null;
+    if (app.isPackaged && process.platform === 'win32') {
+        const lib = () => import('electron-updater').then((m) => m.autoUpdater);
+        autoAdapter = {
+            async check() {
+                const u = await lib();
+                u.autoDownload = false;
+                u.autoInstallOnAppQuit = true;
+                const result = await u.checkForUpdates();
+                return result?.isUpdateAvailable ? result.updateInfo.version : null;
+            },
+            async download(progress) {
+                const u = await lib();
+                const onProgress = (p: { percent: number }) => progress(p.percent);
+                u.on('download-progress', onProgress);
+                try { await u.downloadUpdate(); } finally { u.removeListener('download-progress', onProgress); }
+            },
+            install() { exiting = true; void lib().then((u) => u.quitAndInstall(false, true)); },
+        };
+    }
+    const updater = createUpdater({
+        currentVersion: app.getVersion(), auto: autoAdapter, manual: manualSource, repo: RELEASES_REPO,
+        openExternal: (url) => {
+            const log = process.env.SNAPWRAP_TEST_EXTERNAL_LOG;
+            if (log) appendFileSync(log, url + '\n'); else void shell.openExternal(url);
+        },
+        onChange: (state) => {
+            for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && isAllowedUrl(w.webContents.getURL(), ALLOWED_ORIGINS)) w.webContents.send('updates:state', state);
+        },
+    });
+    // Only the operator's screens use these; nothing happens while a booth is locked for guests
+    ipcMain.handle('updates:state', (event) => (fromOurPage(event) ? updater.state() : { kind: 'idle' }));
+    ipcMain.handle('updates:check', async (event) => (fromOurPage(event) && updatesOn ? updater.check() : { kind: 'idle' }));
+    ipcMain.handle('updates:download', async (event) => { if (fromOurPage(event) && updatesOn && !boothLock.locked) await updater.download(); return updater.state(); });
+    ipcMain.handle('updates:restart', (event) => { if (fromOurPage(event) && updatesOn && !boothLock.locked) updater.restart(); });
+    if (updatesOn) {
+        setTimeout(() => { void updater.check(); }, 20_000);
+        setInterval(() => { void updater.check(); }, 6 * 60 * 60 * 1000).unref();
+    }
+
     createWindow(kiosk, askToExit, offlineHooks);
     // Windows and Linux: a sign-in link that started the app
     const startLink = findAuthLink(process.argv);
