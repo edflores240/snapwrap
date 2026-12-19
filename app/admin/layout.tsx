@@ -29,6 +29,7 @@ import {
     Plus,
     ShieldCheck,
     Ticket,
+  PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import Sheet, { sheetRow } from '@/components/admin/Sheet';
 import DesktopBackButton from '@/components/admin/DesktopBackButton';
@@ -63,6 +64,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [user, setUser] = useState<User | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
     const [moreOpen, setMoreOpen] = useState(false);
+    // The side menu can fold down to icons to give the page more room; the choice is remembered on this computer
+    const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => { try { setCollapsed(localStorage.getItem('sw-sidebar') === 'collapsed'); } catch { /* storage blocked */ } }, []);
+    const toggleSidebar = () => setCollapsed(c => { const n = !c; try { localStorage.setItem('sw-sidebar', n ? 'collapsed' : 'open'); } catch { /* storage blocked */ } return n; });
     const [pendingReviewCount, setPendingReviewCount] = useState(0);
     const [pendingBookingCount, setPendingBookingCount] = useState(0);
     const [superadmin, setSuperadmin] = useState(false);
@@ -262,12 +267,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="min-h-dvh flex antialiased">
 
                 {/* Sidebar: computers and tablets on their side */}
-                <aside className="hidden lg:flex w-64 bg-[var(--sw-surface)] border-r border-[var(--sw-line)] flex-col fixed inset-y-0 left-0 z-40 overflow-hidden">
-                    <div className="h-16 px-5 flex items-center border-b border-[var(--sw-line)]">
-                        <Link href="/admin/dashboard" className="flex items-center gap-2.5 group">
-                            <Logo size={30} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-105" />
-                            <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
-                        </Link>
+                <aside aria-label="Side menu" className={`hidden lg:flex ${collapsed ? 'w-[76px]' : 'w-64'} bg-[var(--sw-surface)] border-r border-[var(--sw-line)] flex-col fixed inset-y-0 left-0 z-40 overflow-hidden transition-[width] duration-200`}>
+                    <div className={`h-16 ${collapsed ? 'px-0 justify-center' : 'px-5 justify-between'} flex items-center gap-2 border-b border-[var(--sw-line)]`}>
+                        {!collapsed && (
+                            <Link href="/admin/dashboard" className="flex items-center gap-2.5 group min-w-0">
+                                <Logo size={30} className="transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:scale-105" />
+                                <span className="text-[17px] font-semibold tracking-tight">SnapWrap</span>
+                            </Link>
+                        )}
+                        <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed}
+                            aria-label={collapsed ? 'Open the side menu' : 'Collapse the side menu'} title={collapsed ? 'Open the side menu' : 'Collapse the side menu'}
+                            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--sw-muted)] transition-colors [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]">
+                            {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+                        </button>
                     </div>
 
                     <div className="px-3 py-5 flex-1 overflow-y-auto">
@@ -278,49 +290,53 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 const badge = item.name === 'Profile' ? pendingReviewCount : item.name === 'Bookings' ? pendingBookingCount : 0;
                                 return (
                                     <Link key={item.href} href={item.href} aria-current={isActive ? 'page' : undefined}
-                                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>
+                                        title={collapsed ? item.name : undefined} aria-label={collapsed ? item.name : undefined}
+                                        className={`relative flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3.5'} py-2.5 rounded-xl transition-colors duration-150 ${isActive ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)]' : 'text-[var(--sw-muted)] [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]'}`}>
                                         <span className="flex items-center gap-3">
                                             <Icon size={18} strokeWidth={isActive ? 2.25 : 1.75} />
-                                            <span className="text-sm font-medium tracking-tight">{item.name}</span>
+                                            {!collapsed && <span className="text-sm font-medium tracking-tight">{item.name}</span>}
                                         </span>
-                                        {badge > 0 && <span className={isActive ? `${badgeClass} ring-1 ring-current` : badgeClass}>{badge}</span>}
+                                        {badge > 0 && <span className={`${isActive ? `${badgeClass} ring-1 ring-current` : badgeClass} ${collapsed ? 'absolute right-1.5 top-1' : ''}`}>{badge}</span>}
                                     </Link>
                                 );
                             })}
-                            <Link href="/admin/plan" className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]">
+                            <Link href="/admin/plan" title={collapsed ? 'Plan & invites' : undefined} aria-label={collapsed ? 'Plan & invites' : undefined} className={`flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]`}>
                                 <Ticket size={18} strokeWidth={1.75} />
-                                <span className="text-sm font-medium tracking-tight">Plan & invites</span>
+                                {!collapsed && <span className="text-sm font-medium tracking-tight">Plan & invites</span>}
                             </Link>
                             {superadmin && (
-                                <Link href="/superadmin" className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]">
+                                <Link href="/superadmin" title={collapsed ? 'Superadmin' : undefined} aria-label={collapsed ? 'Superadmin' : undefined} className={`flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3.5'} py-2.5 rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-[var(--sw-surface2)] [@media(hover:hover)]:hover:text-[var(--sw-ink)]`}>
                                     <ShieldCheck size={18} strokeWidth={1.75} />
-                                    <span className="text-sm font-medium tracking-tight">Superadmin</span>
+                                    {!collapsed && <span className="text-sm font-medium tracking-tight">Superadmin</span>}
                                 </Link>
                             )}
                         </nav>
                     </div>
 
                     {/* Theme and user */}
-                    <div className="p-4 space-y-3 border-t border-[var(--sw-line)]">
-                        <div className="flex items-center justify-between gap-2 px-1">
-                            <span className="text-xs text-[var(--sw-muted)]">Theme</span>
-                            <ThemeToggle compact />
-                        </div>
-                        {profile && (
+                    <div className={`${collapsed ? 'p-3' : 'p-4'} space-y-3 border-t border-[var(--sw-line)]`}>
+                        {!collapsed && (
+                            <div className="flex items-center justify-between gap-2 px-1">
+                                <span className="text-xs text-[var(--sw-muted)]">Theme</span>
+                                <ThemeToggle compact />
+                            </div>
+                        )}
+                        {profile && !collapsed && (
                             <p className="px-1 text-xs font-medium text-[var(--sw-muted)] truncate">{profile.business_name || profile.username}</p>
                         )}
                         <button
                             onClick={handleLogout}
-                            className="flex items-center gap-3 px-3.5 py-2.5 w-full text-left rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-500"
+                            title={collapsed ? 'Sign out' : undefined} aria-label={collapsed ? 'Sign out' : undefined}
+                            className={`flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3.5 text-left'} py-2.5 w-full rounded-xl text-[var(--sw-muted)] transition-colors duration-150 [@media(hover:hover)]:hover:bg-red-500/10 [@media(hover:hover)]:hover:text-red-500`}
                         >
                             <LogOut size={18} strokeWidth={1.75} />
-                            <span className="text-sm font-medium tracking-tight">Sign out</span>
+                            {!collapsed && <span className="text-sm font-medium tracking-tight">Sign out</span>}
                         </button>
                     </div>
                 </aside>
 
                 {/* Main */}
-                <div className="flex-1 lg:ml-64 min-h-dvh flex flex-col min-w-0">
+                <div className={`flex-1 ${collapsed ? 'lg:ml-[76px]' : 'lg:ml-64'} min-h-dvh flex flex-col min-w-0 transition-[margin] duration-200`}>
                     <main className="flex-1">
                         <LocalCopyBar userId={profile?.id} />
                         <UpdateBar />

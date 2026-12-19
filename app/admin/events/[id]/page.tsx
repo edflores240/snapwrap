@@ -601,7 +601,9 @@ export default function EventDetailPage() {
     };
 
     return (
-        <div className="relative isolate max-w-7xl mx-auto space-y-4 md:space-y-6">
+        <div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
+            {/* Isolated on its own so the blurred backdrop stays behind the page, while the full-screen editors and sheets below stay above the sidebar */}
+            <div className="relative isolate space-y-4 md:space-y-6">
             <div aria-hidden className="sw-aura pointer-events-none absolute inset-x-0 top-40 -z-10 h-[760px]"
                 style={{ ['--aura-a' as string]: boothSettings.themeColor, ['--aura-b' as string]: eventTheme.secondary }} />
             <style dangerouslySetInnerHTML={{ __html: `
@@ -1215,6 +1217,7 @@ export default function EventDetailPage() {
                     )}
                 </AnimatePresence>
             </main>
+            </div>
 
             {/* Template Editor Fullscreen Overlay */}
             <AnimatePresence>
