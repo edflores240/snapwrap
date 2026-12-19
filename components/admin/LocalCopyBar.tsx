@@ -105,7 +105,7 @@ export function KeepOnComputer({ eventId }: { eventId: string }) {
         if (next) void syncLocalCopy().catch(() => undefined);
     };
     return (
-        <label className="flex min-h-11 items-center gap-3 rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-4 py-3 text-sm">
+        <label className="sw-glass flex min-h-11 items-center gap-3 rounded-2xl border px-4 py-3 text-sm">
             <input type="checkbox" className="h-5 w-5" checked={kept} onChange={(e) => void toggle(e.target.checked)} />
             <span>Keep on this computer<span className="block text-xs text-[var(--sw-muted)]">Active and upcoming events are kept without ticking this.</span></span>
         </label>

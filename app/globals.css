@@ -238,3 +238,21 @@ html[data-sw-theme="dark"] .sw-app .hover\:bg-red-50:hover:not(.sw-keep, .sw-kee
 .ev-body [class*="text-[11px]"]:not(.sw-keep, .sw-keep *) { font-size: 13px; }
 .ev-body [class*="uppercase"]:not(.sw-keep, .sw-keep *) { text-transform: none; letter-spacing: normal; }
 .ev-body [class*="font-black"]:not(.sw-keep, .sw-keep *) { font-weight: 700; }
+
+
+/* ═══ Event page glass look ═════════════════════════════════════════════════
+   .sw-aura is the soft blurred colour behind an event page; .sw-glass is a frosted panel on
+   top of it. Every plain white card inside .ev-body picks the glass look up too, so the tabs
+   match without touching each one. Template designer / previews (.sw-keep) are left alone. */
+.sw-aura { background:
+  radial-gradient(460px 300px at 8% 38%, color-mix(in srgb, var(--aura-a, #888) 46%, transparent), transparent 70%),
+  radial-gradient(520px 340px at 94% 30%, color-mix(in srgb, var(--aura-b, #888) 38%, transparent), transparent 70%),
+  radial-gradient(420px 300px at 55% 70%, color-mix(in srgb, var(--aura-a, #888) 26%, transparent), transparent 70%);
+  filter: blur(30px); }
+.sw-glass, .ev-body :is(.bg-white).border-\[\#ECE8DF\]:not(.sw-keep, .sw-keep *) {
+  background-color: color-mix(in srgb, var(--sw-surface) 66%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  border-color: color-mix(in srgb, var(--sw-line2) 70%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset, 0 10px 30px -18px rgba(0,0,0,.25);
+}
+@supports not (backdrop-filter: blur(1px)) { .sw-glass, .ev-body .bg-white.border-\[\#ECE8DF\]:not(.sw-keep, .sw-keep *) { background-color: var(--sw-surface); } }

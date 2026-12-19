@@ -601,7 +601,9 @@ export default function EventDetailPage() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto space-y-4 md:space-y-6">
+        <div className="relative isolate max-w-7xl mx-auto space-y-4 md:space-y-6">
+            <div aria-hidden className="sw-aura pointer-events-none absolute inset-x-0 top-40 -z-10 h-[760px]"
+                style={{ ['--aura-a' as string]: boothSettings.themeColor, ['--aura-b' as string]: eventTheme.secondary }} />
             <style dangerouslySetInnerHTML={{ __html: `
                 .custom-scrollbar::-webkit-scrollbar {
                     width: 6px;
@@ -653,11 +655,16 @@ export default function EventDetailPage() {
                 {tabs.map(tab => (
                     <button key={tab.id} aria-current={activeTab === tab.id ? 'page' : undefined}
                         onClick={e => { setActiveTab(tab.id); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest' }); }}
-                        className={`shrink-0 min-h-10 rounded-full border px-4 text-sm font-semibold ${activeTab === tab.id ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] border-transparent' : 'bg-[var(--sw-surface)] border-[var(--sw-line)]'}`}>
+                        className={`shrink-0 min-h-10 rounded-full border px-4 text-sm font-semibold ${activeTab === tab.id ? 'bg-[var(--sw-primary)] text-[var(--sw-primary-ink)] border-transparent' : 'sw-glass'}`}>
                         {tab.label}
                     </button>
                 ))}
             </nav>
+
+            {(activeTab === 'guest' || activeTab === 'gallery-config' || activeTab === 'booth') && (
+                <StudioCards eventId={event.id} hints={studioHints} accent={boothSettings.themeColor}
+                    only={activeTab === 'guest' ? 'guest' : activeTab === 'gallery-config' ? 'gallery' : 'welcome'} />
+            )}
 
             <KeepOnComputer eventId={event.id} />
 
@@ -674,11 +681,11 @@ export default function EventDetailPage() {
                 <AnimatePresence mode="wait">
                     {activeTab === 'overview' && (
                         <motion.div key="overview" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-3">
-                            <StudioCards eventId={event.id} hints={studioHints} />
+                            <StudioCards eventId={event.id} hints={studioHints} accent={boothSettings.themeColor} />
                             <div className="grid grid-cols-2 gap-2 md:gap-3">
                                 {tiles.map(tile => (
                                     <button key={tile.tab} onClick={() => setActiveTab(tile.tab)}
-                                        className="min-h-[84px] text-left rounded-2xl bg-[var(--sw-surface)] border border-[var(--sw-line)] p-4">
+                                        className="sw-glass min-h-[84px] text-left rounded-2xl border p-4">
                                         <span className="block text-[15px] font-semibold tracking-tight">{tile.title}</span>
                                         <span className="block mt-0.5 text-sm text-[var(--sw-muted)]">{tile.hint}</span>
                                     </button>

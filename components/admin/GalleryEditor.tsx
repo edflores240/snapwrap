@@ -22,6 +22,8 @@ interface Props {
     onChange: (patch: Partial<GallerySettings>) => void;
     onSave: () => void;
     saving: boolean;
+    /** Fill the space it is given (inside a studio) instead of sitting in a tab as a rounded box */
+    fill?: boolean;
 }
 
 type Tab = 'style' | 'layout' | 'text' | 'motion' | 'extras';
@@ -54,12 +56,12 @@ const LAYOUTS = [
 ];
 
 /** Gallery page settings with a live preview. Laid out like the design editor: tool rail, panel, stage. */
-export default function GalleryEditor({ slug, eventName, settings: g, onChange, onSave, saving }: Props) {
+export default function GalleryEditor({ slug, eventName, settings: g, onChange, onSave, saving, fill }: Props) {
     const [tab, setTab] = useState<Tab>('style');
     const [device, setDevice] = useState<'desktop' | 'mobile'>(() => (typeof window !== 'undefined' && window.innerWidth < 1024 ? 'mobile' : 'desktop'));
 
     return (
-        <div className={ui.shell}>
+        <div className={`${ui.shell} ${fill ? ui.fill : ''}`}>
             <header className={ui.top}>
                 <span className={ui.title}>Gallery page</span>
                 <span className={ui.hint}>How guests see the photos · preview updates as you edit</span>

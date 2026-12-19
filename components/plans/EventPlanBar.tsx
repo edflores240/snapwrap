@@ -31,7 +31,7 @@ export default function EventPlanBar({ eventId, guestCameraOn }: { eventId: stri
     };
 
     return (
-        <div className="rounded-2xl border border-[var(--sw-line)] bg-[var(--sw-surface)] px-4 py-3 text-sm">
+        <div className="sw-glass rounded-2xl border px-4 py-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p>
                     <strong>{plan.used}{plan.limit === null ? '' : ` of ${plan.limit}`}</strong> photos used
